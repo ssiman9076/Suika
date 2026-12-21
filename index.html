@@ -268,8 +268,32 @@ let ac,mute=false;try{mute=localStorage.getItem('suika-mute')==='1'}catch{}
 const beep=(f,d=.12,v=.12,to=f*1.6,type='sine')=>{if(mute||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)};
 const SC=[0,2,4,7,9],note=n=>262*2**((SC[((n%5)+5)%5]+12*Math.floor(n/5))/12);
 const plop=(n,v=.13)=>{const f=note(n);beep(f*.6,.09,v,f*1.05);setTimeout(()=>{beep(f,.24,v*.8,f);beep(f*2,.16,v*.3,f*2)},45)};
-const TUNE=[5,-1,7,8,-1,7,5,-1,3,-1,5,7,-1,5,3,-1,4,-1,6,8,-1,6,4,-1,5,7,8,10,-1,8,7,-1];let bi=0;
-setInterval(()=>{if(!G?.live||G.done||document.hidden)return;const n=TUNE[bi++%32];if(n>=0)beep(note(n),.3,.022,note(n),'triangle');if(G.me.fever>0)beep(note(n>=0?n+7:9),.12,.03,note(n>=0?n+7:9),'square');if(bi%8===1)beep(note([0,-2,-1,0][(bi>>3)%4]),.5,.035,note([0,-2,-1,0][(bi>>3)%4]))},235);
+/* 대전 음악: 직접 만든 16마디 반복곡. 피버, 위험, 막판 30초에 악기와 빠르기가 달라진다 */
+const HZ=m=>440*2**((m-69)/12);
+const CH=[[45,0],[41,1],[43,1],[40,0],[45,0],[41,1],[43,1],[40,1],[50,0],[45,0],[43,1],[48,1],[50,0],[45,0],[41,1],[40,1]]; // [근음, 장조]
+const LEAD=[[69,0,72,76,0,74,72,74],[72,0,69,65,0,69,72,0],[71,0,74,79,0,77,74,71],[76,0,74,71,0,67,71,0],[69,72,76,81,0,79,76,0],[77,0,76,72,0,69,72,74],[74,0,71,67,71,74,77,0],[76,0,68,71,76,0,80,0],
+ [77,77,0,74,0,69,74,77],[76,76,0,72,0,69,72,76],[74,74,0,71,0,67,71,74],[76,0,79,84,0,79,76,72],[77,77,0,81,0,77,74,77],[76,76,0,81,0,76,72,69],[72,74,77,81,0,77,74,72],[71,74,76,80,83,80,76,71]];
+class Band{
+  constructor(ctx,out){this.c=ctx;const k=this.o=ctx.createDynamicsCompressor(),g=this.g=ctx.createGain();g.gain.value=.5;k.threshold.value=-16;k.ratio.value=5;k.connect(g).connect(out);const n=ctx.createBuffer(1,ctx.sampleRate*.4,ctx.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.n=n}
+  tone(t,m,d,v,type,cut,to){const c=this.c,o=c.createOscillator(),g=c.createGain(),f=c.createBiquadFilter();o.type=type;o.frequency.setValueAtTime(HZ(m),t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);f.type='lowpass';f.frequency.value=cut;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(f).connect(g).connect(this.o);o.start(t);o.stop(t+d+.02)}
+  hiss(t,d,v,type,hz){const c=this.c,b=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();b.buffer=this.n;f.type=type;f.frequency.value=hz;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);b.connect(f).connect(g).connect(this.o);b.start(t);b.stop(t+d)}
+  step(n,t,q,m){ // n: 16분음표 번호, q: 길이(초), m: 상황
+    const bar=(n>>4)%16,p=n%16,[root,maj]=CH[bar],tri=[0,maj?4:3,7,12],fill=bar%8===7&&p>=8;
+    if(m.hot?p%4===0:p===0||p===6||p===8||p===14&&bar%2)this.tone(t,57,.16,.75,'sine',900,42);
+    if(p===4||p===12||fill&&p%2===0||m.hot&&bar%4===3&&p>13){this.hiss(t,.16,.32,'bandpass',1900);this.tone(t,57,.09,.22,'triangle',2500,110)}
+    if(p%2===0||m.fever||m.hot)this.hiss(t,p%4===2?.09:.035,p%4===2?.13:.07,'highpass',7500);
+    if(n%128===0)this.hiss(t,.39,.28,'highpass',4500);
+    if(p%2===0)this.tone(t,root-12+(p%8===6?12:p===10?7:0),q*1.7,.34,'sawtooth',520);
+    this.tone(t,root+24+tri[[0,2,1,2,3,2,1,2][p%8]],q*.9,m.fever?.085:.045,'square',m.fever?3800:1700);
+    if(p===0||p===6||p===12)for(const i of tri.slice(0,3))this.tone(t,root+12+i,q*2.2,.07,'sawtooth',1300);
+    if(p%2===0){const l=LEAD[bar][p/2];if(l){const long=LEAD[bar][p/2+1]===0;this.tone(t,l,q*(long?3.6:1.9),.15,'square',2300);this.tone(t+.012,l+.09,q*(long?3.6:1.9),.08,'sawtooth',2600);if(m.fever)this.tone(t,l+12,q*1.8,.07,'square',4200)}}
+    if(m.danger&&p%8===0)this.tone(t,81,q*3,.09,'triangle',2500,HZ(80));
+  }
+}
+let band,mN=0,mT=0;
+setInterval(()=>{if(!ac||ac.state!=='running')return;const on=G?.live&&!G.done&&!mute&&!document.hidden;band??=new Band(ac,ac.destination);band.g.gain.setTargetAtTime(on?.62:0,ac.currentTime,.05);if(!on){mT=0;return}
+  if(mT<ac.currentTime)mT=ac.currentTime+.05;const hot=LIMIT-G.t<=30,m={hot,fever:G.me.fever>0,danger:G.me.over>.3};
+  while(mT<ac.currentTime+.18){const q=60/(hot?176:152)/4;band.step(mN++,mT,q,m);mT+=q}},45);
 for(const e of['pointerdown','pointerup','touchend','click','keydown'])addEventListener(e,()=>{try{ac??=new(window.AudioContext||webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch{}},true);
 const sndText=()=>{$('snd').classList.toggle('off',mute);$('snd').setAttribute('aria-label',mute?'소리 켜기':'소리 끄기')};sndText();
 $('snd').onclick=()=>{mute=!mute;sndText();try{localStorage.setItem('suika-mute',mute?'1':'0')}catch{}};
@@ -582,7 +606,7 @@ let prev=performance.now(),nx=-1;
 function tick(dt){
   const{me,op,mode}=G,now=Date.now();
   if(mode==='online')G.t=(now-G.t0)/1000;else if(!G.done)G.t+=dt;
-  const c=$('cnt');c.hidden=G.t>=0;if(G.t<0){const n=String(Math.ceil(-G.t));if(c.textContent!==n){c.textContent=n;pop(c);plop(5)}}else if(!G.live&&!G.done){G.live=true;me.frozen=false;if(op)op.frozen=false;plop(10);bi=0}
+  const c=$('cnt');c.hidden=G.t>=0;if(G.t<0){const n=String(Math.ceil(-G.t));if(c.textContent!==n){c.textContent=n;pop(c);plop(5)}}else if(!G.live&&!G.done){G.live=true;me.frozen=false;if(op)op.frozen=false;plop(10);mN=0;mT=0}
   if(G.t>=LIMIT)me.frozen=true;
   const os=op?op.score:G.rs;me.trail=os-me.score>60;if(op)op.trail=me.score-op.score>60;
   const mv=(b,l,r)=>{const d=(keys.has(r)?1:0)-(keys.has(l)?1:0);if(d)b.aim(b.x+d*dt*330)};
