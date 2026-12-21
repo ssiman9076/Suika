@@ -115,6 +115,7 @@ button:disabled{opacity:.45;cursor:default}
     <button class="go" id="wGo" disabled>시작하기</button>
     <button class="alt" id="inv">초대 링크 보내기</button>
     <p class="sub" id="link"></p>
+    <p class="sub" id="nst" style="text-align:center;font-size:13px"></p>
   </div>
 </main>
 
@@ -419,6 +420,7 @@ const net={peer:null,mine:{},P:new Map,conns:new Set,code:'',tries:0,
   relay(code,host,up){if(typeof mqtt==='undefined')return;const base='subak-suika/v1/'+code+'/',own=base+(host?'h':this.id),me=this.id;
     const ms=(window.RELAY_URL?[window.RELAY_URL]:['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt']).map(u=>mqtt.connect(u,{reconnectPeriod:3000,connectTimeout:8000})),links=new Map;let seq=0;
     // 두 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
+    this.up=()=>ms.filter(x=>x.connected).length+'/'+ms.length;
     const m=this.mq={end(f){ms.forEach(x=>x.end(f))},get connected(){return ms.some(x=>x.connected)},publish(t,o){const p=JSON.stringify({id:me,n:++seq,...o});for(const x of ms)if(x.connected)x.publish(t,p)}};
     const link=id=>{const to=base+(host?id:'h'),c={peer:id,open:true,last:Date.now(),dirty:true,send(){this.dirty=true},bye(){m.publish(to,{bye:1})},put(){this.dirty=false;this.at=Date.now();m.publish(to,{d:net.mine})}};links.set(id,c);return c};
     for(const x of ms){x.on('connect',()=>{if(this.mq!==m)return x.end(true);x.subscribe(own,()=>{if(this.mq===m)up?.()})});x.on('error',()=>{});x.on('message',(t,b)=>{if(this.mq!==m||b.length>6000)return;let o;try{o=JSON.parse(b.toString())}catch{return}const id=o?.id;if(typeof id!=='string'||id.length>60||!host&&id!=='subak-'+code)return;
@@ -440,6 +442,7 @@ const net={peer:null,mine:{},P:new Map,conns:new Set,code:'',tries:0,
       if(this.tries>1)waitDraw('방장을 찾고 있어요. 방장이 페이지를 열어 둬야 해요');this.wire(p.connect('subak-'+code,{reliable:true,serialization:'json'}),p);clearTimeout(this.tm);this.tm=setTimeout(()=>dial(p),12000)};
     this.open(null,dial,e=>{if(e==='peer-unavailable'){clearTimeout(this.tm);this.tm=setTimeout(()=>dial(this.peer),5000)}else if(e==='browser-incompatible')this.knock?.()})}};
 addEventListener('visibilitychange',()=>{const p=net.peer;if(!document.hidden&&p&&!p.destroyed&&p.disconnected)p.reconnect()});
+setInterval(()=>{if(view!=='wait')return;const p=net.peer,c=[...net.conns][0];$('nst').textContent='연결 상태: '+(c?(c.put?'중계로 연결됨':'직접 연결됨'):'접속 '+(p?.open?'됨':'안 됨')+' · 중계 '+(net.up?.()||'0'))},700);
 const failTo=e=>{leaveRoom();$('lState').textContent=/[가-힣]/.test(e)?e:'연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.'};
 const send=p=>net.presence(p);
 const nickOf=p=>{const n=p?.presence?.nick;return typeof n==='string'&&n.trim()?n.trim().slice(0,10):'친구'};
