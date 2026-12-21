@@ -241,6 +241,7 @@ class Board{
     if(this.snd){beep(330*2**((L+this.combo)/9),.14,.12);if(L>5)try{navigator.vibrate?.(18)}catch{}}
   }
   step(dt){
+    if(!(dt>0))return;
     this.t+=dt;this.cool-=dt;this.ct-=dt;this.shake-=dt;if(this.pend){this.pt+=dt;if(this.pt>4&&!this.frozen)this.rain()}
     for(const e of this.fx)e.t+=dt;this.fx=this.fx.filter(e=>e.t<(e.txt?1:.4));
     if(this.dead)return;
@@ -436,7 +437,7 @@ $('lvs').onclick=e=>{const b=e.target.closest('[data-lv]');if(b){wins=[0,0];cons
 /* ---------- 첫 화면 장식 ---------- */
 let demo;const newDemo=()=>{const w=$('hero').clientWidth||400,h=$('hero').clientHeight||260;demo=new Board(440,440*h/w,7,{demo:true,wait:0});[[10,120],[8,300],[6,390],[5,235],[4,330],[3,40],[7,200],[2,280],[1,90]].forEach(([l,x],i)=>demo.add(l,x,i<3?demo.H-R[l]:-i*60));for(let i=0;i<(calm.matches?240:50);i++)demo.step(1/60)};
 function heroDraw(dt){const c=$('hero');if(!demo||Math.abs(demo.H/demo.W-c.clientHeight/c.clientWidth)>.02)newDemo();
-  if(!calm.matches){demo.wait+=dt;if(demo.wait>1.4&&demo.t<60){demo.wait=0;if(demo.fs.every(f=>f.y-f.r>30||f.age<1)&&demo.fs.length<26)demo.add(Math.random()*5|0,40+Math.random()*360,-40);else newDemo()}demo.step(dt)}
+  if(!calm.matches){demo.wait+=dt;if(demo.wait>1.4&&demo.t<60){demo.wait=0;if(demo.fs.every(f=>f.y-f.r>30||f.age<1)&&demo.fs.length<26)demo.add(Math.random()*5|0,40+Math.random()*360,-40);else newDemo()}demo.acc=Math.min(.07,(demo.acc||0)+dt);while(demo.acc>=1/60){demo.acc-=1/60;demo.step(1/60)}}
   const d=Math.min(2,devicePixelRatio||1),w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}const g=c.getContext('2d'),k=w/demo.W;g.setTransform(k,0,0,k,0,0);g.imageSmoothingQuality='high';g.clearRect(0,0,demo.W,demo.H+9);for(const f of demo.fs)put(g,f.l,f.x,f.y,f.r,f.a)}
 
 /* ---------- 반복 ---------- */
@@ -455,7 +456,7 @@ function tick(dt){
 }
 const txt=(i,v)=>{v=String(v);if($(i).textContent!==v)$(i).textContent=v};
 function frame(now){
-  const dt=Math.min(.07,(now-prev)/1000);prev=now;
+  const dt=Math.max(0,Math.min(.07,(now-prev)/1000));prev=now;
   if(view==='home')heroDraw(dt);
   else if(G){tick(dt);const{me,op,mode}=G,left=LIMIT-Math.max(0,G.t);txt('time',fmt(left));$('time').classList.toggle('hot',left<=20);
     const two=mode==='local';draw($('c1'),me,two&&G.names[0]);
