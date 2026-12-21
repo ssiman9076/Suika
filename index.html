@@ -417,12 +417,13 @@ const net={peer:null,mine:{},P:new Map,conns:new Set,code:'',tries:0,
   drop(c){if(!this.conns.delete(c)||[...this.conns].some(o=>o.peer===c.peer))return;this.P.delete(c.peer);this.fire()},
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code,host,up){if(typeof mqtt==='undefined')return;const base='subak-suika/v1/'+code+'/',own=base+(host?'h':this.id),me=this.id;
-    const m=this.mq=mqtt.connect(window.RELAY_URL||'wss://broker.emqx.io:8084/mqtt',{reconnectPeriod:2000,connectTimeout:8000}),links=new Map;
-    const link=id=>{const to=base+(host?id:'h'),c={peer:id,open:true,last:Date.now(),dirty:true,send(){this.dirty=true},bye(){m.publish(to,JSON.stringify({id:me,bye:1}))},put(){this.dirty=false;this.at=Date.now();m.publish(to,JSON.stringify({id:me,d:net.mine}))}};links.set(id,c);return c};
-    m.on('connect',()=>{if(this.mq!==m)return m.end(true);m.subscribe(own,()=>{if(this.mq===m)up?.()})});m.on('error',()=>{});
-    m.on('message',(t,b)=>{if(this.mq!==m||b.length>6000)return;let o;try{o=JSON.parse(b.toString())}catch{return}const id=o?.id;if(typeof id!=='string'||id.length>60||!host&&id!=='subak-'+code)return;
-      let c=links.get(id);if(o.bye){if(c){links.delete(id);if(this.conns.has(c))this.got(id,{});this.drop(c)}return}
-      if(!this.conns.has(c)){if([...this.conns].some(x=>x.peer===id)||links.size>8)return;c=c||link(id);this.conns.add(c);clearTimeout(this.tm)}c.last=Date.now();this.got(id,o.d)});
+    const ms=(window.RELAY_URL?[window.RELAY_URL]:['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt']).map(u=>mqtt.connect(u,{reconnectPeriod:3000,connectTimeout:8000})),links=new Map;let seq=0;
+    // 두 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
+    const m=this.mq={end(f){ms.forEach(x=>x.end(f))},get connected(){return ms.some(x=>x.connected)},publish(t,o){const p=JSON.stringify({id:me,n:++seq,...o});for(const x of ms)if(x.connected)x.publish(t,p)}};
+    const link=id=>{const to=base+(host?id:'h'),c={peer:id,open:true,last:Date.now(),dirty:true,send(){this.dirty=true},bye(){m.publish(to,{bye:1})},put(){this.dirty=false;this.at=Date.now();m.publish(to,{d:net.mine})}};links.set(id,c);return c};
+    for(const x of ms){x.on('connect',()=>{if(this.mq!==m)return x.end(true);x.subscribe(own,()=>{if(this.mq===m)up?.()})});x.on('error',()=>{});x.on('message',(t,b)=>{if(this.mq!==m||b.length>6000)return;let o;try{o=JSON.parse(b.toString())}catch{return}const id=o?.id;if(typeof id!=='string'||id.length>60||!host&&id!=='subak-'+code)return;
+      let c=links.get(id);if(c){if(!(o.n>(c.n||0)))return;c.n=o.n}if(o.bye){if(c){links.delete(id);if(this.conns.has(c))this.got(id,{});this.drop(c)}return}
+      if(!this.conns.has(c)){if([...this.conns].some(x=>x.peer===id)||links.size>8)return;c=c||link(id);c.n=o.n;this.conns.add(c);clearTimeout(this.tm)}c.last=Date.now();this.got(id,o.d)})}
     this.hb=setInterval(()=>{if(this.mq!==m||!m.connected)return;for(const[id,c]of links){const live=this.conns.has(c);if(live&&Date.now()-c.last>9000){links.delete(id);this.drop(c);continue}if(live&&c.dirty||Date.now()-(c.at||0)>2000)c.put()}},140);
     this.knock=()=>{if(this.mq===m&&!this.conns.size&&!links.size)link('subak-'+code)}},
   open(id,ready,fail){
