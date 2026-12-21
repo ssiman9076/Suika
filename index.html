@@ -418,7 +418,7 @@ const net={peer:null,mine:{},P:new Map,conns:new Set,code:'',tries:0,
   drop(c){if(!this.conns.delete(c)||[...this.conns].some(o=>o.peer===c.peer))return;this.P.delete(c.peer);this.fire()},
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code,host,up){if(typeof mqtt==='undefined')return;const base='subak-suika/v1/'+code+'/',own=base+(host?'h':this.id),me=this.id;
-    const ms=(window.RELAY_URL?[window.RELAY_URL]:['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt']).map(u=>mqtt.connect(u,{reconnectPeriod:3000,connectTimeout:8000})),links=new Map;let seq=0;
+    const ms=(window.RELAY_URL?[window.RELAY_URL]:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt']).map(u=>mqtt.connect(u,{reconnectPeriod:3000,connectTimeout:8000})),links=new Map;let seq=0;
     // 두 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
     this.up=()=>ms.filter(x=>x.connected).length+'/'+ms.length;
     const m=this.mq={end(f){ms.forEach(x=>x.end(f))},get connected(){return ms.some(x=>x.connected)},publish(t,o){const p=JSON.stringify({id:me,n:++seq,...o});for(const x of ms)if(x.connected)x.publish(t,p)}};
