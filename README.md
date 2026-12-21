@@ -4,5 +4,5 @@
 
 게임하기: https://ssiman9076.github.io/Suika/
 
-- 온라인 대전 (WebRTC, PeerJS), 한 기기 2인 대전, 컴퓨터 연습
+- 온라인 대전 (WebRTC, 안 되면 MQTT 중계), 한 기기 2인 대전, 컴퓨터 연습
 - 빌드 없이 `index.html` 하나로 동작해요

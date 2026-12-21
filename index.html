@@ -103,7 +103,7 @@ button:disabled{opacity:.45;cursor:default}
   <label for="code">방 코드로 들어가기</label>
   <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리 코드">
   <div class="stack"><button class="alt" id="jn" style="background:var(--blue2)">입장하기</button></div>
-  <p class="sub note">방을 만들고 초대 링크를 보내면 친구는 로그인 없이 들어와요. 기기끼리 바로 연결되고, 일부 회사나 학교 와이파이에서는 막힐 수 있어요.</p>
+  <p class="sub note">방을 만들고 초대 링크를 보내면 친구는 로그인 없이 들어와요. 먼저 기기끼리 연결하고, 안 되면 공개 중계 서버를 거쳐요. 닉네임에 개인정보는 쓰지 마세요.</p>
 </main>
 
 <main id="wait" class="page lob" hidden>
@@ -178,6 +178,7 @@ button:disabled{opacity:.45;cursor:default}
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i), TAU=Math.PI*2, SEED=11, LIMIT=180;
@@ -401,28 +402,42 @@ addEventListener('keydown',e=>{if(!G||G.done||e.target.closest?.('button'))retur
 addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
 
 /* ---------- 온라인 ---------- */
+// 직접 연결이 5초 안에 안 되면 공개 MQTT 중계 서버로 같은 상태를 주고받는다.
 // 방장이 'subak-코드' 이름으로 기다리고, 친구가 그 이름으로 WebRTC 연결을 맺는다. 각자 자기 상태만 보낸다.
 let peers=[];const N={host:false,guest:null,to:null,round:0,base:0,in:false,gone:0};
 const net={peer:null,mine:{},P:new Map,conns:new Set,code:'',tries:0,
   fire(){onPeers([...this.P.values()])},
-  presence(p){for(const k in p)p[k]===null?delete this.mine[k]:this.mine[k]=p[k];if(this.peer?.id)this.P.set(this.peer.id,{peer:this.peer.id,sameTab:true,presence:this.mine});for(const c of this.conns)if(c.open)c.send(this.mine);setTimeout(()=>this.fire())},
-  close(){const p=this.peer;clearTimeout(this.tm);this.peer=null;this.conns.clear();this.P.clear();this.mine={};this.code='';setTimeout(()=>p?.destroy(),250);peers=[]},
+  presence(p){for(const k in p)p[k]===null?delete this.mine[k]:this.mine[k]=p[k];if(this.id)this.P.set(this.id,{peer:this.id,sameTab:true,presence:this.mine});for(const c of this.conns)if(c.open)c.send(this.mine);setTimeout(()=>this.fire())},
+  close(){const p=this.peer,m=this.mq,cs=[...this.conns];clearTimeout(this.tm);clearTimeout(this.rt);clearInterval(this.hb);for(const c of cs)c.bye?.();this.mq=null;this.id='';this.peer=null;this.conns.clear();this.P.clear();this.mine={};this.code='';setTimeout(()=>{p?.destroy();m?.end(true)},250);peers=[]},
   wire(c,p){
-    c.on('open',()=>{if(this.peer!==p)return c.close();clearTimeout(this.tm);this.conns.add(c);c.send(this.mine)});
-    c.on('data',d=>{if(this.peer!==p||!d||typeof d!=='object'||Array.isArray(d))return;const first=!this.P.has(c.peer);this.P.set(c.peer,{peer:c.peer,sameTab:false,presence:d});this.fire();if(first&&!N.host&&!N.to)joinRoom(c.peer)});
-    const end=()=>{if(this.peer!==p||!this.conns.delete(c))return;this.P.delete(c.peer);this.fire()};c.on('close',end);c.on('error',end)},
+    c.on('open',()=>{if(this.peer!==p||[...this.conns].some(o=>o.peer===c.peer))return c.close();clearTimeout(this.tm);this.conns.add(c);c.send(this.mine)});
+    c.on('data',d=>{if(this.peer===p&&this.conns.has(c))this.got(c.peer,d)});
+    const end=()=>{if(this.peer===p)this.drop(c)};c.on('close',end);c.on('error',end)},
+  got(id,d){if(!d||typeof d!=='object'||Array.isArray(d))return;const first=!this.P.has(id);this.P.set(id,{peer:id,sameTab:false,presence:d});this.fire();if(first&&!N.host&&!N.to)joinRoom(id)},
+  drop(c){if(!this.conns.delete(c)||[...this.conns].some(o=>o.peer===c.peer))return;this.P.delete(c.peer);this.fire()},
+  // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
+  relay(code,host,up){if(typeof mqtt==='undefined')return;const base='subak-suika/v1/'+code+'/',own=base+(host?'h':this.id),me=this.id;
+    const m=this.mq=mqtt.connect(window.RELAY_URL||'wss://broker.emqx.io:8084/mqtt',{reconnectPeriod:2000,connectTimeout:8000}),links=new Map;
+    const link=id=>{const to=base+(host?id:'h'),c={peer:id,open:true,last:Date.now(),dirty:true,send(){this.dirty=true},bye(){m.publish(to,JSON.stringify({id:me,bye:1}))},put(){this.dirty=false;this.at=Date.now();m.publish(to,JSON.stringify({id:me,d:net.mine}))}};links.set(id,c);return c};
+    m.on('connect',()=>{if(this.mq!==m)return m.end(true);m.subscribe(own,()=>{if(this.mq===m)up?.()})});m.on('error',()=>{});
+    m.on('message',(t,b)=>{if(this.mq!==m||b.length>6000)return;let o;try{o=JSON.parse(b.toString())}catch{return}const id=o?.id;if(typeof id!=='string'||id.length>60||!host&&id!=='subak-'+code)return;
+      let c=links.get(id);if(o.bye){if(c){links.delete(id);if(this.conns.has(c))this.got(id,{});this.drop(c)}return}
+      if(!this.conns.has(c)){if([...this.conns].some(x=>x.peer===id)||links.size>8)return;c=c||link(id);this.conns.add(c);clearTimeout(this.tm)}c.last=Date.now();this.got(id,o.d)});
+    this.hb=setInterval(()=>{if(this.mq!==m||!m.connected)return;for(const[id,c]of links){const live=this.conns.has(c);if(live&&Date.now()-c.last>9000){links.delete(id);this.drop(c);continue}if(live&&c.dirty||Date.now()-(c.at||0)>2000)c.put()}},140);
+    this.knock=()=>{if(this.mq===m&&!this.conns.size&&!links.size)link('subak-'+code)}},
   open(id,ready,fail){
+    this.id=id||'g'+Math.random().toString(36).slice(2,12)+Date.now().toString(36);let was=false;const go=()=>{if(!was&&this.peer===p){was=true;this.presence({});ready(p)}};
     if(typeof Peer==='undefined')return fail('연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.');
-    const p=this.peer=id?new Peer(id,window.PEER_OPTIONS||{}):new Peer(window.PEER_OPTIONS||{});let was=false;
-    p.on('open',()=>{if(this.peer!==p||was)return;was=true;this.presence({});ready(p)});
+    const p=this.peer=new Peer(this.id,window.PEER_OPTIONS||{});this.relay(id?id.slice(6):this.want,!!id,id?go:null);
+    p.on('open',go);
     p.on('connection',c=>this.wire(c,p));
     p.on('disconnected',()=>setTimeout(()=>{if(this.peer===p&&!p.destroyed&&p.disconnected)p.reconnect()},1500));
     p.on('error',e=>{if(this.peer===p)fail(e.type)})},
   host(){const code=Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
     this.open('subak-'+code,()=>{this.code=code;waitDraw()},e=>{if(e==='unavailable-id'){this.close();hostRoom()}else if(!this.code)failTo(e)})},
-  join(code){this.tries=0;const dial=p=>{if(this.peer!==p||N.to)return;if(++this.tries>20)return failTo('방을 찾지 못했어요. 코드가 맞는지, 방장이 페이지를 켜 뒀는지 확인해 주세요.');
-      if(this.tries>1)waitDraw('방장을 찾고 있어요. 방장이 페이지를 열어 둬야 해요');this.wire(p.connect('subak-'+code,{reliable:true,serialization:'json'}),p);clearTimeout(this.tm);this.tm=setTimeout(()=>dial(p),6000)};
-    this.open(null,dial,e=>{if(e==='peer-unavailable'){clearTimeout(this.tm);this.tm=setTimeout(()=>dial(this.peer),2500)}else if(!this.conns.size&&e!=='webrtc')failTo(e)})}};
+  join(code){this.tries=0;this.want=code;this.rt=setTimeout(()=>this.knock?.(),5000);const dial=p=>{if(this.peer!==p||N.to)return;if(++this.tries>6)return failTo('방을 찾지 못했어요. 코드가 맞는지, 방장이 페이지를 켜 뒀는지 확인해 주세요.');
+      if(this.tries>1)waitDraw('방장을 찾고 있어요. 방장이 페이지를 열어 둬야 해요');this.wire(p.connect('subak-'+code,{reliable:true,serialization:'json'}),p);clearTimeout(this.tm);this.tm=setTimeout(()=>dial(p),12000)};
+    this.open(null,dial,e=>{if(e==='peer-unavailable'){clearTimeout(this.tm);this.tm=setTimeout(()=>dial(this.peer),5000)}else if(e==='browser-incompatible')this.knock?.()})}};
 addEventListener('visibilitychange',()=>{const p=net.peer;if(!document.hidden&&p&&!p.destroyed&&p.disconnected)p.reconnect()});
 const failTo=e=>{leaveRoom();$('lState').textContent=/[가-힣]/.test(e)?e:'연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.'};
 const send=p=>net.presence(p);
