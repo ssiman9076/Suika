@@ -838,3 +838,11 @@ button:disabled {
 #game.solo #mini{display:none}
 #game.solo #opp{background:none}
 #game.solo .emo{display:none}
+
+/* 온라인 연결 표시 */
+#net{width:10px;height:10px;border-radius:50%;flex:none;background:#2fbf71;box-shadow:0 0 0 3px #2fbf7133}
+#net.relay{background:#f5a524;box-shadow:0 0 0 3px #f5a52433}
+#net.lost{background:#e42939;box-shadow:0 0 0 3px #e4293933;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+#netMsg{position:absolute;left:16px;right:16px;top:38%;background:#1d1b2ee6;color:#fff;border-radius:20px;padding:14px 16px;text-align:center;font-size:16px;line-height:1.45;z-index:3;pointer-events:none}
+#netMsg b{display:block;font:400 20px Jua,Pretendard,sans-serif}

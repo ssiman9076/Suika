@@ -93,6 +93,7 @@ function startGame(mode, o = {}) {
   }
   $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = true;
   $('opp').classList.remove('fv');
+  $('net').hidden = $('netMsg').hidden = true;
   me.onSend = (t) => {
     me.say(ITEMS[t][0] + ' 공격!');
     if (op) {
@@ -364,14 +365,15 @@ function finishGame(w, why) {
   const m = game.mode,
     n = game.names,
     score = game.me.score,
-    oldBest = saveBest(game.key, score),
-    newBest = game.key && score > oldBest && score > 0;
+    oldBest = w === 3 ? getBest(game.key) : saveBest(game.key, score),
+    newBest = w !== 3 && game.key && score > oldBest && score > 0;
   if (m === 'solo') return finishSolo(score, oldBest, newBest);
   if (w < 2) wins[w]++;
+  // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
   const together =
-    m === 'online' ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '';
+    m === 'online' && w < 3 ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '';
   $('eT').textContent =
-    w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
+    w === 3 ? '승부를 못 냈어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
   $('eS').textContent =
     why +
     (wins[0] + wins[1]
@@ -387,7 +389,7 @@ function finishGame(w, why) {
   $('again').textContent = guest ? '방장이 다시 시작할 수 있어요' : '한 판 더';
   if (m === 'online' && !findPeer(match.host ? match.guest : match.to)) {
     $('again').disabled = true;
-    $('again').textContent = '상대가 나갔어요';
+    $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
   }
   if ((!w && m !== 'local') || m === 'local')
     [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.12, f), i * 130));
@@ -613,6 +615,31 @@ function tickGame(dt) {
       finishGame(me.score === op.score ? 2 : me.score > op.score ? 0 : 1, '시간이 끝났어요');
   }
 }
+/** 게임 중 연결 상태: 초록 직접, 주황 중계, 빨강 끊김 */
+function drawNetStatus() {
+  const s = game.done ? 'direct' : peerLink.status(match.host ? match.guest : match.to),
+    dot = $('net'),
+    msg = $('netMsg'),
+    offline = navigator.onLine === false;
+  dot.hidden = false;
+  if (dot.className !== s) {
+    dot.className = s;
+    dot.setAttribute('aria-label', { direct: '직접 연결됨', relay: '중계로 연결됨', lost: '연결 끊김' }[s]);
+  }
+  const lost = !game.done && (offline || (match.gone && s === 'lost'));
+  msg.hidden = !lost;
+  if (lost) {
+    const left = Math.max(0, Math.ceil((GRACE - (Date.now() - (match.gone || Date.now()))) / 1000)),
+      t = offline ? '인터넷이 끊겼어요' : '상대와 연결이 끊겼어요',
+      k = t + left;
+    if (msg.dataset.k !== k) {
+      msg.dataset.k = k;
+      msg.innerHTML = '<b></b><span></span>';
+      msg.firstChild.textContent = t;
+      msg.lastChild.textContent = `다시 연결하는 중이에요 · ${left}초 안에 안 되면 무효가 돼요`;
+    }
+  }
+}
 let lastSecond = 0;
 const countUp = (i, v) => {
   const e = $(i),
@@ -668,6 +695,7 @@ function onFrame(now) {
         drawIcon($('next'), shownNext);
         bounceElement($('next'));
       }
+      if (mode === 'online') drawNetStatus();
       if (op) drawMiniBoard(op.fs, op.W, op.H, op.line);
       else if (mode === 'online') {
         for (const f of game.remote) {

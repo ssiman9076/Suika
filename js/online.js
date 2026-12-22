@@ -25,15 +25,22 @@ const peerLink = {
   fire() {
     onPeers([...this.P.values()]);
   },
+  seq: 0,
+  lastQ: new Map(), // 상대별로 마지막으로 받은 상태 번호(늦게 온 옛 상태는 버린다)
   presence(p) {
     for (const k in p) p[k] === null ? delete this.mine[k] : (this.mine[k] = p[k]);
+    this.mine.q = ++this.seq;
     if (this.id)
       this.P.set(this.id, {
         peer: this.id,
         sameTab: true,
         presence: this.mine,
       });
-    for (const c of this.conns) if (c.open) c.send(this.mine);
+    for (const c of this.conns)
+      if (c.open) {
+        c.send(this.mine);
+        c.sentAt = Date.now();
+      }
     setTimeout(() => this.fire());
   },
   close() {
@@ -43,6 +50,9 @@ const peerLink = {
     clearTimeout(this.tm);
     clearTimeout(this.rt);
     clearInterval(this.hb);
+    clearTimeout(this.rd);
+    this.redialing = false;
+    this.lastQ.clear();
     for (const c of cs) c.bye?.();
     this.mq = null;
     this.id = '';
@@ -59,13 +69,27 @@ const peerLink = {
   },
   wire(c, p) {
     c.on('open', () => {
-      if (this.peer !== p || [...this.conns].some((o) => o.peer === c.peer)) return c.close();
+      if (this.peer !== p) return c.close();
+      // 같은 상대의 예전 연결(멈춘 연결이나 중계)은 새 연결로 바꾼다
+      for (const o of [...this.conns])
+        if (o.peer === c.peer) {
+          this.conns.delete(o);
+          if (!o.put)
+            try {
+              o.close();
+            } catch {}
+        }
       clearTimeout(this.tm);
       this.conns.add(c);
+      c.lastIn = Date.now();
       c.send(this.mine);
+      c.sentAt = Date.now();
     });
     c.on('data', (d) => {
-      if (this.peer === p && this.conns.has(c)) this.got(c.peer, d);
+      if (this.peer === p && this.conns.has(c)) {
+        c.lastIn = Date.now();
+        this.got(c.peer, d);
+      }
     });
     const end = () => {
       if (this.peer === p) this.drop(c);
@@ -75,6 +99,9 @@ const peerLink = {
   },
   got(id, d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    const q = +d.q || 0;
+    if (q && q <= (this.lastQ.get(id) || 0)) return; // 중복되거나 늦게 온 상태
+    if (q) this.lastQ.set(id, q);
     const first = !this.P.has(id);
     this.P.set(id, {
       peer: id,
@@ -87,7 +114,30 @@ const peerLink = {
   drop(c) {
     if (!this.conns.delete(c) || [...this.conns].some((o) => o.peer === c.peer)) return;
     this.P.delete(c.peer);
+    this.lastQ.delete(c.peer); // 다시 연결되면 같은 번호의 상태가 다시 오므로 새로 센다
     this.fire();
+    if (!match.host && match.to === c.peer) this.redial();
+  },
+  /** 친구 쪽: 방장과 연결이 끊기면 3초마다 다시 연결한다. 두 번 실패하면 중계도 같이 시도한다 */
+  redial() {
+    if (this.redialing || !this.peer || !match.to) return;
+    this.redialing = true;
+    let n = 0;
+    const p = this.peer,
+      again = () => {
+        if (this.peer !== p || !match.to) return (this.redialing = false);
+        if ([...this.conns].some((c) => c.peer === match.to)) return (this.redialing = false);
+        if (p.disconnected && !p.destroyed) p.reconnect();
+        else if (p.open) this.wire(p.connect(match.to, { reliable: true, serialization: 'json' }), p);
+        if (++n >= 2) this.knock?.();
+        this.rd = setTimeout(again, 3000);
+      };
+    this.rd = setTimeout(again, 400);
+  },
+  /** 상태: 'direct' 직접 연결, 'relay' 중계, 'lost' 끊김 */
+  status(id) {
+    const c = [...this.conns].find((c) => c.peer === id);
+    return c ? (c.put ? 'relay' : 'direct') : 'lost';
   },
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code, host, up) {
@@ -193,20 +243,22 @@ const peerLink = {
         this.got(id, o.d);
       });
     }
+    // 내 중계 연결이 끊겨 있어도 시간 초과는 검사한다(그래야 내 쪽도 끊김을 안다)
     this.hb = setInterval(() => {
-      if (this.mq !== m || !m.connected) return;
+      if (this.mq !== m) return;
       for (const [id, c] of links) {
         const live = this.conns.has(c);
-        if (live && Date.now() - c.last > 9000) {
+        if (live && Date.now() - c.last > 7000) {
           links.delete(id);
           this.drop(c);
           continue;
         }
-        if ((live && c.dirty) || Date.now() - (c.at || 0) > 2000) c.put();
+        if (m.connected && ((live && c.dirty) || Date.now() - (c.at || 0) > 1500)) c.put();
       }
     }, 140);
     this.knock = () => {
-      if (this.mq === m && !this.conns.size && !links.size) link('subak-' + code);
+      const h = 'subak-' + code;
+      if (this.mq === m && ![...this.conns].some((c) => c.peer === h)) links.get(h) || link(h);
     };
   },
   open(id, ready, fail) {
@@ -277,6 +329,7 @@ const peerLink = {
       this.tm = setTimeout(() => dial(p), 12000);
     };
     this.open(null, dial, (e) => {
+      if (match.to) return this.redial();
       if (e === 'peer-unavailable') {
         clearTimeout(this.tm);
         this.tm = setTimeout(() => dial(this.peer), 5000);
@@ -284,10 +337,42 @@ const peerLink = {
     });
   },
 };
-addEventListener('visibilitychange', () => {
+// 화면이 다시 켜지거나 인터넷이 돌아오면 바로 다시 연결한다
+const wake = () => {
   const p = peerLink.peer;
-  if (!document.hidden && p && !p.destroyed && p.disconnected) p.reconnect();
+  if (!p || p.destroyed) return;
+  if (p.disconnected) p.reconnect();
+  if (!match.host && match.to && peerLink.status(match.to) === 'lost') peerLink.redial();
+};
+addEventListener('visibilitychange', () => !document.hidden && wake());
+addEventListener('online', wake);
+// 창을 닫으면 '나갔다'고 알린다. 잠깐 끊긴 것과 구별하기 위해서다
+addEventListener('pagehide', () => {
+  if (!peerLink.peer || !(match.host || match.to)) return;
+  sendState(clean);
+  for (const c of peerLink.conns) if (c.put) {
+    c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
+    c.bye();
+  }
 });
+// 직접 연결이 말없이 멈춘 것을 찾는다. 1초마다 상태를 다시 보내고, 7초 동안 아무것도 안 오면 끊긴 것으로 본다
+setInterval(() => {
+  const now = Date.now();
+  for (const c of [...peerLink.conns]) {
+    if (c.put) continue;
+    if (now - (c.sentAt || 0) > 1000 && c.open) {
+      c.send(peerLink.mine);
+      c.sentAt = now;
+    }
+    if (now - (c.lastIn || now) > 7000) {
+      try {
+        c.close();
+      } catch {}
+      peerLink.drop(c);
+    }
+  }
+  if (view === 'wait') graceCheck(now);
+}, 1000);
 setInterval(() => {
   if (view !== 'wait') return;
   const p = peerLink.peer,
@@ -300,6 +385,19 @@ setInterval(() => {
         : '직접 연결됨'
       : '접속 ' + (p?.open ? '됨' : '안 됨') + ' · 중계 ' + (peerLink.up?.() || '0'));
 }, 700);
+const GRACE = 20000; // 말없이 끊긴 상대를 기다리는 시간
+function graceCheck(now) {
+  if (!match.gone || now - match.gone < GRACE) return;
+  if (match.host) {
+    match.guest = null;
+    match.gone = 0;
+    sendState({ guest: null });
+    waitDraw();
+  } else {
+    leaveRoom();
+    $('lState').textContent = '방장과 연결이 끊겼어요. 방 코드로 다시 들어가 보세요.';
+  }
+}
 const failTo = (e) => {
   leaveRoom();
   $('lState').textContent = /[가-힣]/.test(e)
@@ -515,7 +613,7 @@ function onPeers(ps) {
     if (match.guest) {
       const o = findPeer(match.guest);
       if (o && o.presence.to === myPeerId()) match.gone = 0;
-      else if (view !== 'game' || game?.done || o) {
+      else if (o) {
         const live = game && !game.done;
         match.guest = null;
         sendState({
@@ -545,7 +643,7 @@ function onPeers(ps) {
     const h = findPeer(match.to),
       p = h?.presence;
     if (!h || p.m !== 'host') {
-      if (h || view === 'wait' || game?.done) {
+      if (h) {
         if (game && !game.done) finishGame(0, '상대가 나갔어요');
         if (view === 'wait') {
           leaveRoom();
@@ -554,7 +652,12 @@ function onPeers(ps) {
           $('again').textContent = '상대가 나갔어요';
         }
       } else match.gone ||= Date.now();
+      if (view === 'wait') waitDraw(match.gone ? '방장과 다시 연결하고 있어요' : undefined);
     } else {
+      if (match.gone && view === 'wait') {
+        match.gone = 0;
+        waitDraw();
+      }
       match.gone = 0;
       if (p.guest === myPeerId()) {
         if (!match.in) {
@@ -659,7 +762,8 @@ function tickOnline(now) {
     });
   }
   if (game.done) return;
-  if (match.gone && now - match.gone > 7000) return finishGame(0, '상대 연결이 끊겼어요');
+  if (match.gone && now - match.gone > GRACE)
+    return finishGame(3, '연결이 너무 오래 끊겼어요');
   const p = readOpp();
   if (match.host) {
     let w = null,
@@ -681,10 +785,11 @@ function tickOnline(now) {
       finishGame(w === 't' ? 2 : w === 'h' ? 0 : 1, y ? '시간이 끝났어요' : '과일이 선을 넘었어요');
     }
   } else {
+    // 승패는 방장이 정한다. 방장 판정이 한참 안 오면 그때만 스스로 정한다
     if (b.dead) {
       game.dt ??= now;
-      if (now - game.dt > 5000) finishGame(1, '과일이 선을 넘었어요');
-    } else if (game.t > LIMIT + 6)
+      if (now - game.dt > 8000 && !match.gone) finishGame(1, '과일이 선을 넘었어요');
+    } else if (game.t > LIMIT + 8 && !match.gone)
       finishGame(b.score === game.rs ? 2 : b.score > game.rs ? 0 : 1, '시간이 끝났어요');
   }
 }
