@@ -94,7 +94,8 @@ js/online.js          온라인 연결
 js/records.js         최고 점수, 친구 전적
 js/game.js            화면 흐름과 조작
 sw.js                 오프라인 지원
-tests/                게임 규칙 테스트
+vendor/               물리·연결 라이브러리 (CDN이 막혀도 동작)
+tests/                게임 규칙 테스트, e2e/ 통합 테스트
 ```
 
 ### 내 컴퓨터에서 실행하기
@@ -103,7 +104,10 @@ tests/                게임 규칙 테스트
 npx serve .        # http://localhost:3000 에서 열려요
 npm install        # 테스트를 처음 돌릴 때 한 번
 npm test           # 게임 규칙 테스트 17개
+npm run qa         # 두 기기 대전까지 돌리는 통합 테스트 (Playwright 필요)
 ```
+
+검증 결과와 사람이 직접 확인할 항목은 [검증표](docs/QA.md)에 있어요.
 
 ## 알아두세요
 

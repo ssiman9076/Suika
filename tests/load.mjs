@@ -17,6 +17,7 @@ export function loadGame() {
     matchMedia: () => ({ matches: true }),
     document: { getElementById: () => ({}) },
     tone() {},
+    addEventListener() {},
     popSound() {},
   });
   vm.runInContext(read('js/core.js') + read('js/board.js'), ctx);

@@ -89,6 +89,7 @@ const at = (b, f) => {
   return [f.px + (f.x - f.px) * k, f.py + (f.y - f.py) * k, f.pa + (f.a - f.pa) * k];
 };
 function drawFruits(g, b) {
+  if (perf.low) b.fx = b.fx.filter((e, i) => !e.p || i % 2 === 0); // 파편을 절반만
   for (const e of b.fx)
     if (e.ghost) {
       const q = Math.min(1, e.t / e.life),
@@ -194,8 +195,10 @@ function drawFruits(g, b) {
     g.globalAlpha = 1;
   }
 }
+/* 느린 폰 자동 절전: 화면이 2초 넘게 느리게 그려지면 해상도와 파편 수를 줄인다 */
+const perf = { low: false, avg: 16 };
 const fitCanvas = (c, w, h) => {
-  const d = Math.min(2, devicePixelRatio || 1);
+  const d = perf.low ? 1 : Math.min(2, devicePixelRatio || 1);
   c.style.width = w + 'px';
   c.style.height = h + 'px';
   c.width = Math.round(w * d);

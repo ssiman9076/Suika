@@ -108,9 +108,10 @@
   <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="leave">나가기</button></div>
 </div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<div id="fatal" hidden><b>게임을 불러오지 못했어요</b><span>인터넷 연결을 확인하고 새로고침해 주세요.</span><button class="go" onclick="location.reload()">새로고침</button></div>
+<script src="vendor/matter.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/mqtt.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/fruits.js"></script>
 <script src="js/audio.js"></script>

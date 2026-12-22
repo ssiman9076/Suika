@@ -82,7 +82,7 @@ class Board {
     this.hits = [];
     this.engine = Engine.create({
       gravity: { x: 0, y: GRAVITY / 1000 },
-      positionIterations: 12,
+      positionIterations: 10,
       velocityIterations: 8,
     });
     const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.2 });

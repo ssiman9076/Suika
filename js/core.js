@@ -1,6 +1,10 @@
 /**
  * 공통: 짧은 도우미와 과일 목록(이름, 반지름, 색)
  */
+// 게임이 다 뜨기 전에 오류가 나면(파일을 못 받은 경우 등) 빈 화면 대신 안내를 보여 준다
+addEventListener('error', () => {
+  if (!window.gameReady) document.getElementById('fatal').hidden = false;
+});
 const $ = (i) => document.getElementById(i),
   TAU = Math.PI * 2,
   SEED = 11,

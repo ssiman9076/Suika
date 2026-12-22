@@ -6,9 +6,15 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test \"tests/*.test.mjs\"",
-    "start": "npx --yes serve ."
+    "start": "npx --yes serve .",
+    "qa": "python3 tests/e2e/qa.py"
   },
   "devDependencies": {
-    "matter-js": "0.19.0"
+    "matter-js": "0.19.0",
+    "peer": "^1.0.2",
+    "aedes": "^0.51.3",
+    "ws": "^8.18.0",
+    "peerjs": "1.5.4",
+    "mqtt": "5.10.1"
   }
 }

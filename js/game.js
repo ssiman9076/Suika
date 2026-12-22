@@ -734,6 +734,13 @@ const setText = (i, v) => {
 function onFrame(now) {
   const dt = Math.max(0, Math.min(0.07, (now - lastFrameAt) / 1000));
   lastFrameAt = now;
+  if (game?.live && !game.done && dt > 0) {
+    perf.avg += (dt * 1000 - perf.avg) * 0.02;
+    if (!perf.low && perf.avg > 28) {
+      perf.low = true; // 초당 35프레임 아래로 꾸준히 떨어지면 절전 모드
+      layout();
+    }
+  }
   if (view === 'home') drawHero(dt);
   else if (game) {
     tickGame(dt);
@@ -808,3 +815,5 @@ if (q) {
 /* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
 if ('serviceWorker' in navigator && location.protocol === 'https:')
   navigator.serviceWorker.register('sw.js').catch(() => {});
+
+window.gameReady = true;

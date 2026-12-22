@@ -277,6 +277,28 @@ const drawFace = (g, l, o) => {
   else if (m === 4) e(0, 30, 5, 4, ink);
   else arc(0, 25, 11, 0.25, Math.PI - 0.25, 6);
 };
+/* 얼굴은 선을 여러 번 그려야 해서 비싸다. 표정·눈 방향·화면 크기별로 한 번 그린 그림을 저장해 두고 찍어 쓴다 */
+const faceCache = new Map();
+function faceImage(l, o, px) {
+  const m = o?.m || 0,
+    b = o?.b ? 1 : 0,
+    lx = Math.round((o?.lx || 0) / 2.5) * 2.5,
+    ly = Math.round((o?.ly || 0) / 2.5) * 2.5,
+    size = Math.min(256, Math.max(16, 2 ** Math.ceil(Math.log2(px)))),
+    key = `${l}|${m}|${b}|${lx}|${ly}|${size}`;
+  let c = faceCache.get(key);
+  if (!c) {
+    if (faceCache.size > 800) faceCache.clear();
+    c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.scale(size / 200, size / 200);
+    g.translate(100, 100);
+    drawFace(g, l, { m, b, lx, ly });
+    faceCache.set(key, c);
+  }
+  return c;
+}
 const drawFruit = (g, l, x, y, r, a = 0, o) => {
   const k = (r * SPRITE_HALF) / 100;
   g.save();
@@ -290,8 +312,9 @@ const drawFruit = (g, l, x, y, r, a = 0, o) => {
   g.rotate(a);
   g.drawImage(fruitSprites[l], -k, -k, k * 2, k * 2);
   if (l < SEED || l === RAIN) {
-    g.scale(r / 100, r / 100);
-    drawFace(g, l, o);
+    const t = g.getTransform(),
+      px = 2 * r * Math.hypot(t.a, t.b); // 화면에서 과일 지름(픽셀)
+    g.drawImage(faceImage(l, o, px), -r, -r, r * 2, r * 2);
   }
   g.restore();
 };
