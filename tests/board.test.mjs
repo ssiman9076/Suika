@@ -128,7 +128,10 @@ test('피버 타임에는 점수가 2배다', () => {
   assert.equal(fever.score, plain.score * 2);
 });
 
-test('쌓여서 멈춘 과일은 떨지 않는다', () => {
+test('쌓여서 멈춘 과일은 떨지 않는다', (t) => {
+  // 떨어뜨릴 때의 작은 무작위 흔들림 때문에 결과가 달라지지 않도록 난수를 고정한다
+  let r = 12345;
+  t.mock.method(Math, 'random', () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648));
   const b = new Board(360, 520, 5);
   for (let i = 0; i < 30 && !b.dead; i++) {
     b.aim(aiChooseX(b, 70));
