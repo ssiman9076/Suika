@@ -22,8 +22,10 @@ def room(E,rtc=False,code=False):
         B.goto('http://localhost:8123/');B.click('#mOnline');B.fill('#nick','친구');B.fill('#code',A.inner_text('#codeTxt').lower());B.click('#jn')
     else:
         B.goto(A.inner_text('#link'))
-    B.wait_for_function("document.querySelector('#wTitle').textContent.includes('준비')",timeout=25000)
+    B.wait_for_function("document.querySelector('#wTitle').textContent.includes('들어왔')",timeout=25000)
     return A,B
+def go(A,B):
+    B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=8000);A.click('#wGo')
 with Env() as E:
     # 1 혼자
     q=E.page();q.goto('http://localhost:8123/');q.click('#mSolo');live(q);q.evaluate(AUTO%450);q.wait_for_timeout(6000)
@@ -50,7 +52,7 @@ with Env() as E:
     q.context.close()
     # 4,5 초대 링크로 두 기기 대전
     A,B=room(E);rec(5,'초대 링크로 입장하기',True,'링크를 연 쪽이 로그인 없이 자동 입장')
-    A.click('#wGo');live(A);live(B)
+    go(A,B);live(A);live(B)
     for P in(A,B):P.evaluate(AUTO%800)
     A.wait_for_timeout(8000);s=[A.evaluate("[game.me.score,game.rs]"),B.evaluate("[game.me.score,game.rs]")]
     rec(4,'두 기기에서 온라인 대전하기(직접 연결)',abs(s[0][0]-s[1][1])<=60 and abs(s[1][0]-s[0][1])<=60,f'방장 {s[0][0]}점(친구 화면엔 {s[1][1]}), 친구 {s[1][0]}점(방장 화면엔 {s[0][1]}), 0.1초 단위 갱신이라 차이는 진행 중 지연')
@@ -74,7 +76,7 @@ with Env() as E:
             A.wait_for_timeout(3600)
         A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
         recs.append((A.inner_text('#eT'),B.inner_text('#eT'),A.evaluate('series.wins')))
-        A.wait_for_timeout(500);A.click('#again');live(A);live(B)
+        A.wait_for_timeout(500);A.click('#again');B.click('#again');go(A,B);live(A);live(B)
     fr=A.evaluate("friendRecord(game.names[1])")
     rec(9,'게임을 연속으로 여러 판 플레이하기',all(a=='이겼어요!' and b=='아쉽게 졌어요' and w==[2,0] for a,b,w in recs) and fr[0]>=3,f'3판 2선승 경기를 세 번 연속: {recs}, 방장 쪽 전적 {fr}')
     # 8 끊겼다 복구
@@ -86,8 +88,25 @@ with Env() as E:
     # 7 상대가 나가기
     B.click('#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='이겼어요!','방장 화면: '+A.inner_text('#eS'))
     A.context.close();B.context.close()
+    # 13 친구도 과일 친구를 고르고 준비해야 시작
+    A,B=room(E)
+    A.click('#wCh [data-c="1"]');B.click('#wCh [data-c="2"]');A.wait_for_timeout(1200)
+    before=[A.is_disabled('#wGo'),A.inner_text('#wGo'),A.inner_text('#n1')]
+    A.evaluate("hostStart()");A.wait_for_timeout(800);started_early=A.evaluate("!!(game&&game.live)")
+    B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=8000);after=A.inner_text('#r1')
+    A.click('#wGo');live(A);live(B);chs=[A.evaluate('series.chars'),B.evaluate('series.chars')]
+    for k in range(2):
+        live(A,15000);live(B,15000);B.evaluate("game.me.dead=true");A.wait_for_timeout(1300)
+        if A.is_visible('#end'):break
+        A.wait_for_timeout(3600)
+    A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
+    A.click('#again');B.click('#again');A.wait_for_timeout(1200)
+    again=[A.evaluate('view'),B.evaluate('view'),A.is_disabled('#wGo'),B.inner_text('#wRdy')]
+    rec(13,'친구가 과일을 고르고 준비해야 시작',before[0] and not started_early and after=='준비 완료' and chs==[[1,2],[2,1]] and again==['wait','wait',True,'준비 완료'],
+        f'준비 전 시작 버튼 잠김 {before}, 억지로 시작해도 안 됨 {not started_early}, 준비 뒤 "{after}" → 시작, 과일 친구 방장 {chs[0]} / 친구 {chs[1]}, 경기 뒤 둘 다 대기실·다시 준비 필요 {again}')
+    A.context.close();B.context.close()
     # 12 온라인 3판 2선승, 필살기, 라운드 이벤트
-    A,B=room(E);A.click('#wGo');live(A);live(B)
+    A,B=room(E);go(A,B);live(A);live(B)
     A.evaluate("game.me.ch=1;game.me.sp=100;game.me.useSpecial()");B.wait_for_timeout(1200);got=B.evaluate("game.me.pend")
     evs=[]
     for k,who in enumerate([B,A,B]):
@@ -98,7 +117,7 @@ with Env() as E:
     rec(12,'온라인 3판 2선승과 필살기',got==6 and all(a==b for a,b in evs) and A.evaluate('series.wins')==[2,1] and B.evaluate('series.wins')==[1,2],f'방장 필살기 → 친구가 수박씨 {got}개 받음, 라운드별 이벤트 양쪽 같음 {evs}, 최종 방장 {A.evaluate("series.wins")} / 친구 {B.evaluate("series.wins")}')
     A.context.close();B.context.close()
     # 6 방 코드로 입장 + 중계
-    A,B=room(E,rtc=True,code=True);A.click('#wGo');live(A);live(B);B.evaluate("game.me.score=30");A.wait_for_timeout(1500)
+    A,B=room(E,rtc=True,code=True);go(A,B);live(A);live(B);B.evaluate("game.me.score=30");A.wait_for_timeout(1500)
     st=A.evaluate("peerLink.status(match.guest)")
     rec(6,'방 코드로 입장하기(직접 연결 막힘 → 중계)',st=='relay' and A.evaluate('game.rs')==30,f'소문자로 입력한 코드도 입장, 연결 방식 {st}, 상대 점수 전달 {A.evaluate("game.rs")}')
     A.context.close();B.context.close()

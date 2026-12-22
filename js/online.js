@@ -556,6 +556,7 @@ function joinRoom(id) {
     m: 'join',
     to: id,
     ch: myChar,
+    rdy: false,
   });
   showScreen('wait');
   waitDraw();
@@ -570,7 +571,7 @@ function waitDraw(msg) {
   $('n1').textContent = ok ? nickOf(o) : match.host ? '빈자리' : '확인 중';
   $('d1').classList.toggle('off', !ok);
   $('wTitle').textContent = ok
-    ? '준비가 끝났어요'
+    ? '친구가 들어왔어요'
     : match.host
       ? '친구를 기다리고 있어요'
       : '입장하고 있어요';
@@ -591,12 +592,42 @@ function waitDraw(msg) {
   $('link').textContent = peerLink.code ? linkOf() : '방을 만들고 있어요';
   $('codeBox').hidden = !match.host || ok || !peerLink.code;
   $('codeTxt').textContent = peerLink.code;
+  // 과일 친구 고르기와 준비
+  const oc = Math.min(3, Math.max(0, o?.presence?.ch | 0)),
+    guestRdy = match.host ? !!o?.presence?.rdy : !!peerLink.mine.rdy;
+  drawChar($('dc0'), myChar, 1);
+  drawChar($('dc1'), oc, ok ? 1 : 0);
+  $('n0').textContent = myNick() + '\n' + CHARS[myChar].name;
+  if (ok) $('n1').textContent = nickOf(o) + '\n' + CHARS[oc].name;
+  $('r0').textContent = match.host ? '방장' : guestRdy ? '준비 완료' : '고르는 중';
+  $('r0').className = !match.host && guestRdy ? 'on' : '';
+  $('r1').textContent = !ok ? '' : match.host ? (guestRdy ? '준비 완료' : '고르는 중') : '방장';
+  $('r1').className = match.host && guestRdy ? 'on' : '';
+  $('wPick').hidden = !ok && !match.host;
   $('wGo').hidden = !match.host;
-  $('wGo').disabled = !ok;
+  $('wGo').disabled = !ok || !guestRdy;
+  $('wGo').textContent = ok && !guestRdy ? '친구가 준비하는 중이에요' : '시작하기';
+  $('wRdy').hidden = match.host || !ok;
+  $('wRdy').textContent = guestRdy ? '준비 취소' : '준비 완료';
+  $('wRdy').classList.toggle('on', guestRdy);
+  if (ok && !msg)
+    $('wSub').textContent = match.host
+      ? guestRdy
+        ? '친구가 준비됐어요. 시작하기를 누르세요'
+        : '친구가 과일 친구를 고르고 준비하면 시작할 수 있어요'
+      : guestRdy
+        ? '방장이 시작하면 대전이 시작돼요'
+        : '과일 친구를 고르고 준비 완료를 눌러 주세요';
 }
+$('wRdy').onclick = () => {
+  sendState({ rdy: !peerLink.mine.rdy, ch: myChar });
+  sfx('click');
+  waitDraw();
+};
 function hostStart() {
   const o = findPeer(match.guest);
   if (!o) return;
+  if (view === 'wait' && !o.presence.rdy) return waitDraw(); // 친구가 준비해야 시작
   match.round++;
   const seed = (Math.random() * 1e9) | 0;
   if (view === 'wait') newSeries([myChar, 0]);
@@ -644,6 +675,15 @@ function onPeers(ps) {
         }
       } else match.gone ||= Date.now();
     }
+    if (match.guest && view === 'wait') {
+      // 친구가 과일을 바꾸거나 준비하면 대기실 화면을 바로 고친다
+      const p = findPeer(match.guest)?.presence,
+        sig = p ? `${p.ch}|${p.rdy}|${p.nick}` : '';
+      if (sig !== match.sig) {
+        match.sig = sig;
+        waitDraw();
+      }
+    }
     if (!match.guest && view === 'wait') {
       const o = ps.find(
         (p) => !p.sameTab && p.presence.m === 'join' && p.presence.to === myPeerId(),
@@ -686,8 +726,13 @@ function onPeers(ps) {
         $('lState').textContent = '이미 다른 친구가 들어간 방이에요';
         return;
       }
+      if (view === 'wait' && match.in && `${p.ch}` !== match.sig) {
+        match.sig = `${p.ch}`;
+        waitDraw();
+      }
       const r = +p.round || 0;
       if (match.in && r > match.base) {
+        if (peerLink.mine.rdy) sendState({ rdy: false }); // 시작되면 다음 경기를 위해 준비를 푼다
         match.base = match.round = r;
         sendState({
           g: r,

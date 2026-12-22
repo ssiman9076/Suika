@@ -469,8 +469,8 @@ function finishGame(w, why, final = false) {
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
   const guest = m === 'online' && !match.host;
-  $('again').disabled = guest;
-  $('again').textContent = guest ? '방장이 다시 시작할 수 있어요' : '한 판 더';
+  $('again').disabled = false;
+  $('again').textContent = m === 'online' ? '대기실로 가서 다시 하기' : '한 판 더';
   if (m === 'online' && !findPeer(match.host ? match.guest : match.to)) {
     $('again').disabled = true;
     $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
@@ -484,7 +484,7 @@ function finishGame(w, why, final = false) {
       $('end').hidden = false;
       if (!w || (m === 'local' && w < 2)) confetti();
       drawIcon($('eC'), w === 1 && m !== 'local' ? SEED : 10);
-      (guest ? $('leave') : $('again')).focus();
+      $('again').focus();
     },
     m === 'local' ? 700 : 900,
   );
@@ -494,8 +494,10 @@ $('again').onclick = () => {
   const g = game;
   if (g.mode !== 'solo') newSeries(series.chars);
   if (g.mode === 'online') {
-    if (match.guest) hostStart();
-    else showScreen('wait');
+    // 한 경기가 끝나면 둘 다 대기실로: 친구가 과일을 다시 고르고 준비해야 시작
+    if (!match.host) sendState({ rdy: false });
+    showScreen('wait');
+    waitDraw();
   } else
     startGame(g.mode, {
       ...g.o,
@@ -869,17 +871,21 @@ drawSteps($('homeSteps'));
 $('homeChars').innerHTML = CHARS.map((c, i) => `<div class="ch" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></div>`).join('');
 $('homeChars').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, 1));
 function drawPicker() {
-  $('myCh').innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
-  $('myCh').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === myChar ? 1 : 0));
+  for (const id of ['myCh', 'wCh']) {
+    $(id).innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
+    $(id).querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === myChar ? 1 : 0));
+  }
 }
 drawPicker();
-$('myCh').onclick = (e) => {
+$('myCh').onclick = $('wCh').onclick = (e) => {
   const b = e.target.closest('[data-c]');
   if (!b) return;
   myChar = +b.dataset.c;
   store.set('suika-ch', myChar);
   drawPicker();
+  sfx('click');
   if (peerLink.peer) sendState({ ch: myChar });
+  if (view === 'wait') waitDraw();
 };
 for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
 for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
