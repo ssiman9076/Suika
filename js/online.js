@@ -1,0 +1,691 @@
+/**
+ * 온라인 대전: PeerJS로 기기끼리 직접 연결하고, 안 되면 공개 MQTT 중계로 바꾼다.
+ * 두 사람은 각자 자기 판을 계산하고, 점수와 판 모양, 공격만 주고받는다
+ */
+/* ---------- 온라인 ---------- */
+// 직접 연결이 5초 안에 안 되면 공개 MQTT 중계 서버로 같은 상태를 주고받는다.
+// 방장이 'subak-코드' 이름으로 기다리고, 친구가 그 이름으로 WebRTC 연결을 맺는다. 각자 자기 상태만 보낸다.
+let roomPeers = [];
+const match = {
+  host: false,
+  guest: null,
+  to: null,
+  round: 0,
+  base: 0,
+  in: false,
+  gone: 0,
+};
+const peerLink = {
+  peer: null,
+  mine: {},
+  P: new Map(),
+  conns: new Set(),
+  code: '',
+  tries: 0,
+  fire() {
+    onPeers([...this.P.values()]);
+  },
+  presence(p) {
+    for (const k in p) p[k] === null ? delete this.mine[k] : (this.mine[k] = p[k]);
+    if (this.id)
+      this.P.set(this.id, {
+        peer: this.id,
+        sameTab: true,
+        presence: this.mine,
+      });
+    for (const c of this.conns) if (c.open) c.send(this.mine);
+    setTimeout(() => this.fire());
+  },
+  close() {
+    const p = this.peer,
+      m = this.mq,
+      cs = [...this.conns];
+    clearTimeout(this.tm);
+    clearTimeout(this.rt);
+    clearInterval(this.hb);
+    for (const c of cs) c.bye?.();
+    this.mq = null;
+    this.id = '';
+    this.peer = null;
+    this.conns.clear();
+    this.P.clear();
+    this.mine = {};
+    this.code = '';
+    setTimeout(() => {
+      p?.destroy();
+      m?.end(true);
+    }, 250);
+    roomPeers = [];
+  },
+  wire(c, p) {
+    c.on('open', () => {
+      if (this.peer !== p || [...this.conns].some((o) => o.peer === c.peer)) return c.close();
+      clearTimeout(this.tm);
+      this.conns.add(c);
+      c.send(this.mine);
+    });
+    c.on('data', (d) => {
+      if (this.peer === p && this.conns.has(c)) this.got(c.peer, d);
+    });
+    const end = () => {
+      if (this.peer === p) this.drop(c);
+    };
+    c.on('close', end);
+    c.on('error', end);
+  },
+  got(id, d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    const first = !this.P.has(id);
+    this.P.set(id, {
+      peer: id,
+      sameTab: false,
+      presence: d,
+    });
+    this.fire();
+    if (first && !match.host && !match.to) joinRoom(id);
+  },
+  drop(c) {
+    if (!this.conns.delete(c) || [...this.conns].some((o) => o.peer === c.peer)) return;
+    this.P.delete(c.peer);
+    this.fire();
+  },
+  // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
+  relay(code, host, up) {
+    if (typeof mqtt === 'undefined') return;
+    const base = 'subak-suika/v1/' + code + '/',
+      own = base + (host ? 'h' : this.id),
+      me = this.id;
+    const ms = (
+        window.RELAY_URL
+          ? [window.RELAY_URL]
+          : ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt']
+      ).map((u) =>
+        mqtt.connect(u, {
+          reconnectPeriod: 3000,
+          connectTimeout: 8000,
+        }),
+      ),
+      links = new Map();
+    let seq = 0;
+    // 두 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
+    this.up = () => ms.filter((x) => x.connected).length + '/' + ms.length;
+    const m = (this.mq = {
+      end(f) {
+        ms.forEach((x) => x.end(f));
+      },
+      get connected() {
+        return ms.some((x) => x.connected);
+      },
+      publish(t, o) {
+        const p = JSON.stringify({
+          id: me,
+          n: ++seq,
+          ...o,
+        });
+        for (const x of ms) if (x.connected) x.publish(t, p);
+      },
+    });
+    const link = (id) => {
+      const to = base + (host ? id : 'h'),
+        c = {
+          peer: id,
+          open: true,
+          last: Date.now(),
+          dirty: true,
+          send() {
+            this.dirty = true;
+          },
+          bye() {
+            m.publish(to, {
+              bye: 1,
+            });
+          },
+          put() {
+            this.dirty = false;
+            this.at = Date.now();
+            m.publish(to, {
+              d: peerLink.mine,
+            });
+          },
+        };
+      links.set(id, c);
+      return c;
+    };
+    for (const x of ms) {
+      x.on('connect', () => {
+        if (this.mq !== m) return x.end(true);
+        x.subscribe(own, () => {
+          if (this.mq === m) up?.();
+        });
+      });
+      x.on('error', () => {});
+      x.on('message', (t, b) => {
+        if (this.mq !== m || b.length > 6000) return;
+        let o;
+        try {
+          o = JSON.parse(b.toString());
+        } catch {
+          return;
+        }
+        const id = o?.id;
+        if (typeof id !== 'string' || id.length > 60 || (!host && id !== 'subak-' + code)) return;
+        let c = links.get(id);
+        if (c) {
+          if (!(o.n > (c.n || 0))) return;
+          c.n = o.n;
+        }
+        if (o.bye) {
+          if (c) {
+            links.delete(id);
+            if (this.conns.has(c)) this.got(id, {});
+            this.drop(c);
+          }
+          return;
+        }
+        if (!this.conns.has(c)) {
+          if ([...this.conns].some((x) => x.peer === id) || links.size > 8) return;
+          c = c || link(id);
+          c.n = o.n;
+          this.conns.add(c);
+          clearTimeout(this.tm);
+        }
+        c.last = Date.now();
+        this.got(id, o.d);
+      });
+    }
+    this.hb = setInterval(() => {
+      if (this.mq !== m || !m.connected) return;
+      for (const [id, c] of links) {
+        const live = this.conns.has(c);
+        if (live && Date.now() - c.last > 9000) {
+          links.delete(id);
+          this.drop(c);
+          continue;
+        }
+        if ((live && c.dirty) || Date.now() - (c.at || 0) > 2000) c.put();
+      }
+    }, 140);
+    this.knock = () => {
+      if (this.mq === m && !this.conns.size && !links.size) link('subak-' + code);
+    };
+  },
+  open(id, ready, fail) {
+    this.id = id || 'g' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    let was = false;
+    const go = () => {
+      if (!was && this.peer === p) {
+        was = true;
+        this.presence({});
+        ready(p);
+      }
+    };
+    if (typeof Peer === 'undefined')
+      return fail('연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.');
+    const p = (this.peer = new Peer(this.id, window.PEER_OPTIONS || {}));
+    this.relay(id ? id.slice(6) : this.want, !!id, id ? go : null);
+    p.on('open', go);
+    p.on('connection', (c) => this.wire(c, p));
+    p.on('disconnected', () =>
+      setTimeout(() => {
+        if (this.peer === p && !p.destroyed && p.disconnected) p.reconnect();
+      }, 1500),
+    );
+    p.on('error', (e) => {
+      if (this.peer === p) fail(e.type);
+    });
+  },
+  host() {
+    const code = Array.from(
+      {
+        length: 6,
+      },
+      () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[(Math.random() * 31) | 0],
+    ).join('');
+    this.open(
+      'subak-' + code,
+      () => {
+        this.code = code;
+        waitDraw();
+      },
+      (e) => {
+        if (e === 'unavailable-id') {
+          this.close();
+          hostRoom();
+        } else if (!this.code) failTo(e);
+      },
+    );
+  },
+  join(code) {
+    this.tries = 0;
+    this.want = code;
+    this.rt = setTimeout(() => this.knock?.(), 5000);
+    const dial = (p) => {
+      if (this.peer !== p || match.to) return;
+      if (++this.tries > 6)
+        return failTo(
+          '방을 찾지 못했어요. 코드가 맞는지, 방장이 페이지를 켜 뒀는지 확인해 주세요.',
+        );
+      if (this.tries > 1) waitDraw('방장을 찾고 있어요. 방장이 페이지를 열어 둬야 해요');
+      this.wire(
+        p.connect('subak-' + code, {
+          reliable: true,
+          serialization: 'json',
+        }),
+        p,
+      );
+      clearTimeout(this.tm);
+      this.tm = setTimeout(() => dial(p), 12000);
+    };
+    this.open(null, dial, (e) => {
+      if (e === 'peer-unavailable') {
+        clearTimeout(this.tm);
+        this.tm = setTimeout(() => dial(this.peer), 5000);
+      } else if (e === 'browser-incompatible') this.knock?.();
+    });
+  },
+};
+addEventListener('visibilitychange', () => {
+  const p = peerLink.peer;
+  if (!document.hidden && p && !p.destroyed && p.disconnected) p.reconnect();
+});
+setInterval(() => {
+  if (view !== 'wait') return;
+  const p = peerLink.peer,
+    c = [...peerLink.conns][0];
+  $('nst').textContent =
+    '연결 상태: ' +
+    (c
+      ? c.put
+        ? '중계로 연결됨'
+        : '직접 연결됨'
+      : '접속 ' + (p?.open ? '됨' : '안 됨') + ' · 중계 ' + (peerLink.up?.() || '0'));
+}, 700);
+const failTo = (e) => {
+  leaveRoom();
+  $('lState').textContent = /[가-힣]/.test(e)
+    ? e
+    : '연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.';
+};
+const sendState = (p) => peerLink.presence(p);
+const nickOf = (p) => {
+  const n = p?.presence?.nick;
+  return typeof n === 'string' && n.trim() ? n.trim().slice(0, 10) : '친구';
+};
+const myPeerId = () => roomPeers.find((p) => p.sameTab)?.peer;
+const findPeer = (id) => roomPeers.find((p) => p.peer === id);
+let nick;
+try {
+  nick = localStorage.getItem('suika-nick');
+} catch {}
+if (!nick) {
+  const r = (a) => a[(Math.random() * a.length) | 0];
+  nick =
+    r(['달콤한', '상큼한', '신나는', '졸린', '빠른']) +
+    ' ' +
+    r(['자두', '귤', '감', '복숭아', '멜론', '딸기']);
+}
+$('nick').value = nick;
+const myNick = () => $('nick').value.trim().slice(0, 10) || '나';
+$('nick').oninput = () => {
+  try {
+    localStorage.setItem('suika-nick', $('nick').value);
+  } catch {}
+};
+const clean = {
+  m: null,
+  to: null,
+  guest: null,
+  g: null,
+  s: null,
+  b: null,
+  a: null,
+  d: null,
+  f: null,
+  x: null,
+  e: null,
+  v: null,
+  res: null,
+  round: null,
+  seed: null,
+};
+function leaveRoom() {
+  sendState(clean);
+  peerLink.close();
+  Object.assign(match, {
+    host: false,
+    guest: null,
+    to: null,
+    in: false,
+    gone: 0,
+  });
+  showScreen('lobby');
+  lobbyDraw();
+}
+$('mOnline').onclick = () => {
+  showScreen('lobby');
+  lobbyDraw();
+};
+$('lBack').onclick = () => showScreen('home');
+$('wBack').onclick = leaveRoom;
+const hostRoom = () => {
+  wins = [0, 0];
+  Object.assign(match, {
+    host: true,
+    guest: null,
+    to: null,
+    round: 0,
+  });
+  sendState({
+    ...clean,
+    nick: myNick(),
+    m: 'host',
+    round: 0,
+  });
+  showScreen('wait');
+  waitDraw();
+  peerLink.host();
+};
+$('mk').onclick = hostRoom;
+const enter = (c) => {
+  c = c.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 6) {
+    $('lState').textContent = '방 코드 6자리를 입력해 주세요';
+    $('code').focus();
+    return;
+  }
+  Object.assign(match, {
+    host: false,
+    guest: null,
+    to: null,
+    in: false,
+  });
+  showScreen('wait');
+  waitDraw();
+  peerLink.join(c);
+};
+$('jn').onclick = () => enter($('code').value);
+$('code').onkeydown = (e) => {
+  if (e.key === 'Enter') enter($('code').value);
+};
+const linkOf = () =>
+  /^http/.test(location.protocol)
+    ? location.origin + location.pathname + '?room=' + peerLink.code
+    : '';
+$('inv').onclick = async () => {
+  const u = linkOf(),
+    t = u || peerLink.code;
+  try {
+    if (u && navigator.share)
+      return await navigator.share({
+        title: '수박 만들기 대전',
+        text: myNick() + '님이 대전을 신청했어요',
+        url: u,
+      });
+    await navigator.clipboard.writeText(t);
+    $('inv').textContent = '복사했어요';
+    setTimeout(() => ($('inv').textContent = '초대 링크 보내기'), 1500);
+  } catch (e) {
+    if (e.name !== 'AbortError')
+      $('wSub').textContent = '아래 코드나 주소를 길게 눌러 복사해 주세요';
+  }
+};
+function joinRoom(id) {
+  const h = findPeer(id);
+  if (!h) return;
+  wins = [0, 0];
+  Object.assign(match, {
+    host: false,
+    to: id,
+    guest: null,
+    in: false,
+    base: +h.presence.round || 0,
+    gone: 0,
+  });
+  sendState({
+    ...clean,
+    nick: myNick(),
+    m: 'join',
+    to: id,
+  });
+  showScreen('wait');
+  waitDraw();
+}
+function lobbyDraw() {
+  $('lState').textContent = '방을 만들고 친구에게 링크를 보내세요';
+}
+function waitDraw(msg) {
+  const o = findPeer(match.host ? match.guest : match.to),
+    ok = match.host ? !!match.guest : match.in;
+  $('n0').textContent = myNick();
+  $('n1').textContent = ok ? nickOf(o) : match.host ? '빈자리' : '확인 중';
+  $('d1').classList.toggle('off', !ok);
+  $('wTitle').textContent = ok
+    ? '준비가 끝났어요'
+    : match.host
+      ? '친구를 기다리고 있어요'
+      : '입장하고 있어요';
+  $('wSub').textContent =
+    msg ||
+    (ok
+      ? match.host
+        ? '시작하기를 누르면 바로 대전이 시작돼요'
+        : '방장이 시작하면 바로 대전이 시작돼요'
+      : match.host
+        ? '링크를 보낸 뒤 이 화면으로 돌아와 주세요'
+        : '');
+  const together = ok && friendRecord(nickOf(o));
+  if (together && !msg && together.some(Boolean))
+    $('wSub').textContent += ` · 이 친구와 ${recordText(together)}`;
+  $('inv').hidden = $('link').hidden = !match.host || ok;
+  $('inv').disabled = !peerLink.code;
+  $('link').textContent = peerLink.code
+    ? '방 코드 ' + peerLink.code + (linkOf() ? ' · ' + linkOf() : '')
+    : '방을 만들고 있어요';
+  $('wGo').hidden = !match.host;
+  $('wGo').disabled = !ok;
+}
+function hostStart() {
+  const o = findPeer(match.guest);
+  if (!o) return;
+  match.round++;
+  const seed = (Math.random() * 1e9) | 0;
+  sendState({
+    round: match.round,
+    seed,
+    res: null,
+    g: match.round,
+    s: 0,
+    b: '',
+    a: 0,
+    d: null,
+    f: null,
+    x: null,
+    e: null,
+    v: null,
+  });
+  startGame('online', {
+    seed,
+    names: [myNick(), nickOf(o)],
+  });
+}
+$('wGo').onclick = hostStart;
+function onPeers(ps) {
+  roomPeers = ps;
+  if (match.host) {
+    if (match.guest) {
+      const o = findPeer(match.guest);
+      if (o && o.presence.to === myPeerId()) match.gone = 0;
+      else if (view !== 'game' || game?.done || o) {
+        const live = game && !game.done;
+        match.guest = null;
+        sendState({
+          guest: null,
+        });
+        if (live) finishGame(0, '상대가 나갔어요');
+        if (view === 'wait') waitDraw();
+        if (game?.done) {
+          $('again').disabled = true;
+          $('again').textContent = '상대가 나갔어요';
+        }
+      } else match.gone ||= Date.now();
+    }
+    if (!match.guest && view === 'wait') {
+      const o = ps.find(
+        (p) => !p.sameTab && p.presence.m === 'join' && p.presence.to === myPeerId(),
+      );
+      if (o) {
+        match.guest = o.peer;
+        sendState({
+          guest: o.peer,
+        });
+        waitDraw();
+      }
+    }
+  } else if (match.to) {
+    const h = findPeer(match.to),
+      p = h?.presence;
+    if (!h || p.m !== 'host') {
+      if (h || view === 'wait' || game?.done) {
+        if (game && !game.done) finishGame(0, '상대가 나갔어요');
+        if (view === 'wait') {
+          leaveRoom();
+          $('lState').textContent = '방이 닫혔어요';
+        } else if (game) {
+          $('again').textContent = '상대가 나갔어요';
+        }
+      } else match.gone ||= Date.now();
+    } else {
+      match.gone = 0;
+      if (p.guest === myPeerId()) {
+        if (!match.in) {
+          match.in = true;
+          waitDraw();
+        }
+      } else if (p.guest && view === 'wait' && !match.in) {
+        leaveRoom();
+        $('lState').textContent = '이미 다른 친구가 들어간 방이에요';
+        return;
+      }
+      const r = +p.round || 0;
+      if (match.in && r > match.base) {
+        match.base = match.round = r;
+        sendState({
+          g: r,
+          s: 0,
+          b: '',
+          a: 0,
+          d: null,
+          f: null,
+          x: null,
+          e: null,
+          v: null,
+        });
+        startGame('online', {
+          seed: p.seed | 0,
+          names: [myNick(), nickOf(h)],
+        });
+      }
+      if (game && !game.done && p.res?.r === match.round) {
+        readOpp();
+        finishGame(
+          p.res.w === 't' ? 2 : p.res.w === 'g' ? 0 : 1,
+          p.res.y === 1 ? '시간이 끝났어요' : '과일이 선을 넘었어요',
+        );
+      }
+    }
+  }
+  if (game?.mode === 'online' && !game.done) readOpp();
+}
+function readOpp() {
+  const p = findPeer(match.host ? match.guest : match.to)?.presence;
+  if (!p || p.g !== match.round || !game) return null;
+  game.rs = Math.max(0, Math.min(999999, p.s | 0));
+  const a = Math.min(9999, p.a | 0);
+  if (a > game.ra) {
+    const n = Math.min(40, a - game.ra);
+    game.ra = a;
+    game.me.recv(n);
+  }
+  if (Array.isArray(p.x))
+    for (const q of p.x.slice(-8))
+      if (Array.isArray(q) && q[0] > game.rx && q[1] >= 3 && q[1] <= 5) {
+        game.rx = +q[0];
+        game.me.suffer(q[1]);
+      }
+  if (Array.isArray(p.e) && p.e[0] > game.re) {
+    game.re = +p.e[0];
+    if (EMOTES[p.e[1] | 0]) {
+      showBubble('bub1', p.e[1] | 0);
+      popSound(8, 0.08);
+    }
+  }
+  $('opp').classList.toggle('fv', p.v === 1);
+  if (p.b !== game.last) {
+    game.last = p.b;
+    const old = new Map(game.remote.map((f) => [f.id, f]));
+    game.remote = unpackBoard(p.b).map((f) => {
+      const o = old.get(f.id);
+      return o && o.l === f.l
+        ? Object.assign(o, {
+            tx: f.x,
+            ty: f.y,
+            a: f.a,
+          })
+        : Object.assign(f, {
+            tx: f.x,
+            ty: f.y,
+          });
+    });
+  }
+  return p;
+}
+let lastSentAt = 0;
+function tickOnline(now) {
+  // 매 틱
+  const b = game.me,
+    over = game.t >= LIMIT;
+  if (now - lastSentAt > 100 || (b.dead && !game.sd)) {
+    lastSentAt = now;
+    if (b.dead) game.sd = true;
+    sendState({
+      g: match.round,
+      s: b.score,
+      b: b.pack(),
+      a: b.sent,
+      x: game.xs,
+      v: b.fever > 0 ? 1 : null,
+      d: b.dead ? 1 : null,
+      f: over || b.dead ? 1 : null,
+    });
+  }
+  if (game.done) return;
+  if (match.gone && now - match.gone > 7000) return finishGame(0, '상대 연결이 끊겼어요');
+  const p = readOpp();
+  if (match.host) {
+    let w = null,
+      y = 0;
+    if (b.dead) w = 'g';
+    else if (p?.d) w = 'h';
+    else if (over && (p?.f || game.t > LIMIT + 2)) {
+      y = 1;
+      w = b.score === game.rs ? 't' : b.score > game.rs ? 'h' : 'g';
+    }
+    if (w) {
+      sendState({
+        res: {
+          r: match.round,
+          w,
+          y,
+        },
+      });
+      finishGame(w === 't' ? 2 : w === 'h' ? 0 : 1, y ? '시간이 끝났어요' : '과일이 선을 넘었어요');
+    }
+  } else {
+    if (b.dead) {
+      game.dt ??= now;
+      if (now - game.dt > 5000) finishGame(1, '과일이 선을 넘었어요');
+    } else if (game.t > LIMIT + 6)
+      finishGame(b.score === game.rs ? 2 : b.score > game.rs ? 0 : 1, '시간이 끝났어요');
+  }
+}
+

@@ -1,0 +1,64 @@
+/* 오프라인에서도 열리게 하는 서비스 워커.
+ * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
+ * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
+const VERSION = 'suika-v2';
+const APP = [
+  './',
+  'index.html',
+  'css/style.css',
+  'js/core.js',
+  'js/fruits.js',
+  'js/audio.js',
+  'js/board.js',
+  'js/render.js',
+  'js/online.js',
+  'js/records.js',
+  'js/game.js',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+];
+const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+self.addEventListener('fetch', (e) => {
+  const req = e.request,
+    url = new URL(req.url);
+  if (req.method !== 'GET') return;
+  if (url.origin === location.origin) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true })),
+    );
+  } else if (CDN.includes(url.hostname)) {
+    e.respondWith(
+      caches.match(req).then(
+        (hit) =>
+          hit ||
+          fetch(req).then((res) => {
+            if (res.ok || res.type === 'opaque') {
+              const copy = res.clone();
+              caches.open(VERSION).then((c) => c.put(req, copy));
+            }
+            return res;
+          }),
+      ),
+    );
+  }
+});

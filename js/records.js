@@ -1,0 +1,75 @@
+/* ---------- 기록: 내 기기(localStorage)에만 저장 ---------- */
+const store = {
+  get(key, fallback) {
+    try {
+      return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  },
+};
+const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', online: '온라인 대전' };
+/** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다 */
+const bestKey = (mode, options) =>
+  mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
+const getBest = (key) => store.get('suika-best', {})[key] || 0;
+/** 점수를 기록하고 예전 최고 점수를 돌려준다 */
+function saveBest(key, score) {
+  if (!key) return 0;
+  const all = store.get('suika-best', {}),
+    old = all[key] || 0;
+  if (score > old) {
+    all[key] = score;
+    store.set('suika-best', all);
+  }
+  return old;
+}
+/** 온라인 상대 닉네임별 전적 [승, 패, 무] */
+const friendRecord = (nick) => store.get('suika-rec', {})[nick]?.r || [0, 0, 0];
+function saveFriendResult(nick, result) {
+  const all = store.get('suika-rec', {}),
+    e = all[nick] || { r: [0, 0, 0] };
+  e.r[result]++;
+  e.at = Date.now();
+  all[nick] = e;
+  const keep = Object.entries(all)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, 30);
+  store.set('suika-rec', Object.fromEntries(keep));
+  return e.r;
+}
+const recordText = (r) => `${r[0]}승 ${r[1]}패` + (r[2] ? ` ${r[2]}무` : '');
+/** 첫 화면의 '내 기록' 칸 */
+function drawRecords() {
+  const best = store.get('suika-best', {}),
+    rows = Object.keys(BEST_NAMES)
+      .filter((k) => best[k])
+      .map((k) => [BEST_NAMES[k], best[k] + '점']),
+    friends = Object.entries(store.get('suika-rec', {}))
+      .sort((a, b) => b[1].at - a[1].at)
+      .slice(0, 5)
+      .map(([n, e]) => [n, recordText(e.r)]);
+  $('records').hidden = !rows.length && !friends.length;
+  const fill = (el, list) =>
+    el.replaceChildren(
+      ...list.map(([a, b]) => {
+        const d = document.createElement('div'),
+          s = document.createElement('span'),
+          v = document.createElement('b');
+        s.textContent = a;
+        v.textContent = b;
+        d.append(s, v);
+        return d;
+      }),
+    );
+  fill($('bestList'), rows);
+  fill($('friendList'), friends);
+  $('friendHead').hidden = !friends.length;
+  $('bestHead').hidden = !rows.length;
+  $('soloSub').textContent = best.solo ? `최고 ${best.solo}점에 도전해요` : '최고 기록에 도전해요';
+}

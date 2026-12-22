@@ -1,0 +1,707 @@
+/**
+ * 게임 흐름: 화면 전환, 시작과 끝, 조작, 아이템 버튼, 도발, 매 프레임 반복
+ */
+/* ---------- 화면 ---------- */
+let view = 'home',
+  game = null;
+const showScreen = (v) => {
+  view = v;
+  for (const i of ['home', 'lobby', 'wait', 'level', 'game']) $(i).hidden = i !== v;
+  $('end').hidden = true;
+  scrollTo(0, 0);
+  if (v !== 'game') game = null;
+  if (v === 'home') drawRecords();
+  for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
+};
+const formatTime = (s) => {
+  s = Math.max(0, Math.ceil(s));
+  return ((s / 60) | 0) + ':' + String(s % 60).padStart(2, '0');
+};
+const isLandscape = () => innerWidth > innerHeight;
+function layout() {
+  if (!game) return;
+  const two = game.mode === 'local';
+  $('game').classList.toggle('two', two);
+  $('game').classList.toggle('wide', two && isLandscape());
+  $('game').classList.toggle('solo', game.mode === 'solo');
+  for (const [i, b] of [
+    [1, game.me],
+    [2, two && game.op],
+  ]) {
+    if (!b) continue;
+    const e = $('a' + i),
+      k = Math.min((e.clientWidth - 10) / b.W, (e.clientHeight - 10) / b.H);
+    if (k > 0) fitCanvas($('c' + i), b.W * k, b.H * k);
+  }
+}
+const resizeWatch = new ResizeObserver(layout);
+resizeWatch.observe($('a1'));
+resizeWatch.observe($('a2'));
+let wins = [0, 0];
+function startGame(mode, o = {}) {
+  const seed = o.seed ?? (Math.random() * 1e9) | 0;
+  let W = 360,
+    H = 520;
+  showScreen('game');
+  if (mode === 'local') {
+    W = 400;
+    const h = isLandscape() ? innerHeight - 130 : (innerHeight - 66) / 2 - 64,
+      w = isLandscape() ? innerWidth / 2 - 20 : innerWidth - 24;
+    H = Math.round(Math.max(320, Math.min(560, (W * h) / w)));
+  }
+  const me = new Board(W, H, seed, {
+      snd: true,
+      solo: mode === 'solo',
+    }),
+    op =
+      mode === 'online' || mode === 'solo'
+        ? null
+        : new Board(W, H, seed, {
+            snd: mode === 'local',
+          });
+  me.frozen = true;
+  if (op) op.frozen = true;
+  game = {
+    mode,
+    me,
+    op,
+    o,
+    names: o.names,
+    t: -3,
+    t0: Date.now() + 3000,
+    ai: 2,
+    acc: 0,
+    remote: [],
+    rs: 0,
+    ra: 0,
+    done: false,
+    last: null,
+    xs: [],
+    rx: 0,
+    re: 0,
+    em: null,
+    key: bestKey(mode, o),
+  };
+  const two = mode === 'local',
+    go = (n) => {
+      flySeeds($('c1'), me, two ? $('c2') : $('opp'), n);
+      if (!two) setTimeout(shakeOpponentCard, 520);
+    };
+  for (const i of [1, 2]) {
+    $('t' + i).dataset.k = '';
+    for (const q of $('t' + i).children) if (!q.classList.contains('emo')) q.dataset.t = '-';
+  }
+  $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = true;
+  $('opp').classList.remove('fv');
+  me.onSend = (t) => {
+    me.say(ITEMS[t][0] + ' 공격!');
+    if (op) {
+      op.suffer(t);
+      if (!two) {
+        shakeOpponentCard();
+        if (Math.random() < 0.5)
+          setTimeout(
+            () => game?.op === op && showBubble('bub1', [3, 4][(Math.random() * 2) | 0]),
+            700,
+          );
+      }
+    } else {
+      game.xs = [...game.xs, [(game.xs.at(-1)?.[0] || 0) + 1, t]].slice(-8);
+      shakeOpponentCard();
+    }
+  };
+  if (op)
+    op.onSend = (t) => {
+      op.say(ITEMS[t][0] + ' 공격!');
+      me.suffer(t);
+      if (mode === 'ai' && Math.random() < 0.6) showBubble('bub1', (Math.random() * 3) | 0);
+    };
+  if (op) {
+    me.onAtk = (n) => {
+      op.recv(n);
+      go(n);
+    };
+    op.onAtk = (n) => {
+      me.recv(n);
+      if (two) flySeeds($('c2'), op, $('c1'), n);
+    };
+  } else me.onAtk = go;
+  $('gn0').textContent = o.names[0];
+  $('gn1').textContent = o.names[1];
+  if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = getBest('solo');
+  layout();
+  readColors();
+  drawIcon($('next'), me.next);
+  try {
+    $('c1').focus({
+      preventScroll: true,
+    });
+  } catch {}
+}
+const flySeeds = (c, b, to, n) => {
+  if (reducedMotion.matches) return;
+  const e = b.fx.findLast((e) => e.txt),
+    p = c.getBoundingClientRect(),
+    q = to.getBoundingClientRect(),
+    turn = c.id === 'c2' && !isLandscape();
+  let ex = (e?.x ?? b.W / 2) / b.W,
+    ey = (e?.y ?? b.H / 2) / b.H;
+  if (turn) {
+    ex = 1 - ex;
+    ey = 1 - ey;
+  }
+  const x = p.left + ex * p.width - 14,
+    y = p.top + ey * p.height - 14,
+    X = q.left + q.width / 2 - 14,
+    Y = q.top + q.height / 2 - 14;
+  for (let i = 0; i < Math.min(7, n); i++) {
+    const s = document.createElement('canvas');
+    s.className = 'fly';
+    document.body.append(s);
+    drawIcon(s, SEED);
+    const w = (Math.random() - 0.5) * 150;
+    s.animate(
+      [
+        {
+          transform: `translate(${x}px,${y}px) scale(.4)`,
+        },
+        {
+          transform: `translate(${(x + X) / 2 + w}px,${(y + Y) / 2 - 30}px) scale(1.5) rotate(260deg)`,
+          offset: 0.5,
+        },
+        {
+          transform: `translate(${X}px,${Y}px) scale(.6) rotate(560deg)`,
+        },
+      ],
+      {
+        duration: 520 + i * 60,
+        delay: i * 45,
+        easing: 'ease-in-out',
+        fill: 'backwards',
+      },
+    ).onfinish = () => s.remove();
+  }
+};
+const confetti = () => {
+  if (reducedMotion.matches) return;
+  const cs = ['#ff6b81', '#ffc04a', '#5fcf72', '#7f93ff', '#b56be0', '#ffd5c9'];
+  for (let i = 0; i < 60; i++) {
+    const e = document.createElement('i');
+    e.className = 'cf';
+    e.style.left = Math.random() * 100 + 'vw';
+    e.style.background = cs[i % 6];
+    document.body.append(e);
+    e.animate(
+      [
+        {
+          transform: 'translateY(0) rotate(0)',
+        },
+        {
+          transform: `translate(${(Math.random() - 0.5) * 160}px,${innerHeight + 60}px) rotate(${Math.random() * 1400}deg)`,
+        },
+      ],
+      {
+        duration: 1700 + Math.random() * 1700,
+        delay: Math.random() * 500,
+        easing: 'cubic-bezier(.2,.5,.7,1)',
+        fill: 'backwards',
+      },
+    ).onfinish = () => e.remove();
+  }
+};
+const bounceElement = (e) => {
+  e.classList.remove('pop');
+  void e.offsetWidth;
+  e.classList.add('pop');
+};
+const EMOTES = [
+  [10, 1, 'ㅋㅋㅋ'],
+  [4, 1, '메롱'],
+  [SEED, 0, '덤벼!'],
+  [2, 2, '헐!'],
+  [6, 3, '살살해~'],
+  [7, 0, '잘하네?'],
+];
+const bubbleTimers = {};
+const showBubble = (el, i) => {
+  const e = EMOTES[i],
+    q = $(el);
+  if (!e) return;
+  q.innerHTML = '<canvas></canvas><span></span>';
+  q.lastChild.textContent = e[2];
+  q.hidden = false;
+  drawIcon(q.firstChild, e[0], {
+    m: e[1],
+  });
+  if (!reducedMotion.matches)
+    q.animate(
+      [
+        {
+          transform: 'scale(.2)',
+        },
+        {
+          transform: 'scale(1.12)',
+          offset: 0.6,
+        },
+        {
+          transform: 'scale(1)',
+        },
+      ],
+      {
+        duration: 320,
+      },
+    );
+  clearTimeout(bubbleTimers[el]);
+  bubbleTimers[el] = setTimeout(() => (q.hidden = true), 2300);
+};
+$('ebox').innerHTML = EMOTES.map(
+  (e, i) => `<button data-e="${i}"><canvas></canvas>${e[2]}</button>`,
+).join('');
+let lastEmoteAt = 0;
+$('ebox').onclick = (e) => {
+  const b = e.target.closest('[data-e]');
+  if (!b || !game) return;
+  $('ebox').hidden = true;
+  if (Date.now() - lastEmoteAt < 900) return;
+  lastEmoteAt = Date.now();
+  const i = +b.dataset.e;
+  showBubble('bub0', i);
+  popSound(6);
+  if (game.mode === 'online') {
+    game.em = [(game.em?.[0] || 0) + 1, i];
+    sendState({
+      e: game.em,
+    });
+  } else if (game.mode === 'ai' && Math.random() < 0.6) {
+    const g = game;
+    setTimeout(
+      () => {
+        if (game === g && !g.done) showBubble('bub1', (Math.random() * 6) | 0);
+      },
+      700 + Math.random() * 900,
+    );
+  }
+};
+for (const i of [1, 2]) {
+  $('t' + i).innerHTML =
+    '<button></button><button></button><button></button>' +
+    (i === 1 ? '<button class="emo">도발</button>' : '');
+  $('t' + i).onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b || !game || game.done) return;
+    if (b.className === 'emo') {
+      const x = $('ebox');
+      x.hidden = !x.hidden;
+      if (!x.hidden)
+        x.querySelectorAll('canvas').forEach((c, j) =>
+          drawIcon(c, EMOTES[j][0], {
+            m: EMOTES[j][1],
+          }),
+        );
+      return;
+    }
+    (i === 1 ? game.me : game.op).use([...b.parentNode.children].indexOf(b));
+    $('c1').focus({
+      preventScroll: true,
+    });
+  };
+}
+function drawItemBar(i, b) {
+  const k = b.items.join() + '|' + b.mg + '|' + b.need,
+    el = $('t' + i);
+  if (el.dataset.k === k) return;
+  el.dataset.k = k;
+  for (let j = 0; j < 3; j++) {
+    const q = el.children[j],
+      t = b.items[j];
+    if (q.dataset.t !== String(t)) {
+      q.dataset.t = t;
+      q.disabled = t == null;
+      q.className = t == null ? '' : t < 3 ? 'own' : 'atk';
+      q.innerHTML =
+        t == null ? '<span>아이템</span><i></i>' : `<canvas></canvas><span>${ITEMS[t][0]}</span>`;
+      if (t != null) {
+        drawItemIcon(q.firstChild, t);
+        bounceElement(q);
+      }
+    }
+    const bar = q.querySelector('i');
+    if (bar) bar.style.width = j === b.items.length ? (b.mg / b.need) * 100 + '%' : 0;
+  }
+}
+const shakeOpponentCard = () => {
+  const e = $('opp');
+  e.classList.remove('hit');
+  void e.offsetWidth;
+  e.classList.add('hit');
+};
+/** 혼자 하기가 끝났을 때 */
+function finishSolo(score, oldBest, newBest) {
+  $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
+  $('eS').textContent = newBest && oldBest ? `예전 기록보다 ${score - oldBest}점 높아요` : '과일이 선을 넘었어요';
+  $('en0').textContent = '이번 점수';
+  $('en1').textContent = '최고 기록';
+  $('es0').textContent = score;
+  $('es1').textContent = Math.max(score, oldBest);
+  $('again').disabled = false;
+  $('again').textContent = '한 판 더';
+  if (newBest) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.12, f), i * 120));
+  const g = game;
+  setTimeout(() => {
+    if (game !== g) return;
+    $('end').hidden = false;
+    if (newBest) confetti();
+    drawIcon($('eC'), newBest ? 10 : 4, { m: newBest ? 1 : 3 });
+    $('again').focus();
+  }, 900);
+}
+function finishGame(w, why) {
+  // w: 0 내가 이김, 1 상대가 이김, 2 무승부
+  if (!game || game.done) return;
+  game.done = true;
+  game.me.frozen = true;
+  if (game.op) game.op.frozen = true;
+  const m = game.mode,
+    n = game.names,
+    score = game.me.score,
+    oldBest = saveBest(game.key, score),
+    newBest = game.key && score > oldBest && score > 0;
+  if (m === 'solo') return finishSolo(score, oldBest, newBest);
+  if (w < 2) wins[w]++;
+  const together =
+    m === 'online' ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '';
+  $('eT').textContent =
+    w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
+  $('eS').textContent =
+    why +
+    (wins[0] + wins[1]
+      ? ` · ${wins[0]}승 ${wins[1]}패`.replace(/승 (\d+)패/, m === 'local' ? ' 대 $1' : '승 $1패')
+      : '');
+  if (m === 'online') $('eS').textContent = why + together;
+  if (newBest) $('eS').textContent += ' · 최고 점수 갱신!';
+  n.forEach((x, i) => ($('en' + i).textContent = x));
+  $('es0').textContent = game.me.score;
+  $('es1').textContent = game.op ? game.op.score : game.rs;
+  const guest = m === 'online' && !match.host;
+  $('again').disabled = guest;
+  $('again').textContent = guest ? '방장이 다시 시작할 수 있어요' : '한 판 더';
+  if (m === 'online' && !findPeer(match.host ? match.guest : match.to)) {
+    $('again').disabled = true;
+    $('again').textContent = '상대가 나갔어요';
+  }
+  if ((!w && m !== 'local') || m === 'local')
+    [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.12, f), i * 130));
+  const g = game;
+  setTimeout(
+    () => {
+      if (game !== g || !g.done) return;
+      $('end').hidden = false;
+      if (!w || (m === 'local' && w < 2)) confetti();
+      drawIcon($('eC'), w === 1 && m !== 'local' ? SEED : 10);
+      (guest ? $('leave') : $('again')).focus();
+    },
+    m === 'local' ? 700 : 900,
+  );
+}
+$('again').onclick = () => {
+  if (!game) return;
+  const g = game;
+  if (g.mode === 'online') {
+    if (match.guest) hostStart();
+    else showScreen('wait');
+  } else
+    startGame(g.mode, {
+      ...g.o,
+      seed: undefined,
+    });
+};
+const quitGame = () => {
+  const m = game?.mode;
+  if (m === 'online') leaveRoom();
+  else showScreen('home');
+};
+$('leave').onclick = quitGame;
+$('quit').onclick = quitGame;
+
+/* ---------- 조작 ---------- */
+for (const i of [1, 2]) {
+  const c = $('c' + i),
+    bd = () => (i === 1 ? game?.me : game?.mode === 'local' ? game.op : null);
+  let id = null;
+  const mv = (e) => {
+    const b = bd();
+    if (!b) return;
+    const r = c.getBoundingClientRect();
+    let x = (e.clientX - r.left) / r.width;
+    if (i === 2 && !isLandscape()) x = 1 - x;
+    b.aim(x * b.W);
+  };
+  c.onpointerdown = (e) => {
+    $('ebox').hidden = true;
+    id = e.pointerId;
+    try {
+      c.setPointerCapture(id);
+    } catch {}
+    mv(e);
+  };
+  c.onpointermove = (e) => {
+    if (id === e.pointerId || (id === null && e.pointerType === 'mouse')) mv(e);
+  };
+  c.onpointerup = (e) => {
+    if (id === e.pointerId) {
+      mv(e);
+      id = null;
+      bd()?.drop();
+    }
+  };
+  c.onpointercancel = () => (id = null);
+}
+const heldKeys = new Set();
+addEventListener('keydown', (e) => {
+  if (!game || game.done || e.target.closest?.('button')) return;
+  if (/^(Arrow|Space|Key[ADS]|Digit[123])/.test(e.code)) {
+    e.preventDefault();
+    if (!e.repeat) {
+      const l = game.mode === 'local';
+      if (e.code === 'Space' || e.code === 'KeyS' || (!l && e.code === 'ArrowDown')) game.me.drop();
+      else if (l && e.code === 'ArrowDown') game.op.drop();
+      else if (e.code[0] === 'D') game.me.use(e.code[5] - 1);
+    }
+    heldKeys.add(e.code);
+  }
+});
+addEventListener('keyup', (e) => heldKeys.delete(e.code));
+addEventListener('blur', () => heldKeys.clear());
+
+/* ---------- 메뉴 ---------- */
+$('mLocal').onclick = () => {
+  wins = [0, 0];
+  startGame('local', {
+    names: isLandscape() ? ['왼쪽', '오른쪽'] : ['아래쪽', '위쪽'],
+  });
+};
+$('mAi').onclick = () => showScreen('level');
+$('mSolo').onclick = () => startGame('solo', { names: ['나', '최고 기록'] });
+$('vBack').onclick = () => showScreen('home');
+$('lvs').onclick = (e) => {
+  const b = e.target.closest('[data-lv]');
+  if (b) {
+    wins = [0, 0];
+    const v = LEVELS[b.dataset.lv];
+    startGame('ai', {
+      names: ['나', v[0]],
+      lv: v,
+    });
+  }
+};
+
+/* ---------- 첫 화면 장식 ---------- */
+let heroBoard;
+const resetHero = () => {
+  const w = $('hero').clientWidth || 400,
+    h = $('hero').clientHeight || 260;
+  heroBoard = new Board(440, (440 * h) / w, 7, {
+    demo: true,
+    wait: 0,
+  });
+  [
+    [10, 120],
+    [8, 300],
+    [6, 390],
+    [5, 235],
+    [4, 330],
+    [3, 40],
+    [7, 200],
+    [2, 280],
+    [1, 90],
+  ].forEach(([l, x], i) => heroBoard.add(l, x, i < 3 ? heroBoard.H - RADIUS[l] : -i * 60));
+  for (let i = 0; i < (reducedMotion.matches ? 240 : 50); i++) heroBoard.step(1 / 60);
+};
+function drawHero(dt) {
+  const c = $('hero');
+  if (!heroBoard || Math.abs(heroBoard.H / heroBoard.W - c.clientHeight / c.clientWidth) > 0.02)
+    resetHero();
+  if (!reducedMotion.matches) {
+    heroBoard.wait += dt;
+    if (heroBoard.wait > 1.4 && heroBoard.t < 60) {
+      heroBoard.wait = 0;
+      if (heroBoard.fs.every((f) => f.y - f.r > 30 || f.age < 1) && heroBoard.fs.length < 26)
+        ((heroBoard.dx = 40 + Math.random() * 360),
+          heroBoard.add((Math.random() * 5) | 0, heroBoard.dx, -40));
+      else resetHero();
+    }
+    heroBoard.acc = Math.min(0.07, (heroBoard.acc || 0) + dt);
+    while (heroBoard.acc >= 1 / 60) {
+      heroBoard.acc -= 1 / 60;
+      heroBoard.step(1 / 60);
+    }
+  }
+  const d = Math.min(2, devicePixelRatio || 1),
+    w = Math.round(c.clientWidth * d),
+    h = Math.round(c.clientHeight * d);
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  const g = c.getContext('2d'),
+    k = w / heroBoard.W;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(backdrop(440, Math.round(heroBoard.H)), 0, 0, heroBoard.W, heroBoard.H);
+  drawFruits(g, heroBoard);
+}
+
+/* ---------- 반복 ---------- */
+let lastFrameAt = performance.now(),
+  shownNext = -1;
+function tickGame(dt) {
+  const { me, op, mode } = game,
+    now = Date.now();
+  if (mode === 'online') game.t = (now - game.t0) / 1000;
+  else if (!game.done) game.t += dt;
+  const c = $('cnt');
+  c.hidden = game.t >= 0;
+  if (game.t < 0) {
+    const n = String(Math.ceil(-game.t));
+    if (c.textContent !== n) {
+      c.textContent = n;
+      bounceElement(c);
+      popSound(5);
+    }
+  } else if (!game.live && !game.done) {
+    game.live = true;
+    me.frozen = false;
+    if (op) op.frozen = false;
+    popSound(10);
+    musicStep = 0;
+    musicTime = 0;
+  }
+  const timed = mode !== 'solo';
+  if (timed && game.t >= LIMIT) me.frozen = true;
+  const os = op ? op.score : game.rs;
+  me.trail = os - me.score > 60;
+  if (op) op.trail = me.score - op.score > 60;
+  const mv = (b, l, r) => {
+    const d = (heldKeys.has(r) ? 1 : 0) - (heldKeys.has(l) ? 1 : 0);
+    if (d) b.aim(b.x + d * dt * 330);
+  };
+  mv(me, 'KeyA', 'KeyD');
+  mv(mode === 'local' ? op : me, 'ArrowLeft', 'ArrowRight');
+  if (mode === 'ai' && game.live && !game.done) {
+    const v = game.o.lv;
+    game.ai -= dt;
+    if (game.ai <= 0) {
+      if (op.items.length && Math.random() < 0.4) op.use(0);
+      op.aim(aiChooseX(op, v[4]));
+      op.drop();
+      game.ai = v[3] * (0.8 + Math.random() * 0.4);
+    }
+  }
+  game.acc = Math.min(0.07, game.acc + dt);
+  while (game.acc >= 1 / 60) {
+    game.acc -= 1 / 60;
+    if (!game.done || me.fx.length) me.step(1 / 60);
+    if (op && (!game.done || op.fx.length)) op.step(1 / 60);
+  }
+  if (mode === 'online') tickOnline(now);
+  else if (mode === 'solo') {
+    if (me.dead && !game.done) finishGame(1, '');
+  } else if (!game.done) {
+    if (me.dead || op.dead)
+      finishGame(me.dead && op.dead ? 2 : me.dead ? 1 : 0, '과일이 선을 넘었어요');
+    else if (game.t >= LIMIT)
+      finishGame(me.score === op.score ? 2 : me.score > op.score ? 0 : 1, '시간이 끝났어요');
+  }
+}
+let lastSecond = 0;
+const countUp = (i, v) => {
+  const e = $(i),
+    n = +e.dataset.v || 0;
+  if (v < n || !v) e.dataset.v = e.textContent = v;
+  else if (v > n) {
+    const q = n + Math.ceil((v - n) * 0.18);
+    if (n === (+e.dataset.p || 0) || v !== +e.dataset.g) {
+      bounceElement(e);
+      e.dataset.g = v;
+    }
+    e.dataset.v = e.dataset.p = e.textContent = q;
+  }
+};
+const setText = (i, v) => {
+  v = String(v);
+  if ($(i).textContent !== v) $(i).textContent = v;
+};
+function onFrame(now) {
+  const dt = Math.max(0, Math.min(0.07, (now - lastFrameAt) / 1000));
+  lastFrameAt = now;
+  if (view === 'home') drawHero(dt);
+  else if (game) {
+    tickGame(dt);
+    const { me, op, mode } = game,
+      left = mode === 'solo' ? 999 : LIMIT - Math.max(0, game.t);
+    setText('time', formatTime(mode === 'solo' ? Math.max(0, game.t) : left));
+    $('time').classList.toggle('hot', left <= 20);
+    const sec = Math.ceil(left);
+    if (sec !== lastSecond) {
+      lastSecond = sec;
+      if (sec <= 10 && sec > 0 && !game.done) {
+        bounceElement($('time'));
+        tone(700, 0.07, 0.07, 700);
+      }
+    }
+    const two = mode === 'local';
+    drawItemBar(1, me);
+    if (two) drawItemBar(2, op);
+    drawBoard($('c1'), me, two && game.names[0]);
+    if (two) {
+      drawBoard($('c2'), op, game.names[1]);
+      $('c2').style.transform = isLandscape() ? '' : 'rotate(180deg)';
+    } else {
+      countUp('s0', me.score);
+      if (mode !== 'solo') countUp('s1', op ? op.score : game.rs);
+      if (op) $('opp').classList.toggle('fv', op.fever > 0);
+      const fg = $('fg');
+      fg.classList.toggle('on', me.fever > 0);
+      fg.firstChild.style.width = (me.fever > 0 ? (me.fever / 8) * 100 : me.gauge) + '%';
+      if (shownNext !== me.next) {
+        shownNext = me.next;
+        drawIcon($('next'), shownNext);
+        bounceElement($('next'));
+      }
+      if (op) drawMiniBoard(op.fs, op.W, op.H, op.line);
+      else if (mode === 'online') {
+        for (const f of game.remote) {
+          const q = Math.min(1, dt * 14);
+          f.x += (f.tx - f.x) * q;
+          f.y += (f.ty - f.y) * q;
+        }
+        drawMiniBoard(game.remote, 360, 520, 86);
+      }
+    }
+  }
+  requestAnimationFrame(onFrame);
+}
+setInterval(() => {
+  if (document.hidden && game?.mode === 'online') {
+    game.t = (Date.now() - game.t0) / 1000;
+    tickOnline(Date.now());
+  }
+}, 500);
+drawRecords();
+for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
+for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
+requestAnimationFrame(onFrame);
+const q = new URLSearchParams(location.search).get('room');
+if (q) {
+  try {
+    history.replaceState(null, '', location.pathname);
+  } catch {}
+  showScreen('lobby');
+  lobbyDraw();
+  $('code').value = q.slice(0, 6);
+  enter(q);
+}
+
+/* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
+if ('serviceWorker' in navigator && location.protocol === 'https:')
+  navigator.serviceWorker.register('sw.js').catch(() => {});

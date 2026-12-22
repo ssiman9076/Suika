@@ -1,0 +1,505 @@
+/* ---------- 게임판: 물리(Matter.js)와 규칙 ---------- */
+/*
+ * 과일 한 개(fruit)의 필드
+ *   l      과일 종류 번호 (FRUITS의 순서, SEED·BOMB·RAIN은 특수 조각)
+ *   x, y   중심 위치(px), a 회전 각도, r 현재 반지름
+ *   vx, vy 속도(px/초), body는 Matter.js 몸체
+ *   sq, sv, sn  말랑하게 찌그러지는 정도, 그 속도, 찌그러지는 방향
+ *   z, zv  합쳐질 때 뿅 하고 커지는 배율과 그 속도
+ *   joy    웃는 표정이 남은 시간, still 가만히 있던 시간, age 태어난 뒤 시간
+ */
+const { Engine, Bodies, Body, Composite, Events } = Matter;
+const STEP = 1 / 60; // 물리는 항상 60분의 1초씩 진행한다
+const GRAVITY = 1500; // px/초²
+
+const seededRandom = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+class Board {
+  /**
+   * @param {number} W 판 너비
+   * @param {number} H 판 높이
+   * @param {number} seed 과일 순서를 정하는 씨앗값(대전 상대와 같게)
+   * @param {object} options snd(소리 냄), demo(장식용), solo(혼자 하기) 등
+   */
+  constructor(W, H, seed, options = {}) {
+    Object.assign(
+      this,
+      {
+        W,
+        H,
+        line: 86, // 이 선 위로 과일이 2초 넘게 있으면 진다
+        fs: [], // 과일들
+        fx: [], // 효과(파편, 글자, 고리)
+        score: 0,
+        sent: 0, // 지금까지 보낸 수박씨 수
+        pend: 0, // 나에게 떨어질 수박씨 수
+        pt: 0, // 수박씨가 대기한 시간
+        combo: 0,
+        ct: 0, // 콤보가 이어지는 남은 시간
+        cool: 0, // 다음 과일을 떨어뜨리기까지 남은 시간
+        over: 0, // 선을 넘은 채 지난 시간
+        dead: false,
+        x: W / 2, // 조준 위치
+        dx: W / 2, // 화면에 그리는 조준 위치(부드럽게 따라감)
+        id: 0,
+        t: 0,
+        shake: 0,
+        flash: 0,
+        thud: 0,
+        items: [], // 가진 아이템(최대 3개)
+        mg: 0, // 다음 아이템까지 합친 횟수
+        gauge: 0, // 피버 게이지(0~100)
+        fever: 0, // 피버 남은 시간
+        fog: 0,
+        ice: 0,
+        trail: false, // 지고 있는지(아이템이 빨리 생김)
+      },
+      options,
+    );
+    this.rand = seededRandom(seed);
+    this.cur = this.pick();
+    this.next = this.pick();
+    this.hits = [];
+    this.engine = Engine.create({
+      gravity: { x: 0, y: GRAVITY / 1000 },
+      positionIterations: 12,
+      velocityIterations: 8,
+    });
+    const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.2 });
+    Composite.add(this.engine.world, [
+      wall(-30, H / 2, 60, H * 4),
+      wall(W + 30, H / 2, 60, H * 4),
+      wall(W / 2, H + 30, W + 120, 60),
+    ]);
+    const collect = (e) => {
+      for (const p of e.pairs) this.hits.push([p.bodyA.plugin.fruit, p.bodyB.plugin.fruit]);
+    };
+    Events.on(this.engine, 'collisionStart', collect);
+    Events.on(this.engine, 'collisionActive', collect);
+  }
+  pick() {
+    return Math.floor(this.rand() * 5);
+  }
+  add(l, x, y, grow = 1) {
+    const r = RADIUS[l] * grow;
+    const body = Bodies.circle(x, y, r, {
+      restitution: l === SEED ? 0.3 : 0.16,
+      friction: 0.1,
+      frictionStatic: 0.5,
+      frictionAir: 0.006,
+      slop: 0.02,
+    });
+    const f = {
+      l,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      a: 0,
+      r,
+      body,
+      hit: false,
+      ox: 0,
+      oy: 0,
+      sq: 0,
+      sv: 0,
+      sn: -TAU / 4,
+      z: 1,
+      zv: 0,
+      joy: 0,
+      still: 0,
+      age: 0,
+      id: (this.id = (this.id + 1) % 1296),
+    };
+    body.plugin.fruit = f;
+    Composite.add(this.engine.world, body);
+    this.fs.push(f);
+    return f;
+  }
+  /** 속도를 px/초로 바꾼다 */
+  push(f, vx, vy) {
+    f.vx = vx;
+    f.vy = vy;
+    Body.setVelocity(f.body, { x: vx * STEP, y: vy * STEP });
+  }
+  remove(f) {
+    f.gone = true;
+    Composite.remove(this.engine.world, f.body);
+  }
+  aim(x) {
+    const r = RADIUS[this.cur];
+    this.x = Math.max(r, Math.min(this.W - r, x));
+  }
+  drop() {
+    if (this.cool > 0 || this.dead || this.frozen) return false;
+    this.aim(this.x);
+    const f = this.add(this.cur, this.x + Math.random() * 3 - 1.5, this.line - RADIUS[this.cur] - 8);
+    this.push(f, 0, 200);
+    this.cur = this.next;
+    this.next = this.pick();
+    this.cool = this.cd = this.ice > 0 ? 1.25 : 0.5;
+    if (this.pend && this.pt > 1) this.rain();
+    this.snd && tone(520, 0.13, 0.07, 230);
+    return true;
+  }
+  get need() {
+    return this.trail ? 6 : 9;
+  }
+  /** 아이템 0 폭탄, 1 무지개, 2 흔들기는 나에게, 3 안개, 4 얼음, 5 거대 사과는 상대에게 */
+  use(i) {
+    const t = this.items[i];
+    if (t == null || this.dead || this.frozen || (t < 2 && this.cur >= SEED)) return false;
+    this.items.splice(i, 1);
+    if (t === 0) this.cur = BOMB;
+    else if (t === 1) this.cur = RAIN;
+    else if (t === 2) {
+      this.shake = 0.8;
+      for (const f of this.fs)
+        this.push(f, f.vx + (Math.random() - 0.5) * 700, f.vy - 260 - Math.random() * 340);
+      this.say('흔들흔들!');
+    } else this.onSend?.(t);
+    this.aim(this.x);
+    if (this.snd) {
+      popSound(4);
+      popSound(8);
+    }
+    return true;
+  }
+  suffer(t) {
+    if (this.dead) return;
+    if (t === 3) {
+      this.fog = 6;
+      this.say('안개가 꼈어요!');
+    } else if (t === 4) {
+      this.ice = 6;
+      this.say('꽁꽁 얼었어요!');
+    } else if (t === 5) {
+      this.next = 6;
+      this.say('거대 사과가 와요!');
+    }
+    this.shake = 0.25;
+    this.snd && tone(420, 0.4, 0.12, 110, 'sawtooth');
+  }
+  /** 떠오르는 글자를 넣는다. 가까운 글자는 위로 밀어 겹치지 않게 한다 */
+  label(x, y, txt) {
+    for (const e of this.fx) if (e.txt && !e.big && Math.abs(e.y - y) < 30 && Math.abs(e.x - x) < 160) e.y -= 30;
+    this.fx.push({ x, y, t: 0, txt });
+  }
+  say(txt) {
+    this.fx.push({ x: this.W / 2, y: this.H * 0.42, t: 0, big: 1, txt });
+  }
+  boom(b) {
+    this.remove(b);
+    let n = 0;
+    for (const f of this.fs)
+      if (!f.gone && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 58) {
+        this.remove(f);
+        n++;
+        this.burst(f.x, f.y, f.r * 0.7, FRUITS[f.l][3], 6, FRUITS[f.l][2]);
+      }
+    this.score += n * 3;
+    this.burst(b.x, b.y, 30, '#ffb52e', 16, '#ff6b3d');
+    this.fx.push(
+      { ring: 1, x: b.x, y: b.y, r: 80, t: 0, life: 0.45 },
+      { x: b.x, y: Math.max(140, b.y - 30), t: 0, big: 1, txt: '펑!' },
+    );
+    this.shake = 0.4;
+    this.flash = 0.35;
+    this.snd && tone(190, 0.45, 0.25, 35, 'sawtooth');
+  }
+  rain() {
+    const n = Math.min(6, this.pend);
+    this.pend -= n;
+    this.pt = 0;
+    const w = this.W / n;
+    for (let i = 0; i < n; i++) {
+      const x = Math.max(12, Math.min(this.W - 12, w * (i + 0.2 + 0.6 * Math.random())));
+      this.push(this.add(SEED, x, -20 - Math.random() * 50), 0, 250);
+    }
+    this.shake = 0.3;
+    this.snd && tone(150, 0.25, 0.14, 60, 'triangle');
+  }
+  recv(n) {
+    if (this.dead || n <= 0) return;
+    if (!this.pend) this.pt = 0;
+    this.pend += n;
+    this.snd && tone(500, 0.18, 0.08, 260, 'triangle');
+  }
+  merge(a, b) {
+    const x = (a.x + b.x) / 2,
+      y = (a.y + b.y) / 2,
+      l = a.l;
+    this.remove(a);
+    this.remove(b);
+    const L = l + 1;
+    if (l < 10) {
+      const f = this.add(L, x, y, 0.72);
+      this.push(f, (a.vx + b.vx) / 4, (a.vy + b.vy) / 4);
+      f.age = 0.5;
+      f.z = 0.7;
+      f.zv = 6;
+      f.joy = 1;
+    }
+    for (const q of this.fs)
+      if (!q.gone && Math.hypot(q.x - x, q.y - y) < (RADIUS[L] || 105) + q.r + 26) {
+        q.joy = Math.max(q.joy, 0.6);
+        q.still = 0;
+        q.sv += 2.2;
+      }
+    this.combo = this.ct > 0 ? this.combo + 1 : 1;
+    this.ct = 1.1;
+    this.score += (l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1);
+    if (this.fever <= 0) {
+      this.gauge += 3 + Math.min(6, this.combo) * 4;
+      if (this.gauge >= 100) {
+        this.gauge = 0;
+        this.fever = 8;
+        this.say('피버 타임!');
+        this.flash = 0.4;
+        this.snd && [0, 2, 4, 5, 7].forEach((q, i) => setTimeout(() => popSound(q + 7, 0.1), i * 70));
+      }
+    }
+    if (++this.mg >= this.need && this.items.length < 3) {
+      this.mg = 0;
+      this.items.push((Math.random() * (this.solo ? 3 : 6)) | 0);
+      this.snd &&
+        setTimeout(() => {
+          popSound(9, 0.08);
+          popSound(12, 0.08);
+        }, 160);
+    }
+    const rr = l < 10 ? RADIUS[L] : RADIUS[10] * 1.2;
+    for (const s of this.fs)
+      if (s.l === SEED && !s.gone && Math.hypot(s.x - x, s.y - y) < rr + s.r + 14) {
+        this.remove(s);
+        this.burst(s.x, s.y, 14, '#8b7465', 5);
+      }
+    this.burst(x, y, rr * 0.8, FRUITS[l][3], 7 + l, FRUITS[l][2]);
+    this.fx.push({ ring: 1, x, y, r: rr, t: 0, life: 0.45, c: FRUITS[Math.min(L, 10)][2] });
+    if (L > 6) {
+      this.shake = 0.35;
+      this.flash = 0.3;
+      this.fx.push({
+        x,
+        y: y + rr * 0.5,
+        t: 0,
+        big: 1,
+        txt: l < 10 ? FRUITS[L][0] + '!' : '수박 두 개!',
+      });
+    }
+    // 귤(4) 이상을 만들거나 콤보가 3 이상이면 상대에게 수박씨를 보낸다
+    let n = (L >= 4 ? L - 3 : 0) + (this.combo >= 3 ? this.combo - 2 : 0);
+    if (l === 10) n = 14;
+    if (this.fever > 0) n *= 2;
+    if (this.solo) n = 0;
+    if (n) {
+      const blocked = Math.min(n, this.pend);
+      this.pend -= blocked;
+      const out = n - blocked;
+      this.sent += out;
+      this.label(x, y - rr * 0.4, out ? `씨앗 ${out}개 공격!` : '막았어요!');
+      if (out) this.onAtk?.(out);
+    } else if (this.combo > 1) this.label(x, y - rr * 0.4, `${this.combo}콤보`);
+    if (this.snd) {
+      popSound(Math.min(14, (L * 0.6 + this.combo) | 0) + 2);
+      if (L > 6) [0, 2, 4].forEach((n, i) => setTimeout(() => popSound(n + 7, 0.09), 120 + i * 80));
+      if (L > 5)
+        try {
+          navigator.vibrate?.(18);
+        } catch {}
+    }
+  }
+  burst(x, y, r, c, n, c2) {
+    if (reducedMotion.matches) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU,
+        v = 90 + Math.random() * (120 + r * 2.2);
+      this.fx.push({
+        p: 1,
+        x: x + Math.cos(a) * r * 0.6,
+        y: y + Math.sin(a) * r * 0.6,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 120,
+        r: 2.5 + Math.random() * (2 + r * 0.07),
+        t: 0,
+        life: 0.45 + Math.random() * 0.35,
+        c: c2 && i % 2 ? c2 : c,
+      });
+    }
+  }
+  /** 부딪힌 과일끼리 합치기, 무지개 바꾸기, 폭탄 터뜨리기 */
+  resolveHits() {
+    for (const [a, b] of this.hits) {
+      if (a) a.hit = true;
+      if (b) b.hit = true;
+      for (const f of [a, b]) if (f && f.l === BOMB && !f.gone) this.boom(f);
+      if (!a || !b || a.gone || b.gone) continue;
+      if (a.l === RAIN && b.l < SEED) a.l = b.l;
+      else if (b.l === RAIN && a.l < SEED) b.l = a.l;
+      if (a.l === b.l && a.l < SEED) this.merge(a, b);
+    }
+    this.hits.length = 0;
+    if (this.fs.some((f) => f.gone)) this.fs = this.fs.filter((f) => !f.gone);
+  }
+  step(dt) {
+    if (!(dt > 0)) return;
+    this.t += dt;
+    this.cool -= dt;
+    this.ct -= dt;
+    this.shake -= dt;
+    if (this.pend) {
+      this.pt += dt;
+      if (this.pt > 4 && !this.frozen) this.rain();
+    }
+    this.flash -= dt;
+    this.thud -= dt;
+    this.fever -= dt;
+    this.fog -= dt;
+    this.ice -= dt;
+    if (!this.frozen) this.gauge = Math.max(0, this.gauge - dt * 2);
+    this.dx += (this.x - this.dx) * Math.min(1, dt * 20);
+    for (const e of this.fx) {
+      e.t += dt;
+      if (e.p) {
+        e.vy += 900 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+      }
+    }
+    this.fx = this.fx.filter((e) => e.t < (e.life || 1.1));
+    if (this.dead) return;
+
+    for (const f of this.fs) {
+      f.age += dt;
+      f.ox = f.vx;
+      f.oy = f.vy;
+      f.joy -= dt;
+      f.hit = false;
+      const full = RADIUS[f.l];
+      if (f.r !== full) {
+        const r = f.r < full ? Math.min(full, f.r + full * dt * 2.2) : full;
+        Body.scale(f.body, r / f.r, r / f.r);
+        f.r = r;
+      }
+    }
+    Engine.update(this.engine, dt * 1000);
+    for (const f of this.fs) {
+      const p = f.body.position,
+        v = f.body.velocity;
+      f.x = p.x;
+      f.y = p.y;
+      f.a = f.body.angle;
+      f.vx = v.x / STEP;
+      f.vy = v.y / STEP;
+    }
+    this.resolveHits();
+
+    // 속도가 확 바뀐 과일은 말랑하게 찌그러진다
+    for (const f of this.fs) {
+      const x = f.vx - f.ox,
+        y = f.vy - f.oy - GRAVITY * dt,
+        m = Math.hypot(x, y);
+      if (m > 110) {
+        f.sn = Math.atan2(y, x);
+        f.sv += Math.min(5.5, m / 130);
+        if (m > 330 && this.snd && this.thud < 0) {
+          this.thud = 0.09;
+          tone(150 - f.r * 0.7, 0.09, Math.min(0.1, m / 7000), 60);
+        }
+      }
+      f.sv += (-f.sq * 560 - f.sv * 13) * dt;
+      f.sq = Math.max(-0.16, Math.min(0.24, f.sq + f.sv * dt));
+      f.zv += ((1 - f.z) * 420 - f.zv * 15) * dt;
+      f.z += f.zv * dt;
+      f.still = Math.hypot(f.vx, f.vy) < 22 ? f.still + dt : 0;
+    }
+    if (this.demo) return;
+    const up = this.fs.some((f) => f.age > 1.2 && f.y - f.r < this.line && Math.abs(f.vy) < 120);
+    this.over = up ? this.over + dt : Math.max(0, this.over - dt * 2);
+    if (this.over > 2) {
+      this.dead = true;
+      this.snd && tone(300, 0.6, 0.15, 70, 'sawtooth');
+    }
+  }
+  /** 온라인 상대에게 보낼 판 모양: 과일 하나에 8글자 */
+  pack() {
+    const p = (v, n) =>
+      Math.max(0, Math.min(36 ** n - 1, Math.round(v)))
+        .toString(36)
+        .padStart(n, '0');
+    return this.fs
+      .slice(0, 130)
+      .map(
+        (f) =>
+          p(f.l, 1) +
+          p(f.id, 2) +
+          p(f.x, 2) +
+          p(f.y + 100, 2) +
+          p(((((f.a % TAU) + TAU) % TAU) / TAU) * 35, 1),
+      )
+      .join('');
+  }
+}
+const unpackBoard = (s) => {
+  const o = [];
+  if (typeof s !== 'string' || s.length > 1100 || /[^0-9a-z]/.test(s)) return o;
+  for (let i = 0; i + 8 <= s.length; i += 8) {
+    const p = (a, n) => parseInt(s.substr(i + a, n), 36),
+      l = p(0, 1);
+    if (l <= RAIN)
+      o.push({ l, id: p(1, 2), x: p(3, 2), y: p(5, 2) - 100, a: (p(7, 1) / 35) * TAU, r: RADIUS[l] });
+  }
+  return o;
+};
+
+/* ---------- 컴퓨터 상대 ---------- */
+/** 떨어뜨릴 x 위치를 고른다. noise가 클수록 실수가 많다 */
+const aiChooseX = (b, noise) => {
+  const l = b.cur,
+    r = RADIUS[l];
+  let best = -1e9,
+    bx = b.W / 2;
+  for (let i = 0; i <= 30; i++) {
+    const x = r + ((b.W - 2 * r) * i) / 30;
+    let y = b.H - r,
+      hit = null;
+    for (const f of b.fs) {
+      const q = r + f.r,
+        d = Math.abs(f.x - x);
+      if (d < q) {
+        const t = f.y - Math.sqrt(q * q - d * d);
+        if (t < y) {
+          y = t;
+          hit = f;
+        }
+      }
+    }
+    let s = y * 0.35 + Math.random() * noise;
+    if (hit) {
+      if (hit.l === l) s += 160;
+      else if (hit.l === SEED) s -= 5;
+      else if (hit.l < l) s -= 45;
+      else s += 25 - 6 * (hit.l - l);
+    }
+    if (y - r < b.line) s -= 300;
+    if (s > best) {
+      best = s;
+      bx = x;
+    }
+  }
+  return bx;
+};
+const LEVELS = [
+  ['느긋한 블루베리', '천천히 떨어뜨려요', 0, 2.1, 150],
+  ['꾸준한 귤', '적당히 공격해요', 4, 1.35, 60],
+  ['매서운 수박', '빠르고 정확해요', 10, 0.85, 8],
+];
+$('lvs').innerHTML = LEVELS.map(
+  (v, i) =>
+    `<button data-lv="${i}"><canvas data-f="${v[2]}"></canvas><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></button>`,
+).join('');
