@@ -10,7 +10,7 @@ const $ = (i) => document.getElementById(i),
   SEED = 11,
   BOMB = 12,
   RAIN = 13,
-  LIMIT = 180;
+  LIMIT = 100; // 한 라운드 시간(초). 3판 2선승
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
 const FRUITS = [
   ['블루베리', 14, '#7f93ff', '#3f51c9'],

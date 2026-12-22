@@ -307,12 +307,57 @@ function drawBoard(c, b, name) {
         b.line + 16 + Math.abs(Math.sin(b.t * 7 + i * 0.6)) * -4,
         8.5,
       );
-    g.fillStyle = COLORS.red;
+    // 떨어지기 직전(반격 구간)에는 금색으로 빛나며 "지금 막으면 반격!"을 알려 준다
+    const hot = b.pt >= BALANCE.counterFrom;
+    g.fillStyle = hot ? '#e8a400' : COLORS.red;
     g.font = gameFont(16);
     g.textAlign = 'left';
-    g.fillText(b.pend + '개 와요', 14 + n * 20, b.line + 21);
+    g.fillText(hot ? '지금 막으면 반격!' : b.pend + '개 와요', 14 + n * 20, b.line + 21);
+    const k = Math.min(1, b.pt / 4);
+    g.fillStyle = '#ffffff99';
+    g.fillRect(14, b.line + 28, n * 20, 4);
+    g.fillStyle = hot ? '#ffc400' : COLORS.red;
+    g.fillRect(14, b.line + 28, n * 20 * k, 4);
+  }
+  // 판 이벤트 표시: 기울어진 판은 화살표, 다른 이벤트는 작은 이름표
+  if (b.event && !b.frozen) {
+    g.font = gameFont(14);
+    g.textAlign = 'right';
+    g.fillStyle = '#ffffffcc';
+    const label = { rain: '과일비', tilt: '기울어진 판', small: '꼬마 과일', slip: '미끌미끌' }[b.event];
+    g.fillText(label + (b.event === 'tilt' && b.tilt ? (b.tilt > 0 ? ' →' : ' ←') : ''), b.W - 12, b.H - 12);
   }
   drawFruits(g, b);
+  // 자두 방패: 판 위쪽을 덮는 반짝이는 보라색 막
+  if (b.shield > 0) {
+    const q = Math.min(1, b.shield, 8.3 - b.shield),
+      p = 0.5 + 0.5 * Math.sin(b.t * 6);
+    g.globalAlpha = 0.22 * q;
+    g.fillStyle = '#b27bff';
+    g.beginPath();
+    g.ellipse(b.W / 2, b.line + 10, b.W * 0.62, 70, 0, 0, Math.PI);
+    g.fill();
+    g.globalAlpha = (0.6 + 0.4 * p) * q;
+    g.strokeStyle = '#e3ccff';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.ellipse(b.W / 2, b.line + 10, b.W * 0.62, 70, 0, 0, Math.PI);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+  // 수박 쿵: 끌어당기는 동안 과일 둘레가 초록으로 반짝인다
+  if (b.magnet > 0 && !reducedMotion.matches) {
+    g.strokeStyle = '#7dffa0';
+    g.globalAlpha = 0.35 + 0.25 * Math.sin(b.t * 12);
+    g.lineWidth = 3;
+    for (const f of b.fs) {
+      if (f.l >= SEED) continue;
+      g.beginPath();
+      g.arc(f.x, f.y, f.r + 4, 0, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
   if (b.fog > 0) {
     const q = Math.min(1, b.fog, 6.3 - b.fog);
     for (let i = 0; i < 26; i++) {

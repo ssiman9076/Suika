@@ -51,13 +51,16 @@ const STEPS = [
   [[3, '↓'], '떼면 쏙', '손을 떼면 그 자리에 떨어져요'],
   [['2s', '+', '2s', '→', 3], '같은 과일끼리', '닿으면 한 단계 큰 과일이 돼요'],
   [[4, '→', '11s', '11s'], '귤부터 공격', '상대 판에 수박씨가 떨어져요'],
+  [['c2', '✦'], '필살기', '게이지가 차면 과일 친구마다 다른 필살기!'],
+  [['11s', '⇄', '11s'], '반격', '씨가 떨어지기 직전에 막으면 되돌려 보내요'],
 ];
 function drawSteps(el) {
   el.innerHTML = STEPS.map(
     ([pic, t, d]) =>
-      `<div><p class="pic">${pic.map((x) => (typeof x === 'number' || /^\d+s$/.test(x) ? `<canvas data-f="${parseInt(x)}"${String(x).endsWith('s') ? ' class="s"' : ''}></canvas>` : x)).join('')}</p><b>${t}</b><span>${d}</span></div>`,
+      `<div><p class="pic">${pic.map((x) => (/^c\d$/.test(x) ? `<canvas data-c="${x[1]}"></canvas>` : typeof x === 'number' || /^\d+s$/.test(x) ? `<canvas data-f="${parseInt(x)}"${String(x).endsWith('s') ? ' class="s"' : ''}></canvas>` : x)).join('')}</p><b>${t}</b><span>${d}</span></div>`,
   ).join('');
-  for (const c of el.querySelectorAll('canvas')) drawIcon(c, +c.dataset.f, { m: 1 });
+  for (const c of el.querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f, { m: 1 });
+  for (const c of el.querySelectorAll('canvas[data-c]')) drawChar(c, +c.dataset.c, 1);
 }
 /** 처음 한 번은 게임 전에 놀이 방법을 보여 준다 */
 function withTutorial(then) {

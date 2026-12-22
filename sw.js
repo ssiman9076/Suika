@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리게 하는 서비스 워커.
  * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
  * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
-const VERSION = 'suika-v8';
+const VERSION = 'suika-v10';
 const APP = [
   './',
   'index.html',
@@ -13,12 +13,37 @@ const APP = [
   'js/render.js',
   'js/online.js',
   'js/records.js',
+  'js/battle.js',
   'js/game.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'vendor/matter.min.js',
   'vendor/peerjs.min.js',
   'vendor/mqtt.min.js',
+  'audio/drop.mp3',
+  'audio/pop.mp3',
+  'audio/sparkle.mp3',
+  'audio/thud.mp3',
+  'audio/seed.mp3',
+  'audio/item.mp3',
+  'audio/use.mp3',
+  'audio/attack.mp3',
+  'audio/fever.mp3',
+  'audio/bomb.mp3',
+  'audio/click.mp3',
+  'audio/tick.mp3',
+  'audio/go.mp3',
+  'audio/beat.mp3',
+  'audio/special.mp3',
+  'audio/shield.mp3',
+  'audio/counter.mp3',
+  'audio/hit.mp3',
+  'audio/win.mp3',
+  'audio/lose.mp3',
+  'audio/draw.mp3',
+  'audio/record.mp3',
+  'audio/turn.mp3',
+  'audio/round.mp3',
 ];
 const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

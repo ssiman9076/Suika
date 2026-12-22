@@ -27,14 +27,19 @@
   <p class="sub">과일을 합쳐서 친구에게 수박씨를 보내세요</p>
   <canvas id="hero" role="img" aria-label="과일이 떨어지며 쌓이는 모습"></canvas>
   <div class="menu">
-    <button class="main" id="mOnline"><canvas data-f="10"></canvas><span><b>온라인 대전</b><span class="sub">각자 폰으로 실시간으로 겨뤄요</span></span></button>
+    <button class="main" id="mOnline"><canvas data-f="10"></canvas><span><b>온라인 대전</b><span class="sub">각자 폰으로 3판 2선승 대결</span></span></button>
     <button id="mSolo"><canvas data-f="9"></canvas><span><b>혼자 하기</b><span class="sub" id="soloSub">최고 기록에 도전해요</span></span></button>
-    <button id="mLocal"><canvas data-f="7"></canvas><span><b>한 폰으로 둘이</b><span class="sub">마주 앉아 바로 시작해요</span></span></button>
-    <button id="mAi"><canvas data-f="4"></canvas><span><b>컴퓨터와 연습</b><span class="sub">세 가지 난이도가 있어요</span></span></button>
+    <button id="mLocal"><canvas data-f="7"></canvas><span><b>한 폰으로 둘이</b><span class="sub">마주 앉아 3판 2선승</span></span></button>
+    <button id="mAi"><canvas data-f="4"></canvas><span><b>컴퓨터와 연습</b><span class="sub">과일 친구를 골라 연습해요</span></span></button>
   </div>
   <section class="box rec" id="records" hidden>
     <h2 id="bestHead">내 최고 점수</h2><div id="bestList"></div>
     <h2 id="friendHead">친구와 전적</h2><div id="friendList"></div>
+  </section>
+  <section class="how friends">
+    <h2>과일 친구들</h2>
+    <p class="sub">대전에서는 과일 친구를 골라요. 필살 게이지가 차면 친구마다 다른 필살기를 써요.</p>
+    <div class="chars mini" id="homeChars"></div>
   </section>
   <section class="how">
     <div class="hh"><h2>이렇게 놀아요</h2><button class="alt mini" id="howBtn">다시 보기</button></div>
@@ -53,6 +58,8 @@
   <p class="sub" id="lState" role="status">연결하고 있어요</p>
   <label for="nick">내 닉네임</label>
   <input id="nick" maxlength="10" autocomplete="off">
+  <label>내 과일 친구</label>
+  <div class="pick" id="myCh"></div>
   <div class="stack"><button class="go" id="mk">방 만들기</button></div>
   <label for="code">방 코드로 들어가기</label>
   <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리 코드">
@@ -74,6 +81,14 @@
   </div>
 </main>
 
+<main id="chars" class="page lob" hidden>
+  <button class="back" id="cBack">뒤로</button>
+  <h1 id="cTitle">과일 친구를 골라요</h1>
+  <p class="sub" id="cSub"></p>
+  <div class="chars" id="charList"></div>
+  <div class="stack"><button class="go" id="cGo">이 친구로 시작</button></div>
+</main>
+
 <main id="level" class="page lob" hidden>
   <button class="back" id="vBack">뒤로</button>
   <h1>누구와 연습할까요?</h1>
@@ -82,9 +97,9 @@
 
 <main id="game" hidden>
   <div class="bar"><button id="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
-    <div class="who"><p id="gn0"></p><b class="num" id="s0">0</b></div><canvas id="next" role="img" aria-label="다음 과일"></canvas>
+    <canvas id="av0" class="av" role="img" aria-label="내 과일 친구"></canvas><div class="who"><p id="gn0"></p><b class="num" id="s0">0</b></div><canvas id="next" role="img" aria-label="다음 과일"></canvas>
     <span id="time" class="num">3:00</span>
-    <div id="opp"><i id="net" role="img" hidden></i><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b></div><canvas id="mini"></canvas></div>
+    <div id="opp"><i id="net" role="img" hidden></i><canvas id="av1" class="av" role="img" aria-label="상대 과일 친구"></canvas><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b></div><canvas id="mini"></canvas></div>
     <button id="snd"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.500 5 5m0-5-5 5"/></svg></button></div>
   <div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
   <div class="fg" id="fg" role="img" aria-label="피버 게이지"><i></i></div>
@@ -95,6 +110,8 @@
   <div id="cnt" hidden></div>
 </main>
 <div id="turn" role="status"><canvas data-f="10"></canvas><b>휴대폰을 세로로 돌려 주세요</b><span>세로 화면에서 과일판이 훨씬 커져요</span></div>
+<div id="intro" hidden></div>
+<div id="roundBox" hidden></div>
 <div id="tut" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="tutT">
   <h2 id="tutT">처음이라면 이것만 알면 돼요</h2>
   <div class="steps" id="tutSteps"></div>
@@ -119,6 +136,7 @@
 <script src="js/render.js"></script>
 <script src="js/online.js"></script>
 <script src="js/records.js"></script>
+<script src="js/battle.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

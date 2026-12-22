@@ -17,6 +17,8 @@ export function loadGame() {
     matchMedia: () => ({ matches: true }),
     document: { getElementById: () => ({}) },
     tone() {},
+    sfx() {},
+    mergeSound() {},
     addEventListener() {},
     popSound() {},
   });

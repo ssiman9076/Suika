@@ -479,6 +479,7 @@ const hostRoom = () => {
     nick: myNick(),
     m: 'host',
     round: 0,
+    ch: myChar,
   });
   showScreen('wait');
   waitDraw();
@@ -554,6 +555,7 @@ function joinRoom(id) {
     nick: myNick(),
     m: 'join',
     to: id,
+    ch: myChar,
   });
   showScreen('wait');
   waitDraw();
@@ -597,9 +599,13 @@ function hostStart() {
   if (!o) return;
   match.round++;
   const seed = (Math.random() * 1e9) | 0;
+  if (view === 'wait') newSeries([myChar, 0]);
   sendState({
     round: match.round,
     seed,
+    mr: series.n, // 3판 2선승 중 몇 번째 라운드인지
+    sw: series.wins, // 지금까지 라운드 승수 [방장, 친구]
+    ch: myChar,
     res: null,
     g: match.round,
     s: 0,
@@ -614,6 +620,7 @@ function hostStart() {
   startGame('online', {
     seed,
     names: [myNick(), nickOf(o)],
+    chars: [myChar, Math.min(3, Math.max(0, o.presence.ch | 0))],
   });
 }
 $('wGo').onclick = hostStart;
@@ -629,7 +636,7 @@ function onPeers(ps) {
         sendState({
           guest: null,
         });
-        if (live) finishGame(0, '상대가 나갔어요');
+        if (live) finishGame(0, '상대가 나갔어요', true);
         if (view === 'wait') waitDraw();
         if (game?.done) {
           $('again').disabled = true;
@@ -654,7 +661,7 @@ function onPeers(ps) {
       p = h?.presence;
     if (!h || p.m !== 'host') {
       if (h) {
-        if (game && !game.done) finishGame(0, '상대가 나갔어요');
+        if (game && !game.done) finishGame(0, '상대가 나갔어요', true);
         if (view === 'wait') {
           leaveRoom();
           $('lState').textContent = '방이 닫혔어요';
@@ -693,6 +700,13 @@ function onPeers(ps) {
           e: null,
           v: null,
         });
+        // 라운드 정보는 방장 것을 따른다(친구 쪽에서는 순서를 뒤집는다)
+        const sw = Array.isArray(p.sw) ? p.sw : [0, 0];
+        series = {
+          wins: [Math.min(2, sw[1] | 0), Math.min(2, sw[0] | 0)],
+          n: Math.max(1, p.mr | 0),
+          chars: [myChar, Math.min(3, Math.max(0, p.ch | 0))],
+        };
         startGame('online', {
           seed: p.seed | 0,
           names: [myNick(), nickOf(h)],
@@ -721,15 +735,21 @@ function readOpp() {
   }
   if (Array.isArray(p.x))
     for (const q of p.x.slice(-8))
-      if (Array.isArray(q) && q[0] > game.rx && q[1] >= 3 && q[1] <= 5) {
+      if (Array.isArray(q) && q[0] > game.rx) {
         game.rx = +q[0];
-        game.me.suffer(q[1]);
+        if (q[1] >= 3 && q[1] <= 6) game.me.suffer(q[1]);
+        else if (q[1] >= 20 && q[1] <= 23) {
+          // 상대가 필살기를 썼다
+          cutIn(q[1] - 20, 'op');
+          react(1, 1, 1600);
+          react(0, 2, 1600);
+        }
       }
   if (Array.isArray(p.e) && p.e[0] > game.re) {
     game.re = +p.e[0];
     if (EMOTES[p.e[1] | 0]) {
       showBubble('bub1', p.e[1] | 0);
-      popSound(8, 0.08);
+      sfx('pop', { rate: 1.4, vol: 0.7 });
     }
   }
   $('opp').classList.toggle('fv', p.v === 1);

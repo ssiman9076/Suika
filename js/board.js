@@ -22,7 +22,12 @@ const BALANCE = {
   itemEveryBehind: 8, // 지고 있을 때
   comboWindow: 0.9, // 이 시간 안에 또 합치면 콤보
   seedRipe: 12, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
+  counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
+  spPerMerge: 4, // 필살 게이지: 합칠 때마다 기본
+  spPerSize: 3, // 귤보다 한 단계 클수록 더
+  spPerSeed: 3, // 수박씨를 받을 때마다(지는 쪽이 더 빨리 찬다)
 };
+/* 판 이벤트(2·3라운드): rain 과일비, tilt 기울어진 판, small 꼬마 과일 축제, slip 미끌미끌 */
 const MAX_SPEED = 760; // 합칠 때 주변 과일이 튕겨 나가지 않게 막는 최고 속도(px/초)
 
 const seededRandom = (seed) => () => {
@@ -71,6 +76,15 @@ class Board {
         fog: 0,
         ice: 0,
         trail: false, // 지고 있는지(아이템이 빨리 생김)
+        ch: -1, // 고른 과일 친구(-1이면 필살기 없음)
+        event: null, // 이번 라운드 판 이벤트
+        sp: 0, // 필살 게이지(0~100)
+        shield: 0, // 자두 방패 남은 시간
+        reflectLeft: 0, // 방패가 되돌려 보낼 수 있는 남은 수박씨
+        magnet: 0, // 수박 쿵: 같은 과일끼리 끌어당기는 남은 시간
+        luck: 0, // 복숭아 행운: 남은 행운 과일 수
+        evT: 0, // 이벤트 시계
+        tilt: 0, // 기울기 방향(-1, 0, 1)
         topL: -1, // 이번 판에 만든 가장 큰 과일
         maxCombo: 0,
       },
@@ -98,14 +112,24 @@ class Board {
     Events.on(this.engine, 'collisionActive', collect);
   }
   pick() {
-    return Math.floor(this.rand() * 5);
+    // 두 사람의 과일 순서가 어긋나지 않게 항상 난수를 하나 쓰고 나서 바꾼다
+    let l = Math.floor(this.rand() * 5);
+    if (this.event === 'small') l = Math.min(l, 2);
+    if (this.luck > 0) {
+      this.luck--;
+      const n = [0, 0, 0, 0, 0];
+      for (const f of this.fs) if (f.l <= 4) n[f.l]++;
+      const best = n.indexOf(Math.max(...n));
+      if (n[best] > 0) l = best;
+    }
+    return l;
   }
   add(l, x, y, grow = 1) {
     const r = RADIUS[l] * grow;
     const body = Bodies.circle(x, y, r, {
       restitution: l === SEED ? 0.3 : 0.16,
-      friction: 0.12,
-      frictionStatic: 0.6,
+      friction: this.event === 'slip' ? 0.01 : 0.12,
+      frictionStatic: this.event === 'slip' ? 0.05 : 0.6,
       frictionAir: 0.012,
       slop: 0.03,
     });
@@ -168,7 +192,7 @@ class Board {
     this.next = this.pick();
     this.cool = this.cd = this.ice > 0 ? 1.25 : 0.5;
     if (this.pend && this.pt > 1) this.rain();
-    this.snd && tone(520, 0.13, 0.07, 230);
+    this.snd && sfx('drop', { vol: 0.7, rate: 1.15 - RADIUS[f.l] / 300 });
     if (this.snd)
       try {
         navigator.vibrate?.(8);
@@ -193,13 +217,64 @@ class Board {
     } else this.onSend?.(t);
     this.aim(this.x);
     if (this.snd) {
-      popSound(4);
-      popSound(8);
+      sfx('use');
     }
+    return true;
+  }
+  /** 필살기: 0 수박 쿵, 1 귤 폭죽, 2 자두 방패, 3 복숭아 행운 */
+  useSpecial() {
+    if (this.sp < 100 || this.dead || this.frozen || this.ch < 0) return false;
+    this.sp = 0;
+    const c = this.ch;
+    if (c === 0) {
+      for (const f of this.fs)
+        if (f.l === SEED) {
+          this.remove(f);
+          this.burst(f.x, f.y, 14, '#8b7465', 6, '#5fcf72');
+        }
+      this.fs = this.fs.filter((f) => !f.gone);
+      this.pend = 0;
+      this.magnet = 3;
+      this.fx.push({ ring: 1, x: this.W / 2, y: this.H * 0.7, r: this.W * 0.45, t: 0, life: 0.6 });
+    } else if (c === 1) {
+      this.sent += 6;
+      this.onAtk?.(6);
+      this.onSend?.(6);
+      for (let i = 0; i < 4; i++) this.burst(this.W * (0.2 + i * 0.2), this.H * 0.35, 24, '#ffc04a', 12, '#ff6b3d');
+    } else if (c === 2) {
+      this.shield = 8;
+      this.reflectLeft = 10;
+    } else if (c === 3) {
+      this.luck = 4;
+      this.next = this.pick();
+    }
+    this.say(['수박 쿵!', '귤 폭죽!', '자두 방패!', '복숭아 행운!'][c]);
+    this.flash = 0.35;
+    this.shake = c === 0 ? 0.5 : 0.2;
+    this.onSpecial?.(c);
+    this.snd && sfx('special');
     return true;
   }
   suffer(t) {
     if (this.dead) return;
+    // 자두 방패: 방해를 그대로 되돌려 보낸다
+    if (this.shield > 0 && t >= 3 && t <= 6) {
+      this.label(this.W / 2, this.line + 60, '반사!');
+      this.snd && sfx('shield');
+      if (t === 6) {
+        this.sent += 6;
+        this.onAtk?.(6);
+      } else this.onSend?.(t);
+      return;
+    }
+    if (t === 6) {
+      // 귤 폭죽을 맞으면 판이 크게 흔들린다(수박씨는 따로 온다)
+      this.shake = 0.9;
+      for (const f of this.fs) this.push(f, f.vx + (Math.random() - 0.5) * 260, f.vy - 120 - Math.random() * 160);
+      this.say('귤 폭죽을 맞았어요!');
+      this.snd && sfx('hit');
+      return;
+    }
     if (t === 3) {
       this.fog = 6;
       this.say('안개가 꼈어요!');
@@ -211,7 +286,7 @@ class Board {
       this.say('거대 사과가 와요!');
     }
     this.shake = 0.25;
-    this.snd && tone(420, 0.4, 0.12, 110, 'sawtooth');
+    this.snd && sfx('hit');
   }
   /** 떠오르는 글자를 넣는다. 가까운 글자는 위로 밀어 겹치지 않게 한다 */
   label(x, y, txt) {
@@ -238,7 +313,7 @@ class Board {
     );
     this.shake = 0.4;
     this.flash = 0.35;
-    this.snd && tone(190, 0.45, 0.25, 35, 'sawtooth');
+    this.snd && sfx('bomb');
   }
   rain() {
     const n = Math.min(6, this.pend);
@@ -250,13 +325,25 @@ class Board {
       this.push(this.add(SEED, x, -20 - Math.random() * 50), 0, 250);
     }
     this.shake = 0.3;
-    this.snd && tone(150, 0.25, 0.14, 60, 'triangle');
+    this.snd && sfx('seed', { vol: 0.9 });
   }
   recv(n) {
     if (this.dead || n <= 0) return;
+    // 자두 방패가 있으면 날아온 수박씨를 되돌려 보낸다(한 번에 10개까지)
+    if (this.shield > 0 && this.reflectLeft > 0) {
+      const r = Math.min(n, this.reflectLeft);
+      this.reflectLeft -= r;
+      this.sent += r;
+      this.onAtk?.(r);
+      this.label(this.W / 2, this.line + 60, `반사! 씨앗 ${r}개`);
+      this.snd && sfx('shield');
+      n -= r;
+      if (n <= 0) return;
+    }
+    if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed);
     if (!this.pend) this.pt = 0;
     this.pend = Math.min(BALANCE.maxPending, this.pend + n);
-    this.snd && tone(500, 0.18, 0.08, 260, 'triangle');
+    this.snd && sfx('hit', { vol: 0.45, rate: 1.4 });
   }
   merge(a, b) {
     const x = (a.x + b.x) / 2,
@@ -292,17 +379,14 @@ class Board {
         this.fever = 8;
         this.say('피버 타임!');
         this.flash = 0.4;
-        this.snd && [0, 2, 4, 5, 7].forEach((q, i) => setTimeout(() => popSound(q + 7, 0.1), i * 70));
+        this.snd && sfx('fever');
       }
     }
     if (++this.mg >= this.need && this.items.length < 3) {
       this.mg = 0;
       this.items.push((Math.random() * (this.solo ? 3 : 6)) | 0);
       this.snd &&
-        setTimeout(() => {
-          popSound(9, 0.08);
-          popSound(12, 0.08);
-        }, 160);
+        setTimeout(() => sfx('item'), 160);
     }
     const rr = l < 10 ? RADIUS[L] : RADIUS[10] * 1.2;
     for (const s of this.fs)
@@ -330,17 +414,25 @@ class Board {
     if (this.fever > 0) n = Math.ceil(n * BALANCE.feverAttack);
     n = l === 10 ? 8 : Math.min(BALANCE.maxPerMerge, n);
     if (this.solo) n = 0;
+    if (this.ch >= 0 && !this.solo)
+      this.sp = Math.min(100, this.sp + BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3));
     if (n) {
-      const blocked = Math.min(n, this.pend);
+      const blocked = Math.min(n, this.pend),
+        counter = blocked > 0 && this.pt >= BALANCE.counterFrom; // 떨어지기 직전에 막으면 반격
       this.pend -= blocked;
-      const out = n - blocked;
+      const out = n - blocked + (counter ? blocked : 0);
+      if (counter) {
+        this.label(x, y - rr * 0.4 - 32, `반격! +${blocked}`);
+        this.flash = 0.25;
+        this.snd && sfx('counter');
+        this.onCounter?.(blocked);
+      }
       this.sent += out;
       this.label(x, y - rr * 0.4, out ? `씨앗 ${out}개 공격!` : '막았어요!');
       if (out) this.onAtk?.(out);
     } else if (this.combo > 1) this.label(x, y - rr * 0.4, `${this.combo}콤보`);
     if (this.snd) {
-      popSound(Math.min(14, (L * 0.6 + this.combo) | 0) + 2);
-      if (L > 6) [0, 2, 4].forEach((n, i) => setTimeout(() => popSound(n + 7, 0.09), 120 + i * 80));
+      mergeSound(L, this.combo);
       if (L > 5)
         try {
           navigator.vibrate?.(18);
@@ -391,6 +483,25 @@ class Board {
     }
     this.flash -= dt;
     this.thud -= dt;
+    this.shield -= dt;
+    this.magnet -= dt;
+    if (!this.frozen && !this.dead && this.event) {
+      this.evT += dt;
+      if (this.event === 'rain' && this.evT >= 12) {
+        this.evT = 0;
+        for (let i = 0; i < 3; i++) {
+          const f = this.add((Math.random() * 2) | 0, 30 + Math.random() * (this.W - 60), -30 - i * 30);
+          this.push(f, 0, 200);
+          f.age = -1; // 쏟아진 과일 때문에 바로 지지 않게
+        }
+        this.say('과일비!');
+      }
+      if (this.event === 'tilt' && this.evT >= 8) {
+        this.evT = 0;
+        this.tilt = this.tilt === 1 ? -1 : 1;
+        this.engine.gravity.x = this.tilt * 0.22;
+      }
+    }
     this.fever -= dt;
     this.fog -= dt;
     this.ice -= dt;
@@ -425,6 +536,21 @@ class Board {
         f.r = r;
       }
     }
+    // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다
+    if (this.magnet > 0)
+      for (let i = 0; i < this.fs.length; i++)
+        for (let j = i + 1; j < this.fs.length; j++) {
+          const a = this.fs[i],
+            b = this.fs[j];
+          if (a.l !== b.l || a.l >= SEED) continue;
+          const dx = b.x - a.x,
+            dy = b.y - a.y,
+            d = Math.hypot(dx, dy) || 1;
+          if (d > (a.r + b.r) * 2.4) continue;
+          const k = 0.0009;
+          Body.applyForce(a.body, a.body.position, { x: (dx / d) * k * a.body.mass, y: (dy / d) * k * a.body.mass });
+          Body.applyForce(b.body, b.body.position, { x: (-dx / d) * k * b.body.mass, y: (-dy / d) * k * b.body.mass });
+        }
     Engine.update(this.engine, dt * 1000);
     for (const f of this.fs) {
       const p = f.body.position,
@@ -453,7 +579,7 @@ class Board {
         f.sv += Math.min(5.5, m / 130);
         if (m > 330 && this.snd && this.thud < 0) {
           this.thud = 0.09;
-          tone(150 - f.r * 0.7, 0.09, Math.min(0.1, m / 7000), 60);
+          sfx('thud', { vol: Math.min(0.9, m / 900), rate: 1.5 - f.r / 140 });
         }
       }
       f.sv += (-f.sq * 560 - f.sv * 13) * dt;
@@ -476,7 +602,7 @@ class Board {
     this.over = up ? this.over + dt : Math.max(0, this.over - dt * 2);
     if (this.over > 2) {
       this.dead = true;
-      this.snd && tone(300, 0.6, 0.15, 70, 'sawtooth');
+      this.snd && sfx('hit', { rate: 0.6 });
     }
   }
   /** 온라인 상대에게 보낼 판 모양: 과일 하나에 8글자 */

@@ -207,3 +207,89 @@ test('쌓여 있는 수박씨는 18개를 넘지 않는다', () => {
   b.recv(10);
   assert.equal(b.pend, 18);
 });
+
+/* ---------- 필살기, 반격, 판 이벤트 ---------- */
+test('필살 게이지가 다 차야 필살기를 쓸 수 있다', () => {
+  const b = new Board(360, 520, 1, { ch: 1 });
+  assert.equal(b.useSpecial(), false);
+  b.sp = 100;
+  let sent = 0;
+  b.onAtk = (n) => (sent += n);
+  assert.equal(b.useSpecial(), true);
+  assert.equal(b.sp, 0);
+  assert.equal(sent, 6, '귤 폭죽은 수박씨 6개');
+});
+
+test('수박 쿵은 내 판의 수박씨를 모두 없앤다', () => {
+  const b = new Board(360, 520, 1, { ch: 0 });
+  b.recv(4);
+  b.rain();
+  run(b, 1);
+  b.recv(3);
+  b.sp = 100;
+  b.useSpecial();
+  assert.equal(b.fs.filter((f) => f.l === SEED).length, 0);
+  assert.equal(b.pend, 0);
+  assert.ok(b.magnet > 0);
+});
+
+test('자두 방패는 날아온 수박씨와 방해를 되돌려 보낸다(씨는 10개까지)', () => {
+  const b = new Board(360, 520, 1, { ch: 2 });
+  let back = 0,
+    items = [];
+  b.onAtk = (n) => (back += n);
+  b.onSend = (t) => items.push(t);
+  b.sp = 100;
+  b.useSpecial();
+  b.recv(6);
+  b.recv(6);
+  b.suffer(4);
+  assert.equal(back, 10);
+  assert.equal(b.pend, 2);
+  assert.deepEqual(Array.from(items), [4]);
+  assert.ok(!(b.ice > 0), '얼음은 반사되어 나에게 안 걸린다');
+});
+
+test('복숭아 행운은 다음 과일을 판에 가장 많은 과일로 바꾼다', () => {
+  const b = new Board(360, 520, 1, { ch: 3 });
+  for (let i = 0; i < 5; i++) b.add(3, 40 + i * 60, 480);
+  b.sp = 100;
+  b.useSpecial();
+  assert.equal(b.next, 3);
+});
+
+test('수박씨가 떨어지기 직전에 막으면 그만큼 되돌려 보낸다(반격)', () => {
+  const make = (wait) => {
+    const b = new Board(360, 520, 1);
+    let out = 0;
+    b.onAtk = (n) => (out += n);
+    b.recv(3);
+    b.pt = wait; // 씨가 기다린 시간
+    b.add(5, 150, 480);
+    b.add(5, 220, 480);
+    run(b, 0.5);
+    return out;
+  };
+  assert.equal(make(0.5), 0, '일찍 막으면 막기만 한다');
+  assert.equal(make(2.8), 2, '직전에 막으면 막은 2개를 되돌려 보낸다');
+});
+
+test('꼬마 과일 축제에서는 작은 과일만 나온다', () => {
+  const b = new Board(360, 520, 3, { event: 'small' });
+  for (let i = 0; i < 40; i++) assert.ok(b.pick() <= 2);
+});
+
+test('과일비는 12초마다 작은 과일 3개를 쏟는다', () => {
+  const b = new Board(360, 520, 1, { event: 'rain' });
+  run(b, 12.2);
+  assert.equal(b.fs.length, 3);
+  assert.ok(b.fs.every((f) => f.l <= 1));
+});
+
+test('기울어진 판은 8초마다 기우는 방향이 바뀐다', () => {
+  const b = new Board(360, 520, 1, { event: 'tilt' });
+  run(b, 8.1);
+  const g1 = b.engine.gravity.x;
+  run(b, 8);
+  assert.ok(g1 !== 0 && Math.sign(b.engine.gravity.x) === -Math.sign(g1));
+});

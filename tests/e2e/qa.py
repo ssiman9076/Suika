@@ -8,6 +8,13 @@ def rec(no,name,ok,detail=''):
     R.append((no,name,ok,detail));print(f"{no:>3} {'통과' if ok else '실패'} {name} | {detail}",flush=True)
 AUTO="window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done||!game.live)return;m.aim(aiChooseX(m,40));m.drop()},%d)"
 def live(P,t=9000):P.wait_for_function("game&&game.live",timeout=t)
+def win_match(P,who='game.op'):
+    # 3판 2선승: 상대가 두 번 질 때까지 라운드를 넘긴다
+    for k in range(2):
+        live(P,15000);P.evaluate(who+".dead=true");P.wait_for_timeout(1300)
+        if P.is_visible('#end'):break
+        P.wait_for_timeout(3600)
+    P.wait_for_selector('#end',state='visible',timeout=8000)
 def room(E,rtc=False,code=False):
     A=E.page();A.goto('http://localhost:8123/');A.click('#mOnline');A.fill('#nick','방장');A.click('#mk');A.wait_for_selector('#inv:enabled')
     B=E.page(block_rtc=rtc)
@@ -27,19 +34,19 @@ with Env() as E:
     # 2 AI 세 난이도
     res=[]
     for lv in range(3):
-        q.click('#mAi');q.click(f'[data-lv="{lv}"]');live(q);q.evaluate(AUTO%600);q.wait_for_timeout(5000)
-        ops=q.evaluate("game.op.fs.length");q.evaluate("game.op.dead=true");q.wait_for_timeout(1500);res.append((ops,q.inner_text('#eT')));q.evaluate("clearInterval(window.__t)");q.click('#leave')
-    rec(2,'AI와 대전하기',all(o>=1 and t=='이겼어요!' for o,t in res),f'세 난이도 모두 컴퓨터가 과일을 떨어뜨리고 승패 화면이 나옴 {res}')
+        q.click('#mAi');q.click(f'[data-lv="{lv}"]');q.click(f'#charList [data-c="{lv}"]');q.click('#cGo');live(q);q.evaluate(AUTO%600);q.wait_for_timeout(5000)
+        ops=q.evaluate("game.op.fs.length");q.evaluate("clearInterval(window.__t)");win_match(q);res.append((ops,q.inner_text('#eT'),q.evaluate('series.wins')));q.click('#leave')
+    rec(2,'AI와 대전하기',all(o>=1 and t=='이겼어요!' and w==[2,0] for o,t,w in res),f'세 난이도 모두 과일 친구 고르기 → 컴퓨터가 두고 → 3판 2선승 2:0 승리 화면 {res}')
     # 3 같은 기기 2인
     q.evaluate("const d=Board.prototype.drop;Board.prototype.drop=function(){const r=d.call(this);if(r)this.drops=(this.drops||0)+1;return r};0")
-    q.click('#mLocal');live(q)
+    q.click('#mLocal');q.click('#charList [data-c="0"]');q.click('#cGo');q.click('#charList [data-c="3"]');q.click('#cGo');live(q)
     for i in range(6):
         for a in ('#a1','#a2'):
             b=q.locator(a).bounding_box();q.mouse.click(b['x']+b['width']*(.2+.1*i),b['y']+b['height']*.5)
         q.wait_for_timeout(560)
     q.evaluate("game.me.add(6,120,game.me.H-60);game.me.add(6,190,game.me.H-60)");q.wait_for_timeout(800)
     got=q.evaluate("[game.me.drops,game.op.drops,game.op.pend+game.op.fs.filter(f=>f.l===11).length]")
-    q.evaluate("game.op.dead=true");q.wait_for_timeout(1200);rec(3,'같은 기기에서 2인 대전하기',got[0]==6 and got[1]==6 and got[2]>0 and '승리' in q.inner_text('#eT'),f'아래 판 6번 중 {got[0]}번, 위 판 6번 중 {got[1]}번 떨어짐, 아래→위 수박씨 {got[2]}개, 결과 "{q.inner_text("#eT")}"');q.click('#leave')
+    ch=q.evaluate("[game.me.ch,game.op.ch]");win_match(q);rec(3,'같은 기기에서 2인 대전하기',got[0]==6 and got[1]==6 and got[2]>0 and ch==[0,3] and '최종 승리' in q.inner_text('#eT'),f'두 사람이 과일 친구 {ch}를 고름, 아래 판 6번 중 {got[0]}번, 위 판 6번 중 {got[1]}번 떨어짐, 아래→위 수박씨 {got[2]}개, 결과 "{q.inner_text("#eT")}"');q.click('#leave')
     q.context.close()
     # 4,5 초대 링크로 두 기기 대전
     A,B=room(E);rec(5,'초대 링크로 입장하기',True,'링크를 연 쪽이 로그인 없이 자동 입장')
@@ -51,18 +58,25 @@ with Env() as E:
     A.evaluate("clearInterval(window.__t)");B.evaluate("clearInterval(window.__t)");A.wait_for_timeout(500)
     for P in(A,B):P.evaluate("game.me.pend=0;game.me.items=[3,4,5];game.me.fog=game.me.ice=0;window.__s0=game.me.sent;window.__r0=game.ra;0")
     for P in(A,B):P.evaluate("game.me.use(0);game.me.use(0);game.me.use(0);game.me.sent+=5;game.me.onAtk(5);0")
+    A.wait_for_timeout(600)
+    eff=[A.evaluate("[game.me.fog>0,game.me.ice>0,game.me.next]"),B.evaluate("[game.me.fog>0,game.me.ice>0,game.me.next]")]
+    # 두 판을 멈춰 새 공격이 안 생기게 한 뒤, 이번 판 전체의 '보낸 총량 = 받은 총량'을 비교한다
+    for P in(A,B):P.evaluate("game.me.step=()=>{};0")
     A.wait_for_timeout(1500)
-    sa=A.evaluate("game.me.sent-__s0");sb=B.evaluate("game.me.sent-__s0")
-    ra=A.evaluate("[game.ra-__r0,game.me.fog>0,game.me.ice>0,game.me.next]");rb=B.evaluate("[game.ra-__r0,game.me.fog>0,game.me.ice>0,game.me.next]")
-    rec(11,'아이템과 공격이 동시에 발생하기',ra[0]==sb and rb[0]==sa and ra[1:]==rb[1:]==[True,True,6],f'같은 순간 서로 안개·얼음·거대사과와 수박씨 → 방장 보냄 {sa}/친구 받음 {rb[0]}, 친구 보냄 {sb}/방장 받음 {ra[0]}, 방해 효과 양쪽 적용')
+    sa=A.evaluate("game.me.sent");sb=B.evaluate("game.me.sent");ra=A.evaluate("game.ra");rb=B.evaluate("game.ra")
+    rec(11,'아이템과 공격이 동시에 발생하기',ra==sb and rb==sa and eff[0]==eff[1]==[True,True,6],f'같은 순간 서로 안개·얼음·거대사과와 수박씨 5개 → 이번 판 전체 방장 보냄 {sa}/친구 받음 {rb}, 친구 보냄 {sb}/방장 받음 {ra}, 방해 효과 양쪽 적용 {eff[0]==eff[1]}')
     # 9 연속 여러 판
     recs=[]
     for k in range(3):
-        B.evaluate("game.me.dead=true");A.wait_for_function("game.done",timeout=12000);B.wait_for_function("game.done",timeout=12000)
-        recs.append((A.inner_text('#eT'),B.inner_text('#eT')))
-        A.wait_for_timeout(1000);A.click('#again');live(A);live(B)
+        for r in range(2):
+            live(A,15000);live(B,15000);B.evaluate("game.me.dead=true");A.wait_for_function("game.done",timeout=12000);B.wait_for_function("game.done",timeout=12000);A.wait_for_timeout(1300)
+            if A.is_visible('#end'):break
+            A.wait_for_timeout(3600)
+        A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
+        recs.append((A.inner_text('#eT'),B.inner_text('#eT'),A.evaluate('series.wins')))
+        A.wait_for_timeout(500);A.click('#again');live(A);live(B)
     fr=A.evaluate("friendRecord(game.names[1])")
-    rec(9,'게임을 연속으로 여러 판 플레이하기',all(a=='이겼어요!' and b=='아쉽게 졌어요' for a,b in recs) and fr[0]>=3,f'세 판 연속: {recs}, 방장 쪽 전적 {fr}')
+    rec(9,'게임을 연속으로 여러 판 플레이하기',all(a=='이겼어요!' and b=='아쉽게 졌어요' and w==[2,0] for a,b,w in recs) and fr[0]>=3,f'3판 2선승 경기를 세 번 연속: {recs}, 방장 쪽 전적 {fr}')
     # 8 끊겼다 복구
     B.context.set_offline(True);B.evaluate("dispatchEvent(new Event('offline'));[...peerLink.conns].forEach(c=>c.close())");A.wait_for_timeout(4000)
     mid=[A.is_visible('#netMsg'),A.evaluate("document.querySelector('#net').className")]
@@ -71,6 +85,17 @@ with Env() as E:
     rec(8,'인터넷 연결이 끊겼다가 복구되기',mid[0] and after[0]=='direct' and not after[1] and not after[2],f'끊긴 동안 안내 표시 {mid}, 복구 후 연결 {after[0]}, 게임 계속 진행')
     # 7 상대가 나가기
     B.click('#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='이겼어요!','방장 화면: '+A.inner_text('#eS'))
+    A.context.close();B.context.close()
+    # 12 온라인 3판 2선승, 필살기, 라운드 이벤트
+    A,B=room(E);A.click('#wGo');live(A);live(B)
+    A.evaluate("game.me.ch=1;game.me.sp=100;game.me.useSpecial()");B.wait_for_timeout(1200);got=B.evaluate("game.me.pend")
+    evs=[]
+    for k,who in enumerate([B,A,B]):
+        live(A,15000);live(B,15000);evs.append((A.evaluate('game.me.event'),B.evaluate('game.me.event')))
+        who.evaluate("game.me.dead=true");A.wait_for_function("game.done",timeout=12000);B.wait_for_function("game.done",timeout=12000);A.wait_for_timeout(1300)
+        if k<2:A.wait_for_timeout(3600)
+    A.wait_for_selector('#end',state='visible',timeout=8000)
+    rec(12,'온라인 3판 2선승과 필살기',got==6 and all(a==b for a,b in evs) and A.evaluate('series.wins')==[2,1] and B.evaluate('series.wins')==[1,2],f'방장 필살기 → 친구가 수박씨 {got}개 받음, 라운드별 이벤트 양쪽 같음 {evs}, 최종 방장 {A.evaluate("series.wins")} / 친구 {B.evaluate("series.wins")}')
     A.context.close();B.context.close()
     # 6 방 코드로 입장 + 중계
     A,B=room(E,rtc=True,code=True);A.click('#wGo');live(A);live(B);B.evaluate("game.me.score=30");A.wait_for_timeout(1500)

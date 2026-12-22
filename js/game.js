@@ -6,7 +6,8 @@ let view = 'home',
   game = null;
 const showScreen = (v) => {
   view = v;
-  for (const i of ['home', 'lobby', 'wait', 'level', 'game']) $(i).hidden = i !== v;
+  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'game']) $(i).hidden = i !== v;
+  $('roundBox').hidden = $('intro').hidden = true;
   $('end').hidden = true;
   scrollTo(0, 0);
   if (v !== 'game') game = null;
@@ -52,15 +53,23 @@ function startGame(mode, o = {}) {
       w = isLandscape() ? innerWidth / 2 - 20 : innerWidth - 24;
     H = Math.round(Math.max(320, Math.min(560, (W * h) / w)));
   }
+  const solo = mode === 'solo';
+  if (!solo) series.chars = o.chars || series.chars;
+  const chars = series.chars,
+    event = solo ? null : (o.event ?? eventFor(series.n, seed));
   const me = new Board(W, H, seed, {
       snd: true,
-      solo: mode === 'solo',
+      solo,
+      ch: solo ? -1 : chars[0],
+      event,
     }),
     op =
       mode === 'online' || mode === 'solo'
         ? null
         : new Board(W, H, seed, {
             snd: mode === 'local',
+            ch: chars[1],
+            event,
           });
   me.frozen = true;
   if (op) op.frozen = true;
@@ -88,6 +97,8 @@ function startGame(mode, o = {}) {
   const two = mode === 'local',
     go = (n) => {
       whoosh();
+      react(0, 1, 900);
+      react(1, 2, 900);
       flySeeds($('c1'), me, two ? $('c2') : $('opp'), n);
       if (!two) setTimeout(shakeOpponentCard, 520);
     };
@@ -98,8 +109,21 @@ function startGame(mode, o = {}) {
   $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = true;
   $('opp').classList.remove('fv');
   $('net').hidden = $('netMsg').hidden = true;
+  me.onSpecial = (c) => {
+    cutIn(c, 'me');
+    react(0, 1, 1600);
+    react(1, 2, 1600);
+    if (mode === 'online') game.xs = [...game.xs, [(game.xs.at(-1)?.[0] || 0) + 1, 20 + c]].slice(-8);
+  };
+  if (op)
+    op.onSpecial = (c) => {
+      cutIn(c, two ? 'me' : 'op');
+      react(1, 1, 1600);
+      react(0, 2, 1600);
+    };
+  me.onCounter = () => react(0, 1, 1200);
   me.onSend = (t) => {
-    me.say(ITEMS[t][0] + ' 공격!');
+    if (t < 6) me.say(ITEMS[t][0] + ' 공격!');
     if (op) {
       op.suffer(t);
       if (!two) {
@@ -117,7 +141,7 @@ function startGame(mode, o = {}) {
   };
   if (op)
     op.onSend = (t) => {
-      op.say(ITEMS[t][0] + ' 공격!');
+      if (t < 6) op.say(ITEMS[t][0] + ' 공격!');
       me.suffer(t);
       if (mode === 'ai' && Math.random() < 0.6) showBubble('bub1', (Math.random() * 3) | 0);
     };
@@ -128,15 +152,20 @@ function startGame(mode, o = {}) {
     };
     op.onAtk = (n) => {
       me.recv(n);
+      react(0, 2, 900);
+      react(1, 1, 900);
       if (two) flySeeds($('c2'), op, $('c1'), n);
     };
   } else me.onAtk = go;
-  $('gn0').textContent = o.names[0];
-  $('gn1').textContent = o.names[1];
+  $('gn0').textContent = solo ? o.names[0] : o.names[0] + ' ' + dots(series.wins[0]);
+  $('gn1').textContent = solo ? o.names[1] : o.names[1] + ' ' + dots(series.wins[1]);
+  faces.forEach((f) => (f.key = null, f.until = 0));
+  for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
   if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = getBest('solo');
   layout();
   readColors();
   drawIcon($('next'), me.next);
+  if (!solo) setTimeout(() => game?.me === me && showIntro(), 60);
   try {
     $('c1').focus({
       preventScroll: true,
@@ -271,7 +300,7 @@ $('ebox').onclick = (e) => {
   lastEmoteAt = Date.now();
   const i = +b.dataset.e;
   showBubble('bub0', i);
-  popSound(6);
+  sfx('pop', { rate: 1.2 });
   if (game.mode === 'online') {
     game.em = [(game.em?.[0] || 0) + 1, i];
     sendState({
@@ -289,7 +318,7 @@ $('ebox').onclick = (e) => {
 };
 for (const i of [1, 2]) {
   $('t' + i).innerHTML =
-    '<button></button><button></button><button></button>' +
+    '<button class="sp" aria-label="필살 게이지"><canvas></canvas></button><button></button><button></button><button></button>' +
     (i === 1 ? '<button class="emo">도발</button>' : '');
   $('t' + i).onclick = (e) => {
     const b = e.target.closest('button');
@@ -305,7 +334,9 @@ for (const i of [1, 2]) {
         );
       return;
     }
-    (i === 1 ? game.me : game.op).use([...b.parentNode.children].indexOf(b));
+    const b0 = i === 1 ? game.me : game.op;
+    if (b.classList.contains('sp')) b0.useSpecial();
+    else b0.use([...b.parentNode.children].indexOf(b) - 1);
     $('c1').focus({
       preventScroll: true,
     });
@@ -317,7 +348,7 @@ function drawItemBar(i, b) {
   if (el.dataset.k === k) return;
   el.dataset.k = k;
   for (let j = 0; j < 3; j++) {
-    const q = el.children[j],
+    const q = el.children[j + 1],
       t = b.items[j];
     if (q.dataset.t !== String(t)) {
       q.dataset.t = t;
@@ -388,8 +419,8 @@ function finishSolo(score, oldBest, newBest) {
     $('again').focus();
   }, 900);
 }
-function finishGame(w, why) {
-  // w: 0 내가 이김, 1 상대가 이김, 2 무승부
+function finishGame(w, why, final = false) {
+  // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
   if (!game || game.done) return;
   game.done = true;
   game.me.frozen = true;
@@ -400,12 +431,30 @@ function finishGame(w, why) {
     oldBest = w === 3 ? getBest(game.key) : saveBest(game.key, score),
     newBest = w !== 3 && game.key && score > oldBest && score > 0;
   if (m === 'solo') return finishSolo(score, oldBest, newBest);
+  // 3판 2선승: 아직 경기가 안 끝났으면 라운드 결과를 보여 주고 다음 라운드로
+  if (w < 2) series.wins[w]++;
+  if (!final && w !== 3 && Math.max(...series.wins) < 2) {
+    const g = game;
+    setTimeout(() => {
+      if (game !== g) return;
+      showRoundResult(w, () => {
+        if (game !== g) return;
+        series.n++;
+        if (m !== 'online') startGame(m, { ...g.o, seed: undefined, chars: series.chars });
+        else if (match.host && findPeer(match.guest)) hostStart();
+      });
+    }, 700);
+    return;
+  }
+  const round = w;
+  w = w === 3 ? 3 : final ? w : series.wins[0] > series.wins[1] ? 0 : 1; // 경기 승자
   if (w < 2) wins[w]++;
   // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
   const together =
     m === 'online' && w < 3 ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '';
   $('eT').textContent =
-    w === 3 ? '승부를 못 냈어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
+    w === 3 ? '승부를 못 냈어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 최종 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
+  why = (w < 3 && !final ? `${series.wins[0]} : ${series.wins[1]} · ` : '') + why;
   $('eS').textContent =
     why +
     (wins[0] + wins[1]
@@ -443,6 +492,7 @@ function finishGame(w, why) {
 $('again').onclick = () => {
   if (!game) return;
   const g = game;
+  if (g.mode !== 'solo') newSeries(series.chars);
   if (g.mode === 'online') {
     if (match.guest) hostStart();
     else showScreen('wait');
@@ -501,12 +551,13 @@ for (const i of [1, 2]) {
 const heldKeys = new Set();
 addEventListener('keydown', (e) => {
   if (!game || game.done || e.target.closest?.('button')) return;
-  if (/^(Arrow|Space|Key[ADS]|Digit[123])/.test(e.code)) {
+  if (/^(Arrow|Space|Key[ADSE]|Digit[1234])/.test(e.code)) {
     e.preventDefault();
     if (!e.repeat) {
       const l = game.mode === 'local';
       if (e.code === 'Space' || e.code === 'KeyS' || (!l && e.code === 'ArrowDown')) game.me.drop();
       else if (l && e.code === 'ArrowDown') game.op.drop();
+      else if (e.code === 'Digit4' || e.code === 'KeyE') game.me.useSpecial();
       else if (e.code[0] === 'D') game.me.use(e.code[5] - 1);
     }
     heldKeys.add(e.code);
@@ -517,7 +568,14 @@ addEventListener('blur', () => heldKeys.clear());
 
 /* ---------- 메뉴 ---------- */
 $('mLocal').onclick = () => withTutorial(startLocal);
-const startLocal = () => {
+const startLocal = () =>
+  pickChar('아래쪽 친구를 골라요', '아래쪽에 앉은 사람이 골라요', (a) =>
+    pickChar('위쪽 친구를 골라요', '이제 위쪽에 앉은 사람이 골라요', (b) => {
+      newSeries([a, b]);
+      startLocal2();
+    }),
+  );
+const startLocal2 = () => {
   wins = [0, 0];
   startGame('local', {
     names: isLandscape() ? ['왼쪽', '오른쪽'] : ['아래쪽', '위쪽'],
@@ -536,10 +594,17 @@ $('lvs').onclick = (e) => {
     wins = [0, 0];
     const v = LEVELS[b.dataset.lv];
     withTutorial(() =>
-      startGame('ai', {
-        names: ['나', v[0]],
-        lv: v,
-      }),
+      pickChar(
+        '과일 친구를 골라요',
+        `상대: ${v[0]}`,
+        (ch) => {
+          myChar = ch;
+          store.set('suika-ch', ch);
+          newSeries([ch, (Math.random() * 4) | 0]);
+          startGame('ai', { names: ['나', v[0]], lv: v });
+        },
+        'level',
+      ),
     );
   }
 };
@@ -618,15 +683,13 @@ function tickGame(dt) {
     if (c.textContent !== n) {
       c.textContent = n;
       bounceElement(c);
-      popSound(5);
+      sfx('tick');
     }
   } else if (!game.live && !game.done) {
     game.live = true;
     me.frozen = false;
     if (op) op.frozen = false;
-    popSound(10);
-    musicStep = 0;
-    musicTime = 0;
+    sfx('go');
   }
   const timed = mode !== 'solo';
   if (timed && game.t >= LIMIT) me.frozen = true;
@@ -665,6 +728,7 @@ function tickGame(dt) {
     game.ai -= dt;
     if (game.ai <= 0) {
       if (op.items.length && Math.random() < 0.4) op.use(0);
+      if (op.sp >= 100 && Math.random() < 0.5) op.useSpecial();
       op.aim(aiChooseX(op, v[4]));
       op.drop();
       game.ai = v[3] * (0.8 + Math.random() * 0.4);
@@ -753,12 +817,15 @@ function onFrame(now) {
       lastSecond = sec;
       if (sec <= 10 && sec > 0 && !game.done) {
         bounceElement($('time'));
-        tone(700, 0.07, 0.07, 700);
+        sfx('tick', { rate: 1.5, vary: false });
       }
     }
     const two = mode === 'local';
     drawItemBar(1, me);
     if (two) drawItemBar(2, op);
+    drawSpecial(1, me);
+    if (two) drawSpecial(2, op);
+    drawFaces();
     drawBoard($('c1'), me, two && game.names[0]);
     if (two) {
       drawBoard($('c2'), op, game.names[1]);
@@ -797,6 +864,22 @@ setInterval(() => {
 }, 500);
 drawRecords();
 drawSteps($('homeSteps'));
+// 첫 화면 과일 친구 소개와 로비의 과일 친구 고르기
+$('homeChars').innerHTML = CHARS.map((c, i) => `<div class="ch" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></div>`).join('');
+$('homeChars').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, 1));
+function drawPicker() {
+  $('myCh').innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
+  $('myCh').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === myChar ? 1 : 0));
+}
+drawPicker();
+$('myCh').onclick = (e) => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  myChar = +b.dataset.c;
+  store.set('suika-ch', myChar);
+  drawPicker();
+  if (peerLink.peer) sendState({ ch: myChar });
+};
 for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
 for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
 requestAnimationFrame(onFrame);

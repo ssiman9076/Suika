@@ -1,0 +1,264 @@
+/**
+ * 대전 꾸밈: 과일 친구(캐릭터)와 필살기, 3판 2선승, 라운드 이벤트, VS 화면, 필살기 컷인, 얼굴 표정
+ */
+/* ---------- 과일 친구 ---------- */
+// f: 과일 번호, c: 대표 색, sp: 필살기 이름
+const CHARS = [
+  { f: 10, name: '수박대장', sp: '수박 쿵!', c: '#2fa65a', desc: '내 판의 수박씨를 모두 없애고, 3초 동안 같은 과일끼리 끌어당겨 연쇄 합체를 노려요' },
+  { f: 4, name: '귤폭탄', sp: '귤 폭죽!', c: '#ff8f12', desc: '상대에게 수박씨 6개를 한꺼번에 날리고 상대 판을 크게 흔들어요' },
+  { f: 3, name: '자두기사', sp: '자두 방패!', c: '#8a49c9', desc: '8초 동안 날아오는 수박씨와 방해 아이템을 그대로 되돌려 보내요' },
+  { f: 7, name: '복숭아요정', sp: '복숭아 행운!', c: '#ff7d96', desc: '다음 과일 4개가 판에 가장 많은 과일로 나와서 합치기 쉬워져요' },
+];
+const EVENTS = {
+  rain: ['과일비', '12초마다 작은 과일이 쏟아져요'],
+  tilt: ['기울어진 판', '8초마다 판이 반대쪽으로 기울어요'],
+  small: ['꼬마 과일 축제', '작은 과일만 나와요'],
+  slip: ['미끌미끌', '과일이 잘 미끄러져요'],
+};
+/** 2·3라운드 이벤트는 씨앗값으로 정해서 두 사람이 같은 이벤트를 받는다 */
+const eventFor = (n, seed) => (n <= 1 ? null : Object.keys(EVENTS)[(seed >>> 4) % 4]);
+
+/** 캐릭터 얼굴: 과일 그림 위에 왕관, 머리띠, 투구, 날개를 그린다 */
+function drawChar(c, ch, mood = 0) {
+  const C = CHARS[ch];
+  drawIcon(c, C.f, { m: mood });
+  const g = c.getContext('2d'),
+    w = c.width,
+    r = w / 2.65,
+    x = w / 2,
+    top = w / 2 - r;
+  g.save();
+  g.lineJoin = g.lineCap = 'round';
+  if (ch === 0) {
+    // 왕관
+    g.fillStyle = '#ffcf3a';
+    g.strokeStyle = '#d4920b';
+    g.lineWidth = r * 0.06;
+    g.beginPath();
+    g.moveTo(x - r * 0.42, top + r * 0.1);
+    g.lineTo(x - r * 0.5, top - r * 0.32);
+    g.lineTo(x - r * 0.2, top - r * 0.08);
+    g.lineTo(x, top - r * 0.42);
+    g.lineTo(x + r * 0.2, top - r * 0.08);
+    g.lineTo(x + r * 0.5, top - r * 0.32);
+    g.lineTo(x + r * 0.42, top + r * 0.1);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    for (const [dx, col] of [[-0.24, '#ff5f7a'], [0, '#4cc3ff'], [0.24, '#ff5f7a']]) {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(x + dx * r, top - r * 0.02, r * 0.07, 0, TAU);
+      g.fill();
+    }
+  } else if (ch === 1) {
+    // 빨간 머리띠와 휘날리는 끈
+    g.strokeStyle = '#e8283c';
+    g.lineWidth = r * 0.2;
+    g.beginPath();
+    g.arc(x, w / 2 + r * 0.05, r * 0.98, -2.55, -0.6);
+    g.stroke();
+    g.fillStyle = '#e8283c';
+    g.beginPath();
+    g.moveTo(x + r * 0.78, top + r * 0.42);
+    g.quadraticCurveTo(x + r * 1.25, top + r * 0.25, x + r * 1.32, top + r * 0.55);
+    g.quadraticCurveTo(x + r * 1.05, top + r * 0.55, x + r * 0.86, top + r * 0.62);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.font = `400 ${r * 0.28}px Jua, sans-serif`;
+    g.textAlign = 'center';
+    g.fillText('필승', x, top + r * 0.38);
+  } else if (ch === 2) {
+    // 은빛 투구와 깃털
+    const s = g.createLinearGradient(x - r, 0, x + r, 0);
+    s.addColorStop(0, '#e9edf5');
+    s.addColorStop(0.5, '#ffffff');
+    s.addColorStop(1, '#a9b2c6');
+    g.fillStyle = s;
+    g.strokeStyle = '#7d879e';
+    g.lineWidth = r * 0.05;
+    g.beginPath();
+    g.arc(x, w / 2 - r * 0.02, r * 1.02, Math.PI * 1.08, Math.PI * 1.92);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#e8283c';
+    g.beginPath();
+    g.ellipse(x + r * 0.05, top - r * 0.12, r * 0.14, r * 0.34, 0.4, 0, TAU);
+    g.fill();
+  } else if (ch === 3) {
+    // 반짝이는 날개와 별
+    g.fillStyle = '#d8f1ffcc';
+    g.strokeStyle = '#8ccff5';
+    g.lineWidth = r * 0.04;
+    for (const sgn of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(x + sgn * r * 1.08, w / 2 - r * 0.2, r * 0.34, r * 0.5, sgn * 0.5, 0, TAU);
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = '#ffd84a';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * TAU) / 10 - TAU / 4,
+        q = i % 2 ? r * 0.12 : r * 0.28;
+      g.lineTo(x + r * 0.62 + Math.cos(a) * q, top + r * 0.02 + Math.sin(a) * q);
+    }
+    g.fill();
+  }
+  g.restore();
+}
+
+/* ---------- 3판 2선승 ---------- */
+let series = { wins: [0, 0], n: 1, chars: [0, 1] };
+const newSeries = (chars) => (series = { wins: [0, 0], n: 1, chars });
+const dots = (n) => '●'.repeat(n) + '○'.repeat(Math.max(0, 2 - n));
+let myChar = store.get('suika-ch', 0);
+
+/** 과일 친구 고르기 화면. then(번호)로 고른 친구를 넘겨준다 */
+function pickChar(title, sub, then, back = 'home') {
+  showScreen('chars');
+  $('cTitle').textContent = title;
+  $('cSub').textContent = sub;
+  let pick = myChar;
+  const list = $('charList');
+  list.innerHTML = CHARS.map(
+    (c, i) =>
+      `<button class="ch" data-c="${i}" aria-pressed="${i === pick}" style="--c:${c.c}"><canvas></canvas><span><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></span></button>`,
+  ).join('');
+  list.querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === pick ? 1 : 0));
+  list.onclick = (e) => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    pick = +b.dataset.c;
+    list.querySelectorAll('.ch').forEach((x, i) => {
+      x.setAttribute('aria-pressed', i === pick);
+      drawChar(x.querySelector('canvas'), i, i === pick ? 1 : 0);
+    });
+    bounceElement(b);
+  };
+  $('cGo').onclick = () => then(pick);
+  $('cBack').onclick = () => showScreen(back);
+}
+
+/** 라운드 시작 소개: 1라운드는 VS 화면, 2·3라운드는 이벤트 안내 */
+function showIntro() {
+  const el = $('intro'),
+    n = game.names,
+    ch = series.chars,
+    ev = game.me.event;
+  el.className = series.n === 1 ? 'vs' : 'ev';
+  if (series.n === 1) {
+    el.innerHTML = `<div class="side"><canvas></canvas><b></b></div><strong>VS</strong><div class="side"><canvas></canvas><b></b></div><p></p>`;
+    const [a, b] = el.querySelectorAll('.side');
+    drawChar(a.firstChild, ch[0], 1);
+    drawChar(b.firstChild, ch[1], 1);
+    a.lastChild.textContent = n[0];
+    b.lastChild.textContent = n[1];
+    el.querySelector('p').textContent = '3판 2선승 · 1라운드';
+  } else {
+    el.innerHTML = `<p class="rn"></p><b></b><span></span>`;
+    el.firstChild.textContent = `${series.n}라운드 · ${dots(series.wins[0])} : ${dots(series.wins[1])}`;
+    el.children[1].textContent = ev ? EVENTS[ev][0] + '!' : '마지막 승부!';
+    el.lastChild.textContent = ev ? EVENTS[ev][1] : '';
+  }
+  el.hidden = false;
+  if (!reducedMotion.matches)
+    el.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.05)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 450, easing: 'ease-out' });
+  sfx('round');
+  const g = game;
+  setTimeout(() => game === g && (el.hidden = true), 2700);
+}
+
+/** 필살기 컷인: 캐릭터가 화면을 가로지르며 필살기 이름이 나온다 */
+function cutIn(ch, side) {
+  const C = CHARS[ch],
+    el = document.createElement('div');
+  el.className = 'cutin ' + side;
+  el.style.setProperty('--c', C.c);
+  el.innerHTML = `<canvas></canvas><b></b><span></span>`;
+  el.children[1].textContent = C.sp;
+  el.children[2].textContent = side === 'op' ? '상대의 필살기' : C.name;
+  document.body.append(el);
+  drawChar(el.firstChild, ch, 1);
+  const from = side === 'op' ? '110%' : '-110%';
+  el.animate(
+    reducedMotion.matches
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+      : [{ transform: `translateX(${from}) skewY(-6deg)` }, { transform: 'translateX(0) skewY(-6deg)', offset: 0.22 }, { transform: 'translateX(0) skewY(-6deg)', offset: 0.8 }, { transform: `translateX(${from === '110%' ? '-110%' : '110%'}) skewY(-6deg)` }],
+    { duration: 1150, easing: 'cubic-bezier(.2,.8,.3,1)' },
+  ).onfinish = () => el.remove();
+}
+
+/** 라운드가 끝났을 때(경기가 아직 안 끝난 경우) 잠깐 보여 주는 결과 */
+function showRoundResult(w, then) {
+  const el = $('roundBox'),
+    n = game.names,
+    m = game.mode;
+  const title =
+    w === 2 ? '이번 라운드는 비겼어요' : m === 'local' ? `${n[w]} 라운드 승리!` : w ? '이번 라운드는 졌어요' : '라운드 승리!';
+  el.innerHTML = `<div class="card"><h2></h2><div class="score"><div><canvas></canvas><b></b><i></i></div><strong></strong><div><canvas></canvas><b></b><i></i></div></div><p></p></div>`;
+  el.querySelector('h2').textContent = title;
+  const sides = el.querySelectorAll('.score > div');
+  sides.forEach((s, i) => {
+    drawChar(s.firstChild, series.chars[i], w === 2 ? 0 : w === i ? 1 : 3);
+    s.children[1].textContent = n[i];
+    s.children[2].textContent = dots(series.wins[i]);
+  });
+  el.querySelector('strong').textContent = `${series.wins[0]} : ${series.wins[1]}`;
+  el.querySelector('p').textContent = m === 'online' && !match.host ? '방장이 곧 다음 라운드를 시작해요' : '잠시 뒤 다음 라운드가 시작돼요';
+  el.hidden = false;
+  jingle(w === 2 ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
+  if (!w || (m === 'local' && w < 2)) confetti();
+  const g = game;
+  setTimeout(() => {
+    if (game !== g) return;
+    el.hidden = true;
+    then();
+  }, 3400);
+}
+
+/* ---------- 얼굴 표정과 필살기 버튼 ---------- */
+// 막대의 내 얼굴(0)과 상대 얼굴(1): 상황에 따라 표정이 바뀐다
+const faces = [
+  { m: -1, until: 0 },
+  { m: -1, until: 0 },
+];
+function react(i, m, ms = 1200) {
+  faces[i].want = m;
+  faces[i].until = performance.now() + ms;
+}
+function drawFaces() {
+  if (!game || game.mode === 'solo') return;
+  const now = performance.now(),
+    me = game.me,
+    op = game.op;
+  const base = [me.over > 0.3 ? 3 : me.fever > 0 ? 1 : 0, op ? (op.over > 0.3 ? 3 : op.fever > 0 ? 1 : 0) : 0];
+  for (const i of [0, 1]) {
+    const f = faces[i],
+      m = now < f.until ? f.want : base[i],
+      key = series.chars[i] + '|' + m;
+    if (f.key === key) continue;
+    f.key = key;
+    drawChar($('av' + i), series.chars[i], m);
+  }
+}
+/** 필살 버튼: 게이지가 원을 따라 차고, 다 차면 빛난다 */
+function drawSpecial(i, b) {
+  const btn = $('t' + i).querySelector('.sp');
+  if (!btn || b.ch < 0) return;
+  const p = Math.floor(b.sp),
+    key = b.ch + '|' + p;
+  if (btn.dataset.k === key) return;
+  if (btn.dataset.ch !== String(b.ch)) {
+    btn.dataset.ch = b.ch;
+    drawChar(btn.querySelector('canvas'), b.ch, 1);
+    btn.style.setProperty('--c', CHARS[b.ch].c);
+  }
+  btn.dataset.k = key;
+  btn.style.setProperty('--p', p + '%');
+  const ready = p >= 100;
+  if (ready && !btn.classList.contains('ready')) bounceElement(btn);
+  btn.classList.toggle('ready', ready);
+  btn.setAttribute('aria-label', ready ? CHARS[b.ch].sp + ' 쓰기' : `필살 게이지 ${p}%`);
+}
