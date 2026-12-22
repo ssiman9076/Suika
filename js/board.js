@@ -59,6 +59,8 @@ class Board {
         fog: 0,
         ice: 0,
         trail: false, // 지고 있는지(아이템이 빨리 생김)
+        topL: -1, // 이번 판에 만든 가장 큰 과일
+        maxCombo: 0,
       },
       options,
     );
@@ -267,6 +269,8 @@ class Board {
         q.sv += 2.2;
       }
     this.combo = this.ct > 0 ? this.combo + 1 : 1;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.topL = Math.max(this.topL, Math.min(L, 10));
     this.ct = 1.1;
     this.score += (l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1);
     if (this.fever <= 0) {

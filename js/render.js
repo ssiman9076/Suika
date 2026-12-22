@@ -327,6 +327,15 @@ function drawBoard(c, b, name) {
     }
     g.globalAlpha = 1;
   }
+  if (b.combo >= 3 && b.ct > 0 && !reducedMotion.matches) {
+    const k = Math.min(1, b.ct / 0.5),
+      w = Math.min(26, 6 + b.combo * 3);
+    g.globalAlpha = 0.55 * k;
+    g.strokeStyle = b.combo >= 6 ? '#ff5a7a' : '#ffc04a';
+    g.lineWidth = w;
+    g.strokeRect(0, 0, b.W, b.H);
+    g.globalAlpha = 1;
+  }
   if (b.ice > 0) {
     g.strokeStyle = '#8fdcff';
     g.globalAlpha = 0.8;

@@ -861,3 +861,31 @@ html,body{overscroll-behavior:none}
   #turn span{color:var(--sub)}
 }
 @keyframes tilt{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
+
+/* 놀이 방법 카드(첫 화면과 튜토리얼에서 같이 쓴다) */
+.hh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.hh h2{margin:0!important}
+button.mini{width:auto;min-height:40px;font-size:15px;padding:0 14px;border-radius:14px;box-shadow:0 3px 0 var(--soft2)}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 14px}
+.steps div{background:var(--card);border-radius:20px;padding:12px 10px 14px;text-align:center;box-shadow:0 4px 0 var(--soft2)}
+.steps .pic{display:flex;align-items:center;justify-content:center;gap:2px;height:52px;font:400 22px Jua,Pretendard,sans-serif;color:var(--sub)}
+.steps canvas{width:44px;height:44px}
+.steps canvas.s{width:30px;height:30px}
+.steps b{display:block;font:400 18px Jua,Pretendard,sans-serif;margin-top:6px}
+.steps span{display:block;font-size:14px;color:var(--sub);line-height:1.4;margin-top:2px}
+.steps em{font-style:normal;display:inline-block;animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateX(5px)}}
+#tut{position:fixed;inset:0;z-index:15;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px}
+#tut .card{background:var(--bg);border-radius:32px;padding:22px 16px 18px;max-width:440px;width:100%;animation:up .45s cubic-bezier(.3,1.6,.5,1);max-height:100%;overflow:auto}
+#tut h2{text-align:center;font-size:26px;margin-bottom:14px}
+/* 대기실 방 코드 */
+.code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;background:var(--card);border-radius:22px;padding:14px 18px;margin-top:14px;box-shadow:0 4px 0 var(--soft2)}
+.code span{grid-column:1;color:var(--sub);font-size:14px}
+.code b{grid-column:1;font:400 36px Jua,Pretendard,sans-serif;letter-spacing:.12em;color:var(--blue)}
+.code button{grid-column:2;grid-row:1/3}
+/* 종료 화면 통계 */
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.stats div{background:var(--bg);border-radius:16px;padding:8px 4px}
+.stats canvas{width:34px;height:34px;display:block;margin:0 auto}
+.stats b{display:block;font:400 20px Jua,Pretendard,sans-serif;line-height:34px}
+.stats span{display:block;font-size:13px;color:var(--sub)}

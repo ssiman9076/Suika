@@ -44,6 +44,34 @@ function saveFriendResult(nick, result) {
   return e.r;
 }
 const recordText = (r) => `${r[0]}승 ${r[1]}패` + (r[2] ? ` ${r[2]}무` : '');
+/* ---------- 놀이 방법 카드와 첫 튜토리얼 ---------- */
+// [그림, 제목, 설명]. 그림의 숫자는 과일 번호, s는 작게
+const STEPS = [
+  [[2, '<em>↔</em>'], '끌어서 조준', '판을 누른 채 좌우로 움직여요'],
+  [[3, '↓'], '떼면 쏙', '손을 떼면 그 자리에 떨어져요'],
+  [['2s', '+', '2s', '→', 3], '같은 과일끼리', '닿으면 한 단계 큰 과일이 돼요'],
+  [[4, '→', '11s', '11s'], '귤부터 공격', '상대 판에 수박씨가 떨어져요'],
+];
+function drawSteps(el) {
+  el.innerHTML = STEPS.map(
+    ([pic, t, d]) =>
+      `<div><p class="pic">${pic.map((x) => (typeof x === 'number' || /^\d+s$/.test(x) ? `<canvas data-f="${parseInt(x)}"${String(x).endsWith('s') ? ' class="s"' : ''}></canvas>` : x)).join('')}</p><b>${t}</b><span>${d}</span></div>`,
+  ).join('');
+  for (const c of el.querySelectorAll('canvas')) drawIcon(c, +c.dataset.f, { m: 1 });
+}
+/** 처음 한 번은 게임 전에 놀이 방법을 보여 준다 */
+function withTutorial(then) {
+  if (store.get('suika-tut', false)) return then?.();
+  $('tut').hidden = false;
+  drawSteps($('tutSteps'));
+  $('tutOk').focus();
+  $('tutOk').onclick = () => {
+    store.set('suika-tut', true);
+    $('tut').hidden = true;
+    then?.();
+  };
+}
+
 /** 첫 화면의 '내 기록' 칸 */
 function drawRecords() {
   const best = store.get('suika-best', {}),

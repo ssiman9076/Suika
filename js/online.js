@@ -459,10 +459,11 @@ function leaveRoom() {
   showScreen('lobby');
   lobbyDraw();
 }
-$('mOnline').onclick = () => {
-  showScreen('lobby');
-  lobbyDraw();
-};
+$('mOnline').onclick = () =>
+  withTutorial(() => {
+    showScreen('lobby');
+    lobbyDraw();
+  });
 $('lBack').onclick = () => showScreen('home');
 $('wBack').onclick = leaveRoom;
 const hostRoom = () => {
@@ -502,6 +503,15 @@ const enter = (c) => {
   peerLink.join(c);
 };
 $('jn').onclick = () => enter($('code').value);
+$('cpy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(peerLink.code);
+    $('cpy').textContent = '복사했어요';
+  } catch {
+    $('cpy').textContent = '길게 눌러 복사';
+  }
+  setTimeout(() => ($('cpy').textContent = '코드 복사'), 1500);
+};
 $('code').onkeydown = (e) => {
   if (e.key === 'Enter') enter($('code').value);
 };
@@ -576,9 +586,9 @@ function waitDraw(msg) {
     $('wSub').textContent += ` · 이 친구와 ${recordText(together)}`;
   $('inv').hidden = $('link').hidden = !match.host || ok;
   $('inv').disabled = !peerLink.code;
-  $('link').textContent = peerLink.code
-    ? '방 코드 ' + peerLink.code + (linkOf() ? ' · ' + linkOf() : '')
-    : '방을 만들고 있어요';
+  $('link').textContent = peerLink.code ? linkOf() : '방을 만들고 있어요';
+  $('codeBox').hidden = !match.host || ok || !peerLink.code;
+  $('codeTxt').textContent = peerLink.code;
   $('wGo').hidden = !match.host;
   $('wGo').disabled = !ok;
 }

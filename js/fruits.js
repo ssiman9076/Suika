@@ -117,6 +117,18 @@ const fruitSprites = FRUITS.map((f, l) => {
       }
       g.stroke();
     }
+  // 과일마다 다른 겉면
+  if (l === 1) ell(22, -10, 10, 30, '#ffffff22', 0.3); // 체리: 반질반질한 줄
+  if (l === 3) for (const [x, y, r] of [[-40, 30, 34], [30, 50, 26], [45, -20, 22]]) ell(x, y, r, r * 0.8, '#ffffff14'); // 자두: 하얀 분
+  if (l === 5) for (const a of [-0.9, -0.3, 0.3, 0.9]) ln(4, '#c2430855', 0, -100, Math.sin(a) * 90, -20, Math.sin(a) * 60, 100); // 감: 세로 골
+  if (l === 6) for (let i = -3; i < 4; i++) ln(5, '#ffb3a822', i * 26, -100, i * 30, 0, i * 24, 100); // 사과: 은은한 줄무늬
+  if (l === 7) {
+    const blush = g.createRadialGradient(46, 40, 4, 46, 40, 80); // 복숭아: 한쪽이 발그레
+    blush.addColorStop(0, '#ff5f8a77');
+    blush.addColorStop(1, '#ff5f8a00');
+    g.fillStyle = blush;
+    g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
+  }
   g.fillStyle = '#00000014';
   g.beginPath();
   g.arc(0, 0, 130, 0, TAU);
@@ -139,6 +151,24 @@ const fruitSprites = FRUITS.map((f, l) => {
   g.arc(0, 0, 76, -2.75, -2.1);
   g.stroke();
   ell(-18, -76, 8, 7, '#ffffff8c');
+  // 바탕이 밝아도 과일끼리 구별되도록 진한 테두리
+  g.lineWidth = 5;
+  g.strokeStyle = l === RAIN ? '#ffffffcc' : f[3] + 'b0';
+  g.beginPath();
+  g.arc(0, 0, 97.5, 0, TAU);
+  g.stroke();
+  // 큰 과일(배, 멜론, 수박)은 반짝인다
+  if (l >= 8 && l <= 10)
+    for (const [x, y, s] of [[58, -58, 13], [74, -30, 7], [40, -80, 6]]) {
+      g.fillStyle = '#fffbe6';
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8,
+          r = i % 2 ? s * 0.28 : s;
+        g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      g.fill();
+    }
   const leaf = (x, y, r, s = 1) => {
     g.save();
     g.translate(x, y);

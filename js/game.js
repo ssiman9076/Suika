@@ -340,7 +340,19 @@ const shakeOpponentCard = () => {
   e.classList.add('hit');
 };
 /** 혼자 하기가 끝났을 때 */
+/** 종료 화면 아래쪽 세 칸: 가장 큰 과일, 최대 콤보, 보낸 수박씨(혼자 하기는 버틴 시간) */
+function fillStats(b, solo) {
+  const L = Math.max(0, b.topL),
+    tiles = [
+      [`<canvas></canvas>`, FRUITS[L][0] + '까지'],
+      [`<b>${b.maxCombo || '-'}</b>`, '최대 콤보'],
+      solo ? [`<b>${formatTime(game.t)}</b>`, '버틴 시간'] : [`<b>${b.sent}개</b>`, '보낸 수박씨'],
+    ];
+  $('stats').innerHTML = tiles.map(([v, k]) => `<div>${v}<span>${k}</span></div>`).join('');
+  drawIcon($('stats').querySelector('canvas'), b.topL < 0 ? 0 : L, { m: 1 });
+}
 function finishSolo(score, oldBest, newBest) {
+  fillStats(game.me, true);
   $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
   $('eS').textContent = newBest && oldBest ? `예전 기록보다 ${score - oldBest}점 높아요` : '과일이 선을 넘었어요';
   $('en0').textContent = '이번 점수';
@@ -383,6 +395,9 @@ function finishGame(w, why) {
       ? ` · ${wins[0]}승 ${wins[1]}패`.replace(/승 (\d+)패/, m === 'local' ? ' 대 $1' : '승 $1패')
       : '');
   if (m === 'online') $('eS').textContent = why + together;
+  const gap = Math.abs(score - (game.op ? game.op.score : game.rs));
+  if (w < 2 && gap && m !== 'local') $('eS').textContent += ` · ${gap}점 차이`;
+  fillStats(m === 'local' ? (w === 1 ? game.op : game.me) : game.me);
   if (newBest) $('eS').textContent += ' · 최고 점수 갱신!';
   n.forEach((x, i) => ($('en' + i).textContent = x));
   $('es0').textContent = game.me.score;
@@ -484,24 +499,31 @@ addEventListener('keyup', (e) => heldKeys.delete(e.code));
 addEventListener('blur', () => heldKeys.clear());
 
 /* ---------- 메뉴 ---------- */
-$('mLocal').onclick = () => {
+$('mLocal').onclick = () => withTutorial(startLocal);
+const startLocal = () => {
   wins = [0, 0];
   startGame('local', {
     names: isLandscape() ? ['왼쪽', '오른쪽'] : ['아래쪽', '위쪽'],
   });
 };
 $('mAi').onclick = () => showScreen('level');
-$('mSolo').onclick = () => startGame('solo', { names: ['나', '최고 기록'] });
+$('mSolo').onclick = () => withTutorial(() => startGame('solo', { names: ['나', '최고 기록'] }));
+$('howBtn').onclick = () => {
+  store.set('suika-tut', false);
+  withTutorial();
+};
 $('vBack').onclick = () => showScreen('home');
 $('lvs').onclick = (e) => {
   const b = e.target.closest('[data-lv]');
   if (b) {
     wins = [0, 0];
     const v = LEVELS[b.dataset.lv];
-    startGame('ai', {
-      names: ['나', v[0]],
-      lv: v,
-    });
+    withTutorial(() =>
+      startGame('ai', {
+        names: ['나', v[0]],
+        lv: v,
+      }),
+    );
   }
 };
 
@@ -729,6 +751,7 @@ setInterval(() => {
   }
 }, 500);
 drawRecords();
+drawSteps($('homeSteps'));
 for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
 for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
 requestAnimationFrame(onFrame);
@@ -741,6 +764,7 @@ if (q) {
   lobbyDraw();
   $('code').value = q.slice(0, 6);
   enter(q);
+  withTutorial(); // 링크로 처음 온 친구에게도 놀이 방법을 보여 준다(연결은 그동안 계속된다)
 }
 
 /* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
