@@ -809,8 +809,9 @@ function onFrame(now) {
   else if (game) {
     tickGame(dt);
     const { me, op, mode } = game,
-      left = mode === 'solo' ? 999 : LIMIT - Math.max(0, game.t);
-    setText('time', formatTime(mode === 'solo' ? Math.max(0, game.t) : left));
+      untimed = mode === 'solo' || !isFinite(LIMIT),
+      left = untimed ? 999 : LIMIT - Math.max(0, game.t);
+    setText('time', formatTime(untimed ? Math.max(0, game.t) : left));
     $('time').classList.toggle('hot', left <= 20);
     const sec = Math.ceil(left);
     if (sec !== lastSecond) {

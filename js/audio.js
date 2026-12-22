@@ -181,13 +181,18 @@ async function playTrack(name) {
   music.src = src;
   music.gain = g;
 }
+/** 시간제한이 없을 때 마지막 곡: 매치 포인트이거나 누군가 선 가까이 위험할 때 */
+function finalMoment() {
+  const s = typeof series !== 'undefined' && series?.wins;
+  return !!((s && Math.max(...s) >= 1) || game.me?.over > 0 || game.op?.over > 0);
+}
 setInterval(() => {
   if (!audioCtx || audioCtx.state !== 'running' || !musicBus) return;
   const playing = game?.live && !game.done,
     want = document.hidden
       ? null
       : playing
-        ? game.mode !== 'solo' && LIMIT - game.t <= 30
+        ? game.mode !== 'solo' && (isFinite(LIMIT) ? LIMIT - game.t <= 30 : finalMoment())
           ? 'final'
           : 'battle'
         : !game && view !== 'game'
