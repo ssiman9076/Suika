@@ -87,6 +87,7 @@ function startGame(mode, o = {}) {
   };
   const two = mode === 'local',
     go = (n) => {
+      whoosh();
       flySeeds($('c1'), me, two ? $('c2') : $('opp'), n);
       if (!two) setTimeout(shakeOpponentCard, 520);
     };
@@ -351,6 +352,21 @@ function fillStats(b, solo) {
   $('stats').innerHTML = tiles.map(([v, k]) => `<div>${v}<span>${k}</span></div>`).join('');
   drawIcon($('stats').querySelector('canvas'), b.topL < 0 ? 0 : L, { m: 1 });
 }
+// 졌을 때 다시 도전하고 싶게 만드는 짧은 요령
+const TIPS = [
+  '큰 과일은 양쪽 구석에 모아 두면 판이 덜 막혀요.',
+  '작은 과일을 큰 과일 밑에 가두지 않게 조심해요.',
+  '나에게 오는 수박씨는 귤 이상을 만들어 먼저 막을 수 있어요.',
+  '수박씨 옆에서 과일을 합치면 씨가 사라져요. 오래된 씨는 블루베리로 익어요.',
+  '피버 게이지는 콤보로 빨리 차요. 피버 동안 공격이 1.5배예요.',
+  '폭탄은 과일이 가장 높이 쌓인 곳에 떨어뜨려 보세요.',
+  '떨어질 자리에 점선 동그라미가 보여요. 같은 과일 옆에 맞춰 보세요.',
+  '지고 있으면 아이템이 더 빨리 생겨요. 끝까지 뒤집을 수 있어요.',
+];
+function showTip(on) {
+  $('tip').hidden = !on;
+  if (on) $('tip').textContent = '요령 · ' + TIPS[(Math.random() * TIPS.length) | 0];
+}
 function finishSolo(score, oldBest, newBest) {
   fillStats(game.me, true);
   $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
@@ -361,7 +377,8 @@ function finishSolo(score, oldBest, newBest) {
   $('es1').textContent = Math.max(score, oldBest);
   $('again').disabled = false;
   $('again').textContent = '한 판 더';
-  if (newBest) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.12, f), i * 120));
+  jingle(newBest ? 'record' : 'lose');
+  showTip(!newBest);
   const g = game;
   setTimeout(() => {
     if (game !== g) return;
@@ -409,8 +426,8 @@ function finishGame(w, why) {
     $('again').disabled = true;
     $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
   }
-  if ((!w && m !== 'local') || m === 'local')
-    [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 0.12, f), i * 130));
+  jingle(w === 2 || w === 3 ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
+  showTip(m !== 'local' && w !== 0);
   const g = game;
   setTimeout(
     () => {
@@ -615,6 +632,27 @@ function tickGame(dt) {
   if (timed && game.t >= LIMIT) me.frozen = true;
   const os = op ? op.score : game.rs;
   me.trail = os - me.score > 60;
+  // 80점 넘게 지다가 앞서면 역전 연출
+  if (mode !== 'solo' && game.live && !game.done) {
+    const gap = me.score - os;
+    game.low = Math.min(game.low ?? 0, gap);
+    game.high = Math.max(game.high ?? 0, gap);
+    if (gap > 0 && game.low <= -80) {
+      game.low = 0;
+      game.high = gap;
+      me.say('역전!');
+      me.flash = 0.3;
+      jingle('turn');
+      if (mode === 'local') op.say('역전당했어요!');
+    } else if (gap < 0 && game.high >= 80) {
+      game.high = 0;
+      game.low = gap;
+      if (mode === 'local') {
+        op.say('역전!');
+        jingle('turn');
+      } else me.say('역전당했어요!');
+    }
+  }
   if (op) op.trail = me.score - op.score > 60;
   const mv = (b, l, r) => {
     const d = (heldKeys.has(r) ? 1 : 0) - (heldKeys.has(l) ? 1 : 0);

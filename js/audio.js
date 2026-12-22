@@ -2,13 +2,26 @@
  * 소리: 효과음과 상황에 따라 바뀌는 대전 음악(Web Audio로 직접 합성)
  */
 /* ---------- 소리 ---------- */
+// muted: 효과음 끄기, musicOff: 배경음악 끄기. 따로 켜고 끌 수 있다
 let audioCtx,
-  muted = false;
+  muted = false,
+  musicOff = false;
 try {
-  muted = localStorage.getItem('suika-mute') === '1';
+  const old = localStorage.getItem('suika-mute') === '1';
+  muted = (localStorage.getItem('suika-sfx') ?? (old ? '0' : '1')) === '0';
+  musicOff = (localStorage.getItem('suika-bgm') ?? (old ? '0' : '1')) === '0';
 } catch {}
+let voices = [];
 const tone = (f, d = 0.12, v = 0.12, to = f * 1.6, type = 'sine') => {
   if (muted || !audioCtx) return;
+  // 같은 소리가 겹쳐 시끄럽지 않게 0.06초에 10개까지만 내고, 음높이를 살짝씩 바꿔 덜 질리게 한다
+  const now = audioCtx.currentTime;
+  voices = voices.filter((x) => now - x < 0.06);
+  if (voices.length >= 10) return;
+  voices.push(now);
+  const k = 1 + (Math.random() - 0.5) * 0.03;
+  f *= k;
+  to *= k;
   const o = audioCtx.createOscillator(),
     g = audioCtx.createGain(),
     t = audioCtx.currentTime;
@@ -31,6 +44,36 @@ const popSound = (n, v = 0.13) => {
     tone(f * 2, 0.16, v * 0.3, f * 2);
   }, 45);
 };
+/** 결과 음악: win 승리, lose 패배, draw 무승부, record 새 기록, turn 역전 */
+const JINGLES = {
+  win: [[60, 0], [64, 0.1], [67, 0.2], [72, 0.3], [76, 0.42], [79, 0.42], [84, 0.42]],
+  record: [[67, 0], [72, 0.1], [76, 0.2], [79, 0.3], [84, 0.45], [88, 0.45]],
+  lose: [[67, 0], [63, 0.18], [60, 0.36], [55, 0.56]],
+  draw: [[64, 0], [67, 0.15], [64, 0.3]],
+  turn: [[72, 0], [76, 0.07], [79, 0.14], [84, 0.21]],
+};
+const jingle = (kind) =>
+  JINGLES[kind].forEach(([m, at], i, all) =>
+    setTimeout(() => {
+      const f = midiToHz(m),
+        last = at === all.at(-1)[1];
+      tone(f, last ? 0.6 : 0.18, kind === 'lose' ? 0.1 : 0.12, kind === 'lose' && last ? f * 0.94 : f, 'triangle');
+      tone(f * 2, last ? 0.4 : 0.12, 0.03, f * 2);
+    }, at * 1000),
+  );
+/** 공격을 보낼 때 휙 소리 */
+const whoosh = () => tone(260, 0.22, 0.07, 1500, 'sawtooth');
+/** 버튼을 누를 때 짧은 딸깍 */
+addEventListener('click', (e) => {
+  if (e.target.closest?.('button')) tone(900, 0.05, 0.035, 1300, 'triangle');
+});
+// 위험할 때(선을 넘었을 때) 심장 박동
+setInterval(() => {
+  const m = game?.me;
+  if (!game?.live || game.done || !m || m.over < 0.3) return;
+  tone(78, 0.12, 0.2, 48);
+  setTimeout(() => tone(70, 0.1, 0.14, 44), 140);
+}, 620);
 /* 대전 음악: 직접 만든 16마디 반복곡. 피버, 위험, 막판 30초에 악기와 빠르기가 달라진다 */
 const midiToHz = (m) => 440 * 2 ** ((m - 69) / 12);
 const CHORDS = [
@@ -166,7 +209,7 @@ let music,
   musicTime = 0;
 setInterval(() => {
   if (!audioCtx || audioCtx.state !== 'running') return;
-  const on = game?.live && !game.done && !muted && !document.hidden;
+  const on = game?.live && !game.done && !musicOff && !document.hidden;
   music ??= new Band(audioCtx, audioCtx.destination);
   music.g.gain.setTargetAtTime(on ? 0.62 : 0, audioCtx.currentTime, 0.05);
   if (!on) {
@@ -197,16 +240,36 @@ for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
     },
     true,
   );
+// 소리 버튼을 누르면 배경음악과 효과음을 따로 켜고 끄는 작은 창이 열린다
 const sndText = () => {
-  $('snd').classList.toggle('off', muted);
-  $('snd').setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
+  $('snd').classList.toggle('off', muted && musicOff);
+  $('bgmT').textContent = musicOff ? '꺼짐' : '켜짐';
+  $('sfxT').textContent = muted ? '꺼짐' : '켜짐';
+  $('bgm').setAttribute('aria-pressed', !musicOff);
+  $('sfx').setAttribute('aria-pressed', !muted);
 };
 sndText();
-$('snd').onclick = () => {
-  muted = !muted;
+const saveSound = () => {
   sndText();
   try {
-    localStorage.setItem('suika-mute', muted ? '1' : '0');
+    localStorage.setItem('suika-bgm', musicOff ? '0' : '1');
+    localStorage.setItem('suika-sfx', muted ? '0' : '1');
   } catch {}
 };
+$('snd').onclick = (e) => {
+  e.stopPropagation();
+  $('sndBox').hidden = !$('sndBox').hidden;
+};
+$('bgm').onclick = () => {
+  musicOff = !musicOff;
+  saveSound();
+};
+$('sfx').onclick = () => {
+  muted = !muted;
+  saveSound();
+  if (!muted) popSound(7);
+};
+addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#sndBox, #snd')) $('sndBox').hidden = true;
+});
 

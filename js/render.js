@@ -352,7 +352,7 @@ function drawBoard(c, b, name) {
     g.lineJoin = 'round';
     g.lineWidth = 6;
     g.strokeStyle = '#fff';
-    const tx = '피버 2배 ' + Math.ceil(b.fever);
+    const tx = '피버 타임 ' + Math.ceil(b.fever);
     g.strokeText(tx, b.W / 2, b.line + (b.pend ? 50 : 24));
     g.fillStyle = '#d92f55';
     g.fillText(tx, b.W / 2, b.line + (b.pend ? 50 : 24));

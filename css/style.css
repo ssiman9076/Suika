@@ -889,3 +889,11 @@ button.mini{width:auto;min-height:40px;font-size:15px;padding:0 14px;border-radi
 .stats canvas{width:34px;height:34px;display:block;margin:0 auto}
 .stats b{display:block;font:400 20px Jua,Pretendard,sans-serif;line-height:34px}
 .stats span{display:block;font-size:13px;color:var(--sub)}
+
+/* 소리 설정 창 */
+#game{position:relative}
+#sndBox{position:absolute;right:8px;top:calc(52px + env(safe-area-inset-top,0px));z-index:6;background:var(--card);border-radius:20px;padding:8px;display:grid;gap:6px;box-shadow:0 10px 30px #0004;min-width:190px}
+#sndBox button{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:0 14px;min-height:46px;border-radius:14px;font-weight:700}
+#sndBox button[aria-pressed=true] b{color:var(--blue)}
+#sndBox b{font:400 17px Jua,Pretendard,sans-serif;color:var(--sub)}
+.tip{background:var(--blue2);border-radius:16px;padding:10px 14px;font-size:14px;line-height:1.45;margin:0 0 12px;text-align:left}

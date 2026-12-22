@@ -96,8 +96,8 @@ test('나에게 오던 수박씨는 내 공격으로 먼저 막는다', () => {
   b.add(5, 150, 480);
   b.add(5, 220, 480);
   run(b, 1);
-  // 감(5) 두 개가 사과(6)가 되면 씨 3개 공격 → 5개 중 3개를 막는다
-  assert.equal(b.pend, 2);
+  // 감(5) 두 개가 사과(6)가 되면 씨 2개 공격 → 5개 중 2개를 막는다
+  assert.equal(b.pend, 3);
   assert.equal(sent, 0);
 });
 
@@ -171,4 +171,39 @@ test('쿨타임이 끝나기 직전에 누르면 끝나는 순간 떨어진다',
   assert.equal(b.drop(), false);
   run(b, 0.3);
   assert.equal(b.fs.length, 2);
+});
+
+test('한 번에 보내는 수박씨는 6개를 넘지 않는다(수박끼리는 8개)', () => {
+  const b = new Board(360, 520, 1);
+  const sent = [];
+  b.onAtk = (n) => sent.push(n);
+  b.fever = 8;
+  b.combo = 9;
+  b.ct = 1;
+  b.add(9, 120, 440);
+  b.add(9, 240, 440);
+  run(b, 1);
+  b.fs.forEach((f) => b.remove(f));
+  b.fs = [];
+  b.add(10, 110, 410);
+  b.add(10, 250, 410);
+  run(b, 1);
+  assert.deepEqual(sent, [6, 8]);
+});
+
+test('떨어진 수박씨는 12초 뒤 블루베리로 익는다', () => {
+  const b = new Board(360, 520, 1);
+  b.recv(3);
+  b.rain();
+  run(b, 11);
+  assert.ok(b.fs.every((f) => f.l === SEED));
+  run(b, 2);
+  assert.ok(b.fs.every((f) => f.l === 0) || b.fs.length < 3);
+});
+
+test('쌓여 있는 수박씨는 18개를 넘지 않는다', () => {
+  const b = new Board(360, 520, 1);
+  b.recv(10);
+  b.recv(10);
+  assert.equal(b.pend, 18);
 });

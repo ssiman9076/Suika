@@ -11,6 +11,18 @@
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 const STEP = 1 / 60; // 물리는 항상 60분의 1초씩 진행한다
 const GRAVITY = 1500; // px/초²
+/* 밸런스 수치: 컴퓨터끼리 대전시켜 맞춘 값(README의 밸런스 표 참고) */
+const BALANCE = {
+  attackFrom: 4, // 귤(4)부터 공격
+  comboBonus: [0, 0, 0, 1, 1, 2], // 콤보 수별 추가 수박씨(3콤보 1개, 5콤보부터 2개)
+  maxPerMerge: 6, // 한 번에 보내는 최대 수박씨(수박끼리 합치기는 8)
+  feverAttack: 1.5, // 피버 중 공격 배율(점수는 2배)
+  maxPending: 18, // 쌓여 있을 수 있는 최대 수박씨
+  itemEvery: 12, // 이만큼 합치면 아이템 하나
+  itemEveryBehind: 8, // 지고 있을 때
+  comboWindow: 0.9, // 이 시간 안에 또 합치면 콤보
+  seedRipe: 12, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
+};
 const MAX_SPEED = 760; // 합칠 때 주변 과일이 튕겨 나가지 않게 막는 최고 속도(px/초)
 
 const seededRandom = (seed) => () => {
@@ -164,7 +176,7 @@ class Board {
     return true;
   }
   get need() {
-    return this.trail ? 6 : 9;
+    return this.trail ? BALANCE.itemEveryBehind : BALANCE.itemEvery;
   }
   /** 아이템 0 폭탄, 1 무지개, 2 흔들기는 나에게, 3 안개, 4 얼음, 5 거대 사과는 상대에게 */
   use(i) {
@@ -243,7 +255,7 @@ class Board {
   recv(n) {
     if (this.dead || n <= 0) return;
     if (!this.pend) this.pt = 0;
-    this.pend += n;
+    this.pend = Math.min(BALANCE.maxPending, this.pend + n);
     this.snd && tone(500, 0.18, 0.08, 260, 'triangle');
   }
   merge(a, b) {
@@ -271,7 +283,7 @@ class Board {
     this.combo = this.ct > 0 ? this.combo + 1 : 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.topL = Math.max(this.topL, Math.min(L, 10));
-    this.ct = 1.1;
+    this.ct = BALANCE.comboWindow;
     this.score += (l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1);
     if (this.fever <= 0) {
       this.gauge += 3 + Math.min(6, this.combo) * 4;
@@ -312,9 +324,11 @@ class Board {
       });
     }
     // 귤(4) 이상을 만들거나 콤보가 3 이상이면 상대에게 수박씨를 보낸다
-    let n = (L >= 4 ? L - 3 : 0) + (this.combo >= 3 ? this.combo - 2 : 0);
-    if (l === 10) n = 14;
-    if (this.fever > 0) n *= 2;
+    // 과일이 클수록 많이: 귤·감 1, 사과·복숭아 2, 배·멜론 3, 수박 4, 수박끼리 8
+    let n = L >= BALANCE.attackFrom ? Math.floor((L - BALANCE.attackFrom) / 2) + 1 : 0;
+    if (n) n += BALANCE.comboBonus[Math.min(this.combo, 5)];
+    if (this.fever > 0) n = Math.ceil(n * BALANCE.feverAttack);
+    n = l === 10 ? 8 : Math.min(BALANCE.maxPerMerge, n);
     if (this.solo) n = 0;
     if (n) {
       const blocked = Math.min(n, this.pend);
@@ -448,6 +462,15 @@ class Board {
       f.z += f.zv * dt;
       f.still = Math.hypot(f.vx, f.vy) < 22 ? f.still + dt : 0;
     }
+    // 오래된 수박씨는 블루베리로 익는다(씨에 깔려 지기만 하는 일을 줄이고, 버티는 실력을 살린다)
+    for (const f of this.fs)
+      if (f.l === SEED && f.age > BALANCE.seedRipe) {
+        f.l = 0;
+        f.joy = 1;
+        f.z = 0.6;
+        f.zv = 5;
+        this.burst(f.x, f.y, 10, '#7f93ff', 6, '#ffffff');
+      }
     if (this.demo) return;
     const up = this.fs.some((f) => f.age > 1.2 && f.y - f.r < this.line && Math.abs(f.vy) < 120);
     this.over = up ? this.over + dt : Math.max(0, this.over - dt * 2);
@@ -499,35 +522,37 @@ const landingY = (b, x, r) => {
 };
 
 /* ---------- 컴퓨터 상대 ---------- */
-/** 떨어뜨릴 x 위치를 고른다. noise가 클수록 실수가 많다 */
+/** 떨어뜨릴 x 위치를 고른다. noise가 클수록 실수가 많다.
+ *  떨어질 자리에서 닿게 될 과일들을 보고, 같은 과일과 닿으면 크게 가산하고,
+ *  작은 과일을 큰 과일 위에 덮거나 판을 높이 쌓는 자리는 피한다. 큰 과일은 가장자리를 좋아한다 */
 const aiChooseX = (b, noise) => {
   const l = b.cur,
-    r = RADIUS[l];
+    r = RADIUS[l],
+    big = l >= 5;
   let best = -1e9,
     bx = b.W / 2;
-  for (let i = 0; i <= 30; i++) {
-    const x = r + ((b.W - 2 * r) * i) / 30;
-    let y = b.H - r,
-      hit = null;
-    for (const f of b.fs) {
-      const q = r + f.r,
-        d = Math.abs(f.x - x);
-      if (d < q) {
-        const t = f.y - Math.sqrt(q * q - d * d);
-        if (t < y) {
-          y = t;
-          hit = f;
-        }
+  for (let i = 0; i <= 36; i++) {
+    const x = r + ((b.W - 2 * r) * i) / 36,
+      y = l === BOMB || l === RAIN ? b.H - r : landingY(b, x, r);
+    let s = y * 0.5 + Math.random() * noise;
+    if (l === BOMB) {
+      // 폭탄은 과일이 가장 높이 쌓인 곳에
+      let hi = 0;
+      for (const f of b.fs) if (Math.abs(f.x - x) < f.r + 30) hi = Math.max(hi, b.H - f.y + f.r);
+      s = hi + Math.random() * noise;
+    } else {
+      for (const f of b.fs) {
+        const d = Math.hypot(f.x - x, f.y - y) - (r + f.r);
+        if (d > 6) continue;
+        if (f.l === l || l === RAIN) s += 220;
+        else if (f.l === l + 1) s += 35;
+        else if (f.l === SEED) s -= 25;
+        else if (f.l < l) s -= 70 * (f.y > y ? 1 : 0.4);
+        else s -= 8 * (f.l - l);
       }
+      if (big) s += Math.abs(x - b.W / 2) * 0.25;
     }
-    let s = y * 0.35 + Math.random() * noise;
-    if (hit) {
-      if (hit.l === l) s += 160;
-      else if (hit.l === SEED) s -= 5;
-      else if (hit.l < l) s -= 45;
-      else s += 25 - 6 * (hit.l - l);
-    }
-    if (y - r < b.line) s -= 300;
+    if (y - r < b.line + 30) s -= 400;
     if (s > best) {
       best = s;
       bx = x;

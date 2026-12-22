@@ -41,7 +41,7 @@
     <div class="steps" id="homeSteps"></div>
     <p>나에게 오던 씨는 내 공격으로 먼저 막고, 씨 옆에서 과일을 합치면 씨가 사라져요. 3분이 지나면 점수가 높은 쪽이 이겨요.</p>
     <h2 style="margin-top:26px">아이템으로 뒤집어요</h2>
-    <p>과일을 합치다 보면 아이템이 생겨요. 지고 있으면 더 빨리 생겨요. 콤보로 게이지를 채우면 피버 타임이 와서 점수와 공격이 2배가 돼요.</p>
+    <p>과일을 합치다 보면 아이템이 생겨요. 지고 있으면 더 빨리 생겨요. 콤보로 게이지를 채우면 피버 타임이 와서 점수는 2배, 공격은 1.5배가 돼요.</p>
     <div id="ilist"></div>
     <div id="chain"></div>
   </section>
@@ -86,6 +86,7 @@
     <span id="time" class="num">3:00</span>
     <div id="opp"><i id="net" role="img" hidden></i><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b></div><canvas id="mini"></canvas></div>
     <button id="snd"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.500 5 5m0-5-5 5"/></svg></button></div>
+  <div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
   <div class="fg" id="fg" role="img" aria-label="피버 게이지"><i></i></div>
   <div class="tb" id="t2"></div>
   <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas></div>
@@ -103,6 +104,7 @@
   <canvas id="eC"></canvas><h2 id="eT"></h2><p class="sub" id="eS"></p>
   <div class="sc"><div><span id="en0"></span><b class="num" id="es0"></b></div><div><span id="en1"></span><b class="num" id="es1"></b></div></div>
   <div class="stats" id="stats"></div>
+  <p class="tip" id="tip" hidden></p>
   <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="leave">나가기</button></div>
 </div></div>
 
