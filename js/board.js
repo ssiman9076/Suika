@@ -11,6 +11,7 @@
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 const STEP = 1 / 60; // 물리는 항상 60분의 1초씩 진행한다
 const GRAVITY = 1500; // px/초²
+const MAX_SPEED = 760; // 합칠 때 주변 과일이 튕겨 나가지 않게 막는 최고 속도(px/초)
 
 const seededRandom = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -89,10 +90,10 @@ class Board {
     const r = RADIUS[l] * grow;
     const body = Bodies.circle(x, y, r, {
       restitution: l === SEED ? 0.3 : 0.16,
-      friction: 0.1,
-      frictionStatic: 0.5,
-      frictionAir: 0.006,
-      slop: 0.02,
+      friction: 0.12,
+      frictionStatic: 0.6,
+      frictionAir: 0.012,
+      slop: 0.03,
     });
     const f = {
       l,
@@ -101,6 +102,9 @@ class Board {
       vx: 0,
       vy: 0,
       a: 0,
+      px: x, // 지난 물리 단계의 위치(그릴 때 부드럽게 이어 주는 데 쓴다)
+      py: y,
+      pa: 0,
       r,
       body,
       hit: false,
@@ -136,7 +140,13 @@ class Board {
     this.x = Math.max(r, Math.min(this.W - r, x));
   }
   drop() {
-    if (this.cool > 0 || this.dead || this.frozen) return false;
+    if (this.dead || this.frozen) return false;
+    // 쿨타임이 거의 끝났을 때 누르면 버리지 않고 끝나는 순간 떨어뜨린다
+    if (this.cool > 0) {
+      if (this.cool < 0.3) this.queued = true;
+      return false;
+    }
+    this.queued = false;
     this.aim(this.x);
     const f = this.add(this.cur, this.x + Math.random() * 3 - 1.5, this.line - RADIUS[this.cur] - 8);
     this.push(f, 0, 200);
@@ -145,6 +155,10 @@ class Board {
     this.cool = this.cd = this.ice > 0 ? 1.25 : 0.5;
     if (this.pend && this.pt > 1) this.rain();
     this.snd && tone(520, 0.13, 0.07, 230);
+    if (this.snd)
+      try {
+        navigator.vibrate?.(8);
+      } catch {}
     return true;
   }
   get need() {
@@ -236,6 +250,7 @@ class Board {
       l = a.l;
     this.remove(a);
     this.remove(b);
+    this.fx.push({ ghost: 1, l, a: [a.x, a.y, a.a], b: [b.x, b.y, b.a], x, y, r: a.r, t: 0, life: 0.09 });
     const L = l + 1;
     if (l < 10) {
       const f = this.add(L, x, y, 0.72);
@@ -362,7 +377,8 @@ class Board {
     this.fog -= dt;
     this.ice -= dt;
     if (!this.frozen) this.gauge = Math.max(0, this.gauge - dt * 2);
-    this.dx += (this.x - this.dx) * Math.min(1, dt * 20);
+    this.dx += (this.x - this.dx) * Math.min(1, dt * 40);
+    if (this.queued && this.cool <= 0) this.drop();
     for (const e of this.fx) {
       e.t += dt;
       if (e.p) {
@@ -379,7 +395,11 @@ class Board {
       f.ox = f.vx;
       f.oy = f.vy;
       f.joy -= dt;
+      f.wasHit = f.hit; // 떨어지는 중이 아니라 다른 과일에 닿아 있던 과일만 속도를 제한한다
       f.hit = false;
+      f.px = f.x;
+      f.py = f.y;
+      f.pa = f.a;
       const full = RADIUS[f.l];
       if (f.r !== full) {
         const r = f.r < full ? Math.min(full, f.r + full * dt * 2.2) : full;
@@ -396,6 +416,12 @@ class Board {
       f.a = f.body.angle;
       f.vx = v.x / STEP;
       f.vy = v.y / STEP;
+      const sp = Math.hypot(f.vx, f.vy);
+      if (sp > MAX_SPEED && f.age > 0.4 && f.wasHit) {
+        const k = MAX_SPEED / sp;
+        this.push(f, f.vx * k, f.vy * k);
+      }
+      if (Math.abs(f.body.angularVelocity) > 0.3) Body.setAngularVelocity(f.body, Math.sign(f.body.angularVelocity) * 0.3);
     }
     this.resolveHits();
 
@@ -455,6 +481,17 @@ const unpackBoard = (s) => {
       o.push({ l, id: p(1, 2), x: p(3, 2), y: p(5, 2) - 100, a: (p(7, 1) / 35) * TAU, r: RADIUS[l] });
   }
   return o;
+};
+
+/** x에 반지름 r 과일을 떨어뜨리면 어디에 닿는지(중심 y) */
+const landingY = (b, x, r) => {
+  let y = b.H - r;
+  for (const f of b.fs) {
+    const q = r + f.r,
+      d = Math.abs(f.x - x);
+    if (d < q) y = Math.min(y, f.y - Math.sqrt(q * q - d * d));
+  }
+  return y;
 };
 
 /* ---------- 컴퓨터 상대 ---------- */

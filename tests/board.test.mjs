@@ -127,3 +127,48 @@ test('피버 타임에는 점수가 2배다', () => {
   }
   assert.equal(fever.score, plain.score * 2);
 });
+
+test('쌓여서 멈춘 과일은 떨지 않는다', () => {
+  const b = new Board(360, 520, 5);
+  for (let i = 0; i < 30 && !b.dead; i++) {
+    b.aim(aiChooseX(b, 70));
+    b.drop();
+    run(b, 0.6);
+  }
+  run(b, 3);
+  let sum = 0;
+  for (let k = 0; k < 60; k++) {
+    b.step(1 / 60);
+    sum += b.fs.reduce((a, f) => a + Math.hypot(f.vx, f.vy), 0) / b.fs.length;
+  }
+  assert.ok(sum / 60 < 3, `평균 속도 ${sum / 60}`);
+});
+
+test('합칠 때 쉬고 있던 과일이 세게 튕겨 나가지 않는다', () => {
+  let kick = 0;
+  for (let s = 1; s <= 4; s++) {
+    const b = new Board(360, 520, s * 13);
+    for (let i = 0; i < 40 && !b.dead; i++) {
+      b.aim(aiChooseX(b, 70));
+      b.drop();
+      for (let k = 0; k < 36; k++) {
+        b.step(1 / 60);
+        for (const f of b.fs) {
+          const v = Math.hypot(f.vx, f.vy);
+          if ((f.calm || 0) > 0.5) kick = Math.max(kick, v);
+          f.calm = v < 40 ? (f.calm || 0) + 1 / 60 : 0;
+        }
+      }
+    }
+  }
+  assert.ok(kick <= 800, `최고 ${kick}`);
+});
+
+test('쿨타임이 끝나기 직전에 누르면 끝나는 순간 떨어진다', () => {
+  const b = new Board(360, 520, 1);
+  b.drop();
+  run(b, 0.3);
+  assert.equal(b.drop(), false);
+  run(b, 0.3);
+  assert.equal(b.fs.length, 2);
+});

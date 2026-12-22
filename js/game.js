@@ -11,6 +11,8 @@ const showScreen = (v) => {
   scrollTo(0, 0);
   if (v !== 'game') game = null;
   if (v === 'home') drawRecords();
+  document.body.classList.toggle('playing', v === 'game');
+  if (v === 'game') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
 };
 const formatTime = (s) => {
@@ -24,6 +26,7 @@ function layout() {
   $('game').classList.toggle('two', two);
   $('game').classList.toggle('wide', two && isLandscape());
   $('game').classList.toggle('solo', game.mode === 'solo');
+  document.body.classList.toggle('two', two);
   for (const [i, b] of [
     [1, game.me],
     [2, two && game.op],
@@ -426,37 +429,42 @@ $('leave').onclick = quitGame;
 $('quit').onclick = quitGame;
 
 /* ---------- 조작 ---------- */
+// 판 바깥 여백을 눌러도 조준되도록 판을 감싼 칸 전체에서 손가락을 받는다
 for (const i of [1, 2]) {
-  const c = $('c' + i),
+  const area = $('a' + i),
+    c = $('c' + i),
     bd = () => (i === 1 ? game?.me : game?.mode === 'local' ? game.op : null);
   let id = null;
   const mv = (e) => {
     const b = bd();
     if (!b) return;
     const r = c.getBoundingClientRect();
-    let x = (e.clientX - r.left) / r.width;
-    if (i === 2 && !isLandscape()) x = 1 - x;
+    let x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    if (i === 2 && !isLandscape()) x = 1 - x; // 위쪽 판은 뒤집혀 있다
     b.aim(x * b.W);
+    if (id !== null) b.dx = b.x; // 손가락을 대고 있으면 지연 없이 바로 따라온다
   };
-  c.onpointerdown = (e) => {
+  area.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, #ebox') || (e.button && e.pointerType === 'mouse')) return;
     $('ebox').hidden = true;
     id = e.pointerId;
     try {
-      c.setPointerCapture(id);
+      area.setPointerCapture(id);
     } catch {}
     mv(e);
-  };
-  c.onpointermove = (e) => {
+    e.preventDefault();
+  });
+  area.addEventListener('pointermove', (e) => {
     if (id === e.pointerId || (id === null && e.pointerType === 'mouse')) mv(e);
-  };
-  c.onpointerup = (e) => {
-    if (id === e.pointerId) {
-      mv(e);
-      id = null;
-      bd()?.drop();
-    }
-  };
-  c.onpointercancel = () => (id = null);
+  });
+  area.addEventListener('pointerup', (e) => {
+    if (id !== e.pointerId) return;
+    mv(e);
+    id = null;
+    bd()?.drop();
+  });
+  area.addEventListener('pointercancel', () => (id = null));
+  area.addEventListener('lostpointercapture', () => (id = null));
 }
 const heldKeys = new Set();
 addEventListener('keydown', (e) => {
@@ -556,9 +564,12 @@ function drawHero(dt) {
 /* ---------- 반복 ---------- */
 let lastFrameAt = performance.now(),
   shownNext = -1;
+const sidewaysPhone = matchMedia('(orientation:landscape) and (max-height:500px)');
 function tickGame(dt) {
   const { me, op, mode } = game,
     now = Date.now();
+  // 세로로 돌리라는 안내가 떠 있으면 혼자 하기와 컴퓨터전은 잠시 멈춘다
+  if (sidewaysPhone.matches && (mode === 'solo' || mode === 'ai')) return;
   if (mode === 'online') game.t = (now - game.t0) / 1000;
   else if (!game.done) game.t += dt;
   const c = $('cnt');
@@ -605,6 +616,8 @@ function tickGame(dt) {
     if (!game.done || me.fx.length) me.step(1 / 60);
     if (op && (!game.done || op.fx.length)) op.step(1 / 60);
   }
+  me.alpha = game.acc * 60;
+  if (op) op.alpha = game.acc * 60;
   if (mode === 'online') tickOnline(now);
   else if (mode === 'solo') {
     if (me.dead && !game.done) finishGame(1, '');

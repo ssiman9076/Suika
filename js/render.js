@@ -83,7 +83,21 @@ const easeBack = (o) => {
   const q = o - 1;
   return 1 + 2.7 * q * q * q + 1.7 * q * q;
 };
+/** 물리는 60분의 1초 단위로 움직이지만 화면은 더 자주 그릴 수 있어서, 두 단계 사이를 이어 그린다 */
+const at = (b, f) => {
+  const k = b.alpha ?? 1;
+  return [f.px + (f.x - f.px) * k, f.py + (f.y - f.py) * k, f.pa + (f.a - f.pa) * k];
+};
 function drawFruits(g, b) {
+  for (const e of b.fx)
+    if (e.ghost) {
+      const q = Math.min(1, e.t / e.life),
+        s = 1 - q * 0.25;
+      g.globalAlpha = 1 - q * 0.5;
+      for (const [x, y, a] of [e.a, e.b])
+        drawFruit(g, e.l, x + (e.x - x) * q * q, y + (e.y - y) * q * q, e.r * s, a, { m: 1 });
+      g.globalAlpha = 1;
+    }
   for (const f of b.fs) {
     const h = b.H - f.y - f.r;
     if (h < 50) {
@@ -122,7 +136,8 @@ function drawFruits(g, b) {
       lx = ((tx - f.x) / d) * 5,
       ly = ((ty - f.y) / d) * 5;
     if (sq < 0 && f.hit) sq *= 0.6;
-    drawFruit(g, f.l, f.x, f.y, f.r * f.z, f.a, {
+    const [x, y, a] = at(b, f);
+    drawFruit(g, f.l, x, y, f.r * Math.min(1.06, f.z), a, {
       m,
       s: reducedMotion.matches ? 0 : sq,
       n,
@@ -137,11 +152,12 @@ function drawFruits(g, b) {
       g.textAlign = 'left';
       const q = (b.t * 0.5 + f.id * 0.3) % 1;
       g.globalAlpha = 0.7 * (1 - q);
-      g.fillText('z', f.x + f.r * 0.5 + q * 6, f.y - f.r * 0.7 - q * 16);
+      g.fillText('z', x + f.r * 0.5 + q * 6, y - f.r * 0.7 - q * 16);
       g.globalAlpha = 1;
     }
   }
   for (const e of b.fx) {
+    if (e.ghost) continue;
     if (e.p) {
       const q = e.t / e.life;
       g.globalAlpha = 1 - q * q;
@@ -237,12 +253,21 @@ function drawBoard(c, b, name) {
       x = b.dx,
       q = b.cool > 0 ? easeBack(1 - b.cool / (b.cd || 0.5)) : 1;
     if (b.cool <= 0) {
+      const land = landingY(b, x, r);
       g.fillStyle = '#ffffffd0';
-      for (let yy = b.line + 8 + ((b.t * 26) % 16); yy < b.H; yy += 16) {
+      for (let yy = b.line + 8 + ((b.t * 26) % 16); yy < land - r; yy += 16) {
         g.beginPath();
         g.arc(x, yy, 2.6, 0, TAU);
         g.fill();
       }
+      // 떨어질 자리에 옅은 테두리를 그린다
+      g.strokeStyle = '#ffffffb0';
+      g.lineWidth = 3;
+      g.setLineDash([6, 7]);
+      g.beginPath();
+      g.arc(x, land, r, 0, TAU);
+      g.stroke();
+      g.setLineDash([]);
     }
     if (q > 0)
       drawFruit(

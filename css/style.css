@@ -846,3 +846,18 @@ button:disabled {
 @keyframes blink{50%{opacity:.25}}
 #netMsg{position:absolute;left:16px;right:16px;top:38%;background:#1d1b2ee6;color:#fff;border-radius:20px;padding:14px 16px;text-align:center;font-size:16px;line-height:1.45;z-index:3;pointer-events:none}
 #netMsg b{display:block;font:400 20px Jua,Pretendard,sans-serif}
+
+/* 휴대폰에서 끌어내려 새로고침, 길게 눌러 메뉴, 두 번 눌러 확대가 게임을 방해하지 않게 */
+html,body{overscroll-behavior:none}
+#game,#game *{-webkit-touch-callout:none}
+.area{touch-action:none;cursor:pointer}
+
+/* 휴대폰을 가로로 들었을 때: 혼자 하는 판은 너무 작아지므로 세로로 돌리라고 안내한다(둘이 하기는 가로도 지원) */
+#turn{display:none}
+@media (orientation:landscape) and (max-height:500px){
+  body.playing:not(.two) #turn{display:flex;position:fixed;inset:0;z-index:20;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--bg);text-align:center;padding:20px}
+  #turn canvas{width:84px;height:84px;animation:tilt 1.6s ease-in-out infinite}
+  #turn b{font:400 24px Jua,Pretendard,sans-serif}
+  #turn span{color:var(--sub)}
+}
+@keyframes tilt{0%,30%{transform:rotate(-90deg)}60%,100%{transform:rotate(0)}}
