@@ -189,15 +189,20 @@ function finalMoment() {
 }
 setInterval(() => {
   if (!audioCtx || audioCtx.state !== 'running' || !musicBus) return;
-  const playing = game?.live && !game.done,
+  const playing = !!game?.live && !game.done,
+    small = mini?.live && !mini.done ? mini : null,
     want = document.hidden
       ? null
       : playing
         ? game.mode !== 'solo' && (isFinite(LIMIT) ? LIMIT - game.t <= 30 : finalMoment())
           ? 'final'
           : 'battle'
-        : !game && view !== 'game'
-          ? 'title'
+        : small && small.kind !== 'omok'
+          ? small.mode !== 'solo' && (small.kind === 'tower' ? small.t > TOWER.time - 20 : small.seats.filter((_, i) => !miniState(i)?.x).length <= 2)
+            ? 'final'
+            : 'battle'
+          : !game && (!mini || small)
+            ? 'title'
           : null;
   musicBus.gain.setTargetAtTime(musicOff ? 0 : 1, audioCtx.currentTime, 0.1);
   playTrack(want);
@@ -232,7 +237,7 @@ const saveSound = () => {
     localStorage.setItem('suika-sfx', muted ? '0' : '1');
   } catch {}
 };
-$('snd').onclick = (e) => {
+$('snd').onclick = $('msnd').onclick = (e) => {
   e.stopPropagation();
   $('sndBox').hidden = !$('sndBox').hidden;
 };
@@ -246,6 +251,6 @@ $('sfx').onclick = () => {
   if (!muted) popSound(7);
 };
 addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#sndBox, #snd')) $('sndBox').hidden = true;
+  if (!e.target.closest('#sndBox, #snd, #msnd')) $('sndBox').hidden = true;
 });
 

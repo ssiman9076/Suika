@@ -6,14 +6,16 @@ let view = 'home',
   game = null;
 const showScreen = (v) => {
   view = v;
-  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'game']) $(i).hidden = i !== v;
+  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'mhome', 'mplay', 'game']) $(i).hidden = i !== v;
   $('roundBox').hidden = $('intro').hidden = true;
   $('end').hidden = true;
   scrollTo(0, 0);
   if (v !== 'game') game = null;
+  if (v !== 'mplay') mini = null;
+  if (v === 'home') match.gm = 'suika';
   if (v === 'home') drawRecords();
-  document.body.classList.toggle('playing', v === 'game');
-  if (v === 'game') drawIcon($('turn').firstChild, 10);
+  document.body.classList.toggle('playing', v === 'game' || v === 'mplay');
+  if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
 };
 const formatTime = (s) => {
@@ -510,6 +512,7 @@ function finishGame(w, why, final = false) {
   );
 }
 $('again').onclick = () => {
+  if (mini) return miniAgain();
   if (!game) return;
   const g = game;
   if (g.mode !== 'solo') newSeries(series.chars);
@@ -525,6 +528,7 @@ $('again').onclick = () => {
     });
 };
 const quitGame = () => {
+  if (mini) return quitMini();
   const m = game?.mode;
   if (m === 'online') leaveRoom();
   else showScreen('home');
@@ -828,6 +832,7 @@ function onFrame(now) {
     }
   }
   if (view === 'home') drawHero(dt);
+  else if (mini) miniFrame(dt);
   else if (game) {
     tickGame(dt);
     const { me, op, mode } = game,

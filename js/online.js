@@ -7,6 +7,7 @@
 // 방장이 'subak-코드' 이름으로 기다리고, 친구가 그 이름으로 WebRTC 연결을 맺는다. 각자 자기 상태만 보낸다.
 let roomPeers = [];
 const match = {
+  gm: 'suika', // 이 방에서 할 게임
   host: false,
   guests: [], // 방장: 방에 들어온 친구들(최대 3명)
   lostAt: {}, // 방장: 말없이 끊긴 친구와 그 시각
@@ -404,6 +405,7 @@ function removeGuest(id) {
   match.guests = match.guests.filter((x) => x !== id);
   delete match.lostAt[id];
   if (game?.party && !game.done) game.left.add(id);
+  if (mini) mini.left.add(id);
   if (match.guest === id) {
     match.guest = null;
     match.gone = 0;
@@ -461,6 +463,11 @@ const clean = {
   to: null,
   guests: null,
   roster: null,
+  gm: null,
+  ms: null,
+  mrl: null,
+  mout: null,
+  mres: null,
   seats: null,
   pl: null,
   rl: null,
@@ -518,6 +525,7 @@ const hostRoom = () => {
     ...clean,
     nick: myNick(),
     m: 'host',
+    gm: match.gm,
     round: 0,
     ch: myChar,
   });
@@ -623,8 +631,17 @@ function waitDraw(msg) {
     ok = friends > 0,
     host = match.host,
     ready = seats.filter((q) => !q.h && q.r).length,
-    playing = !host && findPeer(match.to)?.presence.pl;
-  match.sig = JSON.stringify([seats, playing]);
+    playing = !host && findPeer(match.to)?.presence.pl,
+    gm = roomGame();
+  match.sig = JSON.stringify([seats, playing, gm]);
+  $('wGl').textContent = host ? '할 게임' : '방장이 고른 게임';
+  $('wGame').hidden = !ok && !host;
+  $('wGs').innerHTML = Object.keys(MINI)
+    .filter((k) => host || k === gm)
+    .map((k) => `<button data-g="${k}" aria-pressed="${k === gm}"${host ? '' : ' disabled'}><canvas></canvas>${MINI[k].name}</button>`)
+    .join('');
+  for (const b of $('wGs').children) drawIcon(b.firstChild, MINI[b.dataset.g].f, { m: b.dataset.g === gm ? 1 : 0 });
+  $('wGn').textContent = MINI[gm].sub || '2명은 3판 2선승, 3~4명은 최후의 1인';
   for (let i = 0; i < PARTY_MAX; i++) {
     const q = seats[i];
     $('d' + i).classList.toggle('off', !q);
@@ -664,7 +681,7 @@ function waitDraw(msg) {
           : ready < friends
             ? '지금 시작하면 준비 안 한 친구는 이번 판을 쉬어요'
             : ready > 1
-              ? '모두 준비됐어요. 마지막까지 남는 한 명이 이겨요'
+              ? '모두 준비됐어요. 시작하기를 누르세요'
               : '친구가 준비됐어요. 시작하기를 누르세요'
       : !ok
         ? ''
@@ -676,12 +693,25 @@ function waitDraw(msg) {
   const rec = friends === 1 && !msg && friendRecord(seats[1].n);
   if (rec && rec.some(Boolean)) $('wSub').textContent += ` · 이 친구와 ${recordText(rec)}`;
 }
+/** 이 방에서 할 게임. 친구는 방장이 고른 것을 따른다 */
+function roomGame() {
+  const k = match.host ? match.gm : findPeer(match.to)?.presence.gm;
+  return Object.hasOwn(MINI, k) ? k : 'suika';
+}
+$('wGs').onclick = (e) => {
+  const k = e.target.closest('[data-g]')?.dataset.g;
+  if (!k || !match.host) return;
+  match.gm = k;
+  sendState({ gm: k });
+  waitDraw();
+};
 $('wRdy').onclick = () => {
   sendState({ rdy: !peerLink.mine.rdy, ch: myChar });
   sfx('click');
   waitDraw();
 };
 function hostStart() {
+  if (view === 'wait' && match.gm !== 'suika') return hostStartMini();
   const first = view === 'wait',
     ids = first ? match.guests.filter((id) => findPeer(id)?.presence.rdy) : [match.guest]; // 준비한 친구만 시작
   if (!ids.length || !findPeer(ids[0])) return first ? waitDraw() : undefined;
@@ -699,6 +729,11 @@ function hostStart() {
     round: match.round,
     seats, // 이번 게임에 들어가는 사람들(자리 순서 = 공격 순서)
     pl: 1,
+    gm: 'suika',
+    ms: null,
+    mrl: null,
+    mout: null,
+    mres: null,
     seed,
     mr: series.n, // 3판 2선승 중 몇 번째 라운드인지
     sw: series.wins, // 지금까지 라운드 승수 [방장, 친구]
@@ -749,10 +784,11 @@ function onPeers(ps) {
           if (game.party) finishParty(null, '방장이 나가서 게임이 끝났어요');
           else finishGame(0, '상대가 나갔어요', true);
         }
+        abortMini('방장이 나가서 게임이 끝났어요');
         if (view === 'wait') {
           leaveRoom();
           $('lState').textContent = '방이 닫혔어요';
-        } else if (game) {
+        } else if (game || mini) {
           $('again').disabled = true;
           $('again').textContent = '방장이 나갔어요';
         }
@@ -775,7 +811,7 @@ function onPeers(ps) {
         seats = Array.isArray(p.seats) ? p.seats.slice(0, PARTY_MAX) : [];
       if (match.in && r > match.base) {
         match.base = r;
-        if (seats.some((q) => q?.id === myId)) guestStart(h, seats, r);
+        if (seats.some((q) => q?.id === myId)) MINI[p.gm] && p.gm !== 'suika' ? guestStartMini(p, seats, r) : guestStart(h, seats, r);
       }
       if (game && !game.party && !game.done && p.res?.r === match.round) {
         readOpp();
@@ -789,7 +825,7 @@ function onPeers(ps) {
   // 누가 들어오거나 과일을 바꾸거나 준비하면 대기실 화면을 고친다
   if (view === 'wait' && !(match.gone && !match.host)) {
     const playing = !match.host && findPeer(match.to)?.presence.pl;
-    if (match.sig !== JSON.stringify([waitSeats(), playing]) && (match.host || match.to)) waitDraw();
+    if (match.sig !== JSON.stringify([waitSeats(), playing, roomGame()]) && (match.host || match.to)) waitDraw();
   }
   if (game?.mode === 'online' && !game.done && !game.party) readOpp();
 }

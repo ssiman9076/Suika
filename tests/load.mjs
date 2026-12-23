@@ -22,8 +22,8 @@ export function loadGame() {
     addEventListener() {},
     popSound() {},
   });
-  vm.runInContext(read('js/core.js') + read('js/board.js'), ctx);
-  return vm.runInContext('({ Board, unpackBoard, aiChooseX, RADIUS, SEED, BOMB, RAIN })', ctx);
+  vm.runInContext(read('js/core.js') + read('js/board.js') + read('js/minisim.js'), ctx);
+  return vm.runInContext('({ Board, unpackBoard, aiChooseX, RADIUS, SEED, BOMB, RAIN, OMOK_N, omokBoard, omokWin, omokTurn, omokMove, RunSim, RUN, TowerSim, TOWER })', ctx);
 }
 export const run = (board, seconds) => {
   for (let i = 0; i < seconds * 60; i++) board.step(1 / 60);

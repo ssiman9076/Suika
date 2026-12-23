@@ -32,6 +32,12 @@
     <button id="mLocal"><canvas data-f="7"></canvas><span><b>한 폰으로 둘이</b><span class="sub">마주 앉아 3판 2선승</span></span></button>
     <button id="mAi"><canvas data-f="4"></canvas><span><b>컴퓨터와 연습</b><span class="sub">과일 친구를 골라 연습해요</span></span></button>
   </div>
+  <h2 class="mh">다른 과일 게임</h2>
+  <div class="menu" id="miniMenu">
+    <button data-k="omok"><canvas data-f="4"></canvas><span><b>과일 오목</b><span class="sub">다섯 개를 먼저 이으면 승리</span></span></button>
+    <button data-k="run"><canvas data-f="6"></canvas><span><b>과일 달리기</b><span class="sub">점프로 장애물을 넘어요</span></span></button>
+    <button data-k="tower"><canvas data-f="9"></canvas><span><b>과일탑 쌓기</b><span class="sub">흔들리는 과일을 높이 쌓아요</span></span></button>
+  </div>
   <section class="box rec" id="records" hidden>
     <h2 id="bestHead">내 최고 점수</h2><div id="bestList"></div>
     <h2 id="friendHead">친구와 전적</h2><div id="friendList"></div>
@@ -72,11 +78,14 @@
   <h1 id="wTitle">친구를 기다리고 있어요</h1>
   <p class="sub" id="wSub" role="status"></p>
   <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><em id="r3"></em></div></div>
+  <div id="wGame"><label id="wGl">할 게임</label><div class="seg" id="wGs"></div><p class="sub" id="wGn"></p></div>
   <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div></div>
-  <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
-  <div class="stack">
+  <div class="wact">
     <button class="go" id="wGo" disabled>시작하기</button>
     <button class="go" id="wRdy" hidden>준비 완료</button>
+  </div>
+  <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
+  <div class="stack">
     <button class="alt" id="inv">초대 링크 보내기</button>
     <p class="sub" id="link"></p>
     <p class="sub" id="nst" style="text-align:center;font-size:13px"></p>
@@ -97,13 +106,29 @@
   <div class="menu" style="margin-top:18px" id="lvs"></div>
 </main>
 
+<main id="mhome" class="page lob" hidden>
+  <button class="back" id="mhBack">뒤로</button>
+  <div class="mhd"><canvas id="mhC"></canvas><div><h1 id="mhT"></h1><p class="sub" id="mhS"></p></div></div>
+  <ul class="mhow" id="mhHow"></ul>
+  <div class="menu" id="mhM"></div>
+</main>
+
+<main id="mplay" hidden>
+  <div class="bar"><button id="mQuit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+    <b id="mT" role="status"></b><span id="mS" class="num"></span>
+    <button id="msnd" aria-label="소리"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button></div>
+  <div id="mriv"></div>
+  <div id="ma"><canvas id="mc"></canvas><div id="mSay" role="status" hidden></div><div id="mCnt" hidden></div></div>
+  <button class="go" id="mGo" hidden>여기에 두기</button>
+  <p id="mHint"></p>
+</main>
+
 <main id="game" hidden>
   <div class="bar"><button id="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
     <canvas id="av0" class="av" role="img" aria-label="내 과일 친구"></canvas><div class="who"><p id="gn0"></p><b class="num" id="s0">0</b></div><canvas id="next" role="img" aria-label="다음 과일"></canvas>
     <span id="time" class="num">3:00</span>
     <div id="opp"><i id="net" role="img" hidden></i><canvas id="av1" class="av" role="img" aria-label="상대 과일 친구"></canvas><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b></div><canvas id="mini"></canvas></div>
     <button id="snd"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.500 5 5m0-5-5 5"/></svg></button></div>
-  <div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
   <div class="fg" id="fg" role="img" aria-label="피버 게이지"><i></i></div>
   <div id="rivals" hidden></div>
   <div class="tb" id="t2"></div>
@@ -112,6 +137,7 @@
   <div class="tb" id="t1"></div>
   <div id="cnt" hidden></div>
 </main>
+<div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
 <div id="turn" role="status"><canvas data-f="10"></canvas><b>휴대폰을 세로로 돌려 주세요</b><span>세로 화면에서 과일판이 훨씬 커져요</span></div>
 <div id="intro" hidden></div>
 <div id="roundBox" hidden></div>
@@ -137,11 +163,13 @@
 <script src="js/fruits.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/board.js"></script>
+<script src="js/minisim.js"></script>
 <script src="js/render.js"></script>
 <script src="js/online.js"></script>
 <script src="js/records.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/party.js"></script>
+<script src="js/mini.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

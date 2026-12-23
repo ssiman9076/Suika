@@ -13,7 +13,7 @@ const store = {
     } catch {}
   },
 };
-const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', online: '온라인 대전' };
+const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', online: '온라인 대전', run: '과일 달리기', tower: '과일탑 쌓기' };
 /** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다 */
 const bestKey = (mode, options) =>
   mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
@@ -80,7 +80,7 @@ function drawRecords() {
   const best = store.get('suika-best', {}),
     rows = Object.keys(BEST_NAMES)
       .filter((k) => best[k])
-      .map((k) => [BEST_NAMES[k], best[k] + '점']),
+      .map((k) => [BEST_NAMES[k], best[k] + ({ run: 'm', tower: '층' }[k] || '점')]),
     friends = Object.entries(store.get('suika-rec', {}))
       .sort((a, b) => b[1].at - a[1].at)
       .slice(0, 5)
