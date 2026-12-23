@@ -1,20 +1,13 @@
 # 음원 출처
 
-모든 음원은 CC0(퍼블릭 도메인)이에요. 출처 표기는 의무가 아니지만 고마운 마음으로 적어 둬요. 게임에 맞게 MP3로 바꾸고 소리 크기를 맞췄어요.
-
 ## 배경음악
 
-Juhani Junkala, "Retro Game Music Pack" (CC0)
-
-| 파일 | 원래 곡 | 쓰는 곳 |
-| --- | --- | --- |
-| title.mp3 | Title Screen | 첫 화면 |
-| battle.mp3 | Level 1 | 대전 중 |
-| final.mp3 | Level 3 | 라운드 마지막 30초 |
+이 게임을 위해 새로 만든 곡이에요(`music/`, 이 저장소와 같은 MIT 라이선스). 악보와 만드는 코드는 `tools/music/`에 있어요.
+악기 소리는 FluidR3 GM 사운드폰트(Frank Wen, MIT 라이선스)로 녹음했어요.
 
 ## 효과음
 
-Kenney (www.kenney.nl), CC0
+Kenney (www.kenney.nl), CC0(퍼블릭 도메인). 출처 표기는 의무가 아니지만 고마운 마음으로 적어 둬요. 게임에 맞게 MP3로 바꾸고 소리 크기를 맞췄어요.
 
 | 파일 | 원래 소리 | 묶음 |
 | --- | --- | --- |

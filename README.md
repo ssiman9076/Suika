@@ -101,7 +101,7 @@
 
 ## 만든 방법
 
-빌드 과정 없이 HTML, CSS, 자바스크립트 파일만으로 돌아가요. 그림은 이미지 파일 없이 전부 캔버스 코드로 그렸고, 음악과 효과음도 Web Audio로 직접 만들었어요.
+빌드 과정 없이 HTML, CSS, 자바스크립트 파일만으로 돌아가요. 그림은 이미지 파일 없이 전부 캔버스 코드로 그렸고, 음악은 직접 작곡한 곡을 써요.
 
 | 부분 | 쓴 것 |
 | --- | --- |
@@ -138,9 +138,10 @@ npm run qa         # 두 기기 대전까지 돌리는 통합 테스트 (Playwri
 
 ## 음악과 효과음
 
-모두 저작권 걱정 없는 **CC0(퍼블릭 도메인)** 음원이에요. 출처는 [audio/CREDITS.md](audio/CREDITS.md)에 있어요.
+배경음악은 이 게임을 위해 새로 만든 곡이고, 효과음은 **CC0(퍼블릭 도메인)** 음원이에요. 출처는 [audio/CREDITS.md](audio/CREDITS.md)에 있어요.
 
-- 배경음악: Juhani Junkala, *Retro Game Music Pack*
+- 배경음악: 직접 작곡(게임마다 다른 곡). [들어 보기](https://ssiman9076.github.io/Suika/music.html), 만드는 코드는 `tools/music/`
+- 악기 소리: FluidR3 GM 사운드폰트(Frank Wen, MIT)
 - 효과음: Kenney, *Interface Sounds*, *Impact Sounds*, *Digital Audio*, *Music Jingles*
 
 파일을 못 불러오면 직접 만든 소리로 대신 나와요.
