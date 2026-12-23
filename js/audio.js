@@ -184,6 +184,7 @@ async function playTrack(name) {
 /** 시간제한이 없을 때 마지막 곡: 매치 포인트이거나 누군가 선 가까이 위험할 때 */
 function finalMoment() {
   const s = typeof series !== 'undefined' && series?.wins;
+  if (game.party && game.party.length + 1 - game.out.length <= 2) return true; // 마지막 두 명
   return !!((s && Math.max(...s) >= 1) || game.me?.over > 0 || game.op?.over > 0);
 }
 setInterval(() => {

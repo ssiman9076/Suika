@@ -227,8 +227,16 @@ function showIntro() {
     n = game.names,
     ch = series.chars,
     ev = game.me.event;
-  el.className = series.n === 1 ? 'vs' : 'ev';
-  if (series.n === 1) {
+  el.className = game.party ? 'vs many' : series.n === 1 ? 'vs' : 'ev';
+  if (game.party) {
+    const all = [{ n: n[0], c: ch[0] }, ...game.party];
+    el.innerHTML = all.map(() => '<div class="side"><canvas></canvas><b></b></div>').join('') + '<p></p>';
+    all.forEach((q, i) => {
+      drawChar(el.children[i].firstChild, q.c, 1);
+      el.children[i].lastChild.textContent = q.n;
+    });
+    el.lastChild.textContent = `${all.length}명 대전 · 최후의 1인이 이겨요`;
+  } else if (series.n === 1) {
     el.innerHTML = `<div class="side"><canvas></canvas><b></b></div><strong>VS</strong><div class="side"><canvas></canvas><b></b></div><p></p>`;
     const [a, b] = el.querySelectorAll('.side');
     drawChar(a.firstChild, ch[0], 1);
@@ -251,14 +259,14 @@ function showIntro() {
 }
 
 /** 필살기 컷인: 캐릭터가 화면을 가로지르며 필살기 이름이 나온다 */
-function cutIn(ch, side) {
+function cutIn(ch, side, who) {
   const C = CHARS[ch],
     el = document.createElement('div');
   el.className = 'cutin ' + side;
   el.style.setProperty('--c', C.c);
   el.innerHTML = `<canvas></canvas><b></b><span></span>`;
   el.children[1].textContent = C.sp;
-  el.children[2].textContent = side === 'op' ? '상대의 필살기' : C.name;
+  el.children[2].textContent = side === 'op' ? who || '상대의 필살기' : C.name;
   document.body.append(el);
   drawChar(el.firstChild, ch, 1);
   const from = side === 'op' ? '110%' : '-110%';

@@ -478,9 +478,8 @@ function drawBoard(c, b, name) {
     g.globalAlpha = 1;
   }
 }
-const drawMiniBoard = (fs, W, H, line) => {
-  const c = $('mini'),
-    d = 2;
+const drawMiniBoard = (fs, W, H, line, c = $('mini')) => {
+  const d = 2;
   if (c.width !== 69 * d) {
     c.width = 69 * d;
     c.height = 100 * d;

@@ -984,3 +984,42 @@ button.mini{width:auto;min-height:40px;font-size:15px;padding:0 14px;border-radi
 .pick button{padding:5px 2px 7px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pick canvas{width:40px;height:40px}
 @media(max-width:360px){.pick button{font-size:11px}}
+
+/* ---------- 최대 4명 대전 ---------- */
+[hidden]{display:none!important}
+#duo div{padding:10px 8px}
+#duo canvas{width:60px;height:60px;margin-bottom:4px}
+#duo span{font-size:15px;line-height:1.35;display:block}
+#duo em{margin-top:4px}
+#duo .off{opacity:.6}
+#duo .off span{color:var(--sub);font-weight:400}
+#game.party #opp{display:none}
+#rivals{display:flex;gap:5px;height:54px;flex:none}
+#rivals button{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:3px;padding:2px 4px;background:var(--card);border-radius:14px;border:2px solid transparent;position:relative;text-align:left}
+#rivals .ra{width:28px;height:28px;flex:none}
+#rivals span{flex:1 1 0;min-width:0;line-height:1.15}
+#rivals p{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rivals b{display:block;font:400 17px Jua,Pretendard,sans-serif;color:var(--ink)}
+#rivals .rb{width:30px;height:43px;flex:none;border-radius:5px;background:var(--bg)}
+#rivals i{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font:400 11px/1.4 Jua,Pretendard,sans-serif;padding:0 8px;border-radius:9px;background:var(--sub);color:#fff;white-space:nowrap;z-index:1}
+#rivals i:empty{display:none}
+#rivals .next{border-color:#d92f55}
+#rivals .next i{background:#d92f55}
+#rivals .fv{background:linear-gradient(90deg,#ffc04a55,#ff6b8155),var(--card)}
+#rivals .out .ra,#rivals .out span,#rivals .out .rb{opacity:.35}
+#rivals .watch{border-color:var(--blue)}
+#rivals .hit{animation:hit .4s}
+#watch{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--card);border-radius:16px;padding:8px 16px;text-align:center;box-shadow:0 4px 14px #0002;width:max-content;max-width:92%;pointer-events:none}
+#watch b{display:block;font:400 18px Jua,Pretendard,sans-serif}
+#watch span{font-size:13px;color:var(--sub)}
+#ranks{list-style:none;margin:12px 0;padding:0;display:grid;gap:6px;text-align:left}
+#ranks li{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:14px;padding:6px 12px}
+#ranks li.me{outline:2px solid var(--blue)}
+#ranks i{font:400 17px Jua,Pretendard,sans-serif;width:32px}
+#ranks canvas{width:34px;height:34px}
+#ranks span{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ranks b{font-size:16px}
+#intro.many{flex-wrap:wrap;justify-content:center}
+#intro.many canvas{width:64px;height:64px}
+#intro.many{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#sheet{max-height:calc(100dvh - 20px);overflow-y:auto}

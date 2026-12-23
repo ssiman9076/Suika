@@ -71,7 +71,7 @@
   <button class="back" id="wBack">방 나가기</button>
   <h1 id="wTitle">친구를 기다리고 있어요</h1>
   <p class="sub" id="wSub" role="status"></p>
-  <div id="duo"><div><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div class="off" id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div></div>
+  <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><em id="r3"></em></div></div>
   <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div></div>
   <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
   <div class="stack">
@@ -105,9 +105,10 @@
     <button id="snd"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.500 5 5m0-5-5 5"/></svg></button></div>
   <div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
   <div class="fg" id="fg" role="img" aria-label="피버 게이지"><i></i></div>
+  <div id="rivals" hidden></div>
   <div class="tb" id="t2"></div>
   <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas></div>
-  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div></div>
+  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
   <div class="tb" id="t1"></div>
   <div id="cnt" hidden></div>
 </main>
@@ -122,6 +123,7 @@
 <div id="end" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="eT">
   <canvas id="eC"></canvas><h2 id="eT"></h2><p class="sub" id="eS"></p>
   <div class="sc"><div><span id="en0"></span><b class="num" id="es0"></b></div><div><span id="en1"></span><b class="num" id="es1"></b></div></div>
+  <ol id="ranks" hidden></ol>
   <div class="stats" id="stats"></div>
   <p class="tip" id="tip" hidden></p>
   <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="leave">나가기</button></div>
@@ -139,6 +141,7 @@
 <script src="js/online.js"></script>
 <script src="js/records.js"></script>
 <script src="js/battle.js"></script>
+<script src="js/party.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

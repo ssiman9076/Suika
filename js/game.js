@@ -27,6 +27,7 @@ function layout() {
   $('game').classList.toggle('two', two);
   $('game').classList.toggle('wide', two && isLandscape());
   $('game').classList.toggle('solo', game.mode === 'solo');
+  $('game').classList.toggle('party', !!game.party);
   document.body.classList.toggle('two', two);
   for (const [i, b] of [
     [1, game.me],
@@ -93,6 +94,13 @@ function startGame(mode, o = {}) {
     re: 0,
     em: null,
     key: bestKey(mode, o),
+    // 3~4명 대전
+    party: o.party ? o.party.map(newRival) : null,
+    out: [], // 탈락한 순서
+    left: new Set(), // 게임 중에 나간 사람(방장만 씀)
+    at: {}, // 사람마다 지금까지 보낸 수박씨
+    turn: -1, // 마지막으로 공격한 상대 자리
+    watch: null,
   };
   const two = mode === 'local',
     go = (n) => {
@@ -157,7 +165,11 @@ function startGame(mode, o = {}) {
       if (two) flySeeds($('c2'), op, $('c1'), n);
     };
   } else me.onAtk = go;
-  $('gn0').textContent = solo ? o.names[0] : o.names[0] + ' ' + dots(series.wins[0]);
+  if (game.party) setupParty(me);
+  $('rivals').hidden = !game.party;
+  $('watch').hidden = $('ranks').hidden = true;
+  document.querySelector('#sheet .sc').hidden = false;
+  $('gn0').textContent = solo || game.party ? o.names[0] : o.names[0] + ' ' + dots(series.wins[0]);
   $('gn1').textContent = solo ? o.names[1] : o.names[1] + ' ' + dots(series.wins[1]);
   faces.forEach((f) => (f.key = null, f.until = 0));
   for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
@@ -441,12 +453,21 @@ function finishGame(w, why, final = false) {
         if (game !== g) return;
         series.n++;
         if (m !== 'online') startGame(m, { ...g.o, seed: undefined, chars: series.chars });
-        else if (match.host && findPeer(match.guest)) hostStart();
+        else if (match.host) {
+          if (findPeer(match.guest)) return hostStart();
+          // 라운드 사이에 친구가 나갔으면 대기실로 돌아간다
+          sendState({ pl: null });
+          showScreen('wait');
+          waitDraw('상대가 나갔어요. 다른 친구를 초대할 수 있어요');
+        } else if (findPeer(match.to)?.presence.m !== 'host' && !match.gone) {
+          leaveRoom();
+          $('lState').textContent = '방이 닫혔어요';
+        }
       });
     }, 700);
     return;
   }
-  const round = w;
+  if (m === 'online' && match.host) sendState({ pl: null });
   w = w === 3 ? 3 : final ? w : series.wins[0] > series.wins[1] ? 0 : 1; // 경기 승자
   if (w < 2) wins[w]++;
   // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
@@ -468,10 +489,9 @@ function finishGame(w, why, final = false) {
   n.forEach((x, i) => ($('en' + i).textContent = x));
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
-  const guest = m === 'online' && !match.host;
   $('again').disabled = false;
   $('again').textContent = m === 'online' ? '대기실로 가서 다시 하기' : '한 판 더';
-  if (m === 'online' && !findPeer(match.host ? match.guest : match.to)) {
+  if (m === 'online' && !match.host && findPeer(match.to)?.presence.m !== 'host') {
     $('again').disabled = true;
     $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
   }
@@ -698,7 +718,7 @@ function tickGame(dt) {
   const os = op ? op.score : game.rs;
   me.trail = os - me.score > 60;
   // 80점 넘게 지다가 앞서면 역전 연출
-  if (mode !== 'solo' && game.live && !game.done) {
+  if (mode !== 'solo' && game.live && !game.done && !me.dead) {
     const gap = me.score - os;
     game.low = Math.min(game.low ?? 0, gap);
     game.high = Math.max(game.high ?? 0, gap);
@@ -756,7 +776,7 @@ function tickGame(dt) {
 }
 /** 게임 중 연결 상태: 초록 직접, 주황 중계, 빨강 끊김 */
 function drawNetStatus() {
-  const s = game.done ? 'direct' : peerLink.status(match.host ? match.guest : match.to),
+  const s = game.done || (game.party && match.host) ? 'direct' : peerLink.status(match.host ? match.guest : match.to),
     dot = $('net'),
     msg = $('netMsg'),
     offline = navigator.onLine === false;
@@ -829,7 +849,7 @@ function onFrame(now) {
     drawSpecial(1, me);
     if (two) drawSpecial(2, op);
     drawFaces();
-    drawBoard($('c1'), me, two && game.names[0]);
+    drawBoard($('c1'), (game.party && spectate(dt)) || me, two && game.names[0]);
     if (two) {
       drawBoard($('c2'), op, game.names[1]);
       $('c2').style.transform = isLandscape() ? '' : 'rotate(180deg)';
@@ -856,12 +876,9 @@ function onFrame(now) {
       }
       if (mode === 'online') drawNetStatus();
       if (op) drawMiniBoard(op.fs, op.W, op.H, op.line);
+      else if (game.party) drawRivals(dt);
       else if (mode === 'online') {
-        for (const f of game.remote) {
-          const q = Math.min(1, dt * 14);
-          f.x += (f.tx - f.x) * q;
-          f.y += (f.ty - f.y) * q;
-        }
+        glideRemote(game.remote, dt);
         drawMiniBoard(game.remote, 360, 520, 86);
       }
     }
