@@ -83,6 +83,9 @@ class Board {
         reflectLeft: 0, // 방패가 되돌려 보낼 수 있는 남은 수박씨
         magnet: 0, // 수박 쿵: 같은 과일끼리 끌어당기는 남은 시간
         luck: 0, // 복숭아 행운: 남은 행운 과일 수
+        guard: 0, // 멜론 철벽 남은 시간
+        wobble: 0, // 블루베리 연막: 조준이 흔들리는 남은 시간
+        blind: 0, // 블루베리 연막: 다음 과일이 안 보이는 남은 시간
         evT: 0, // 이벤트 시계
         tilt: 0, // 기울기 방향(-1, 0, 1)
         topL: -1, // 이번 판에 만든 가장 큰 과일
@@ -177,6 +180,19 @@ class Board {
     const r = RADIUS[this.cur];
     this.x = Math.max(r, Math.min(this.W - r, x));
   }
+  /** 얼음: 판 위 과일을 그 자리에 꽁꽁 얼리거나(움직이지 않음) 녹인다 */
+  freeze(on) {
+    this.iced = on;
+    for (const f of this.fs) {
+      if (f.gone || f.l === SEED || f.body.isStatic === on) continue;
+      Body.setStatic(f.body, on);
+      if (!on) Body.setVelocity(f.body, { x: 0, y: 0 });
+    }
+  }
+  /** 블루베리 연막으로 조준이 흔들리는 양 */
+  wobbleX() {
+    return this.wobble > 0 ? Math.sin(this.t * 7) * this.W * 0.09 : 0;
+  }
   drop() {
     if (this.dead || this.frozen) return false;
     // 쿨타임이 거의 끝났을 때 누르면 버리지 않고 끝나는 순간 떨어뜨린다
@@ -186,7 +202,11 @@ class Board {
     }
     this.queued = false;
     this.aim(this.x);
-    const f = this.add(this.cur, this.x + Math.random() * 3 - 1.5, this.line - RADIUS[this.cur] - 8);
+    // 블루베리 연막: 화면에 보이는 흔들림에 작은 무작위가 더해진다
+    const wob = this.wobble > 0 ? this.wobbleX() + (Math.random() - 0.5) * this.W * 0.1 : 0,
+      r0 = RADIUS[this.cur],
+      dx = Math.max(r0, Math.min(this.W - r0, this.x + wob));
+    const f = this.add(this.cur, dx + Math.random() * 3 - 1.5, this.line - RADIUS[this.cur] - 8);
     this.push(f, 0, 200);
     this.cur = this.next;
     this.next = this.pick();
@@ -247,18 +267,64 @@ class Board {
     } else if (c === 3) {
       this.luck = 4;
       this.next = this.pick();
+    } else if (c === 4 || c === 6) {
+      this.onSend?.(c === 4 ? 7 : 8);
+    } else if (c === 5) {
+      this.guard = 7;
+    } else if (c === 7) {
+      this.pairUp(2);
     }
-    this.say(['수박 쿵!', '귤 폭죽!', '자두 방패!', '복숭아 행운!'][c]);
+    this.say(CHARS[c].sp);
     this.flash = 0.35;
     this.shake = c === 0 ? 0.5 : 0.2;
     this.onSpecial?.(c);
     this.snd && sfx('special');
     return true;
   }
+  /** 체리 짝꿍: 같은 과일끼리 가장 가까운 쌍을 큰 과일부터 n쌍 바로 합친다 */
+  pairUp(n) {
+    let done = 0;
+    for (let l = 9; l >= 0 && done < n; l--) {
+      const same = this.fs.filter((f) => f.l === l && !f.gone);
+      while (same.length >= 2 && done < n) {
+        let bi = 0,
+          bj = 1,
+          bd = 1e9;
+        for (let i = 0; i < same.length; i++)
+          for (let j = i + 1; j < same.length; j++) {
+            const d = Math.hypot(same[i].x - same[j].x, same[i].y - same[j].y);
+            if (d < bd) [bi, bj, bd] = [i, j, d];
+          }
+        const a = same[bi],
+          b = same[bj];
+        this.fx.push({ ring: 1, x: a.x, y: a.y, r: a.r * 1.6, t: 0, life: 0.4 });
+        this.fx.push({ ring: 1, x: b.x, y: b.y, r: b.r * 1.6, t: 0, life: 0.4 });
+        this.merge(a, b);
+        same.splice(bj, 1);
+        same.splice(bi, 1);
+        done++;
+      }
+    }
+    this.fs = this.fs.filter((f) => !f.gone);
+    if (!done) this.label(this.W / 2, this.line + 60, '짝꿍이 없어요');
+    return done;
+  }
+  /** 쪼그리 마법을 맞으면: 가장 큰 과일 3개가 한 단계씩 작아진다 */
+  shrinkBiggest(n) {
+    const big = this.fs.filter((f) => f.l >= 1 && f.l <= 10 && !f.gone).sort((a, b) => b.l - a.l).slice(0, n);
+    for (const f of big) {
+      const g = this.add(f.l - 1, f.x, f.y);
+      g.age = f.age;
+      this.remove(f);
+      this.burst(f.x, f.y, 12, '#c9a7ff', 7, '#ffffff');
+    }
+    this.fs = this.fs.filter((f) => !f.gone);
+    return big.length;
+  }
   suffer(t) {
     if (this.dead) return;
     // 자두 방패: 방해를 그대로 되돌려 보낸다
-    if (this.shield > 0 && t >= 3 && t <= 6) {
+    if (this.shield > 0 && t >= 3 && t <= 8) {
       this.label(this.W / 2, this.line + 60, '반사!');
       this.snd && sfx('shield');
       if (t === 6) {
@@ -275,11 +341,26 @@ class Board {
       this.snd && sfx('hit');
       return;
     }
+    if (t === 7) {
+      this.shrinkBiggest(3);
+      this.say('과일이 쪼그라들었어요!');
+      this.shake = 0.4;
+      this.snd && sfx('hit');
+      return;
+    }
+    if (t === 8) {
+      this.wobble = this.blind = 6;
+      this.say('연막에 휩싸였어요!');
+      this.shake = 0.25;
+      this.snd && sfx('hit');
+      return;
+    }
     if (t === 3) {
       this.fog = 6;
       this.say('안개가 꼈어요!');
     } else if (t === 4) {
       this.ice = 6;
+      this.freeze(true);
       this.say('꽁꽁 얼었어요!');
     } else if (t === 5) {
       this.next = 6;
@@ -294,6 +375,8 @@ class Board {
     this.fx.push({ x, y, t: 0, txt });
   }
   say(txt) {
+    // 큰 글자가 겹치지 않게 아직 떠 있는 큰 글자를 위로 밀어 올린다
+    for (const e of this.fx) if (e.big && e.t < 1 && Math.abs(e.y - this.H * 0.42) < 60) e.y -= 56;
     this.fx.push({ x: this.W / 2, y: this.H * 0.42, t: 0, big: 1, txt });
   }
   boom(b) {
@@ -339,6 +422,12 @@ class Board {
       this.snd && sfx('shield');
       n -= r;
       if (n <= 0) return;
+    }
+    // 멜론 철벽: 날아오는 수박씨가 절반으로 줄어든다
+    if (this.guard > 0) {
+      const cut = Math.floor(n / 2);
+      if (cut) this.label(this.W / 2, this.line + 60, `철벽! 씨앗 ${cut}개 막음`);
+      n -= cut;
     }
     if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed);
     if (!this.pend) this.pt = 0;
@@ -466,7 +555,8 @@ class Board {
       if (!a || !b || a.gone || b.gone) continue;
       if (a.l === RAIN && b.l < SEED) a.l = b.l;
       else if (b.l === RAIN && a.l < SEED) b.l = a.l;
-      if (a.l === b.l && a.l < SEED) this.merge(a, b);
+      // 얼음: 꽁꽁 언 동안은 같은 과일끼리 닿아도 합쳐지지 않는다(녹으면 바로 합쳐짐)
+      if (a.l === b.l && a.l < SEED && !(this.ice > 0)) this.merge(a, b);
     }
     this.hits.length = 0;
     if (this.fs.some((f) => f.gone)) this.fs = this.fs.filter((f) => !f.gone);
@@ -485,6 +575,9 @@ class Board {
     this.thud -= dt;
     this.shield -= dt;
     this.magnet -= dt;
+    this.guard -= dt;
+    this.wobble -= dt;
+    this.blind -= dt;
     if (!this.frozen && !this.dead && this.event) {
       this.evT += dt;
       if (this.event === 'rain' && this.evT >= 12) {
@@ -505,6 +598,7 @@ class Board {
     this.fever -= dt;
     this.fog -= dt;
     this.ice -= dt;
+    if (this.iced && !(this.ice > 0)) this.freeze(false);
     if (!this.frozen) this.gauge = Math.max(0, this.gauge - dt * 2);
     this.dx += (this.x - this.dx) * Math.min(1, dt * 40);
     if (this.queued && this.cool <= 0) this.drop();
@@ -599,7 +693,7 @@ class Board {
       }
     if (this.demo) return;
     const up = this.fs.some((f) => f.age > 1.2 && f.y - f.r < this.line && Math.abs(f.vy) < 120);
-    this.over = up ? this.over + dt : Math.max(0, this.over - dt * 2);
+    this.over = up && !(this.guard > 0) ? this.over + dt : Math.max(0, this.over - dt * 2);
     if (this.over > 2) {
       this.dead = true;
       this.snd && sfx('hit', { rate: 0.6 });

@@ -602,7 +602,7 @@ $('lvs').onclick = (e) => {
         (ch) => {
           myChar = ch;
           store.set('suika-ch', ch);
-          newSeries([ch, (Math.random() * 4) | 0]);
+          newSeries([ch, (Math.random() * CHARS.length) | 0]);
           startGame('ai', { names: ['나', v[0]], lv: v });
         },
         'level',
@@ -840,9 +840,18 @@ function onFrame(now) {
       const fg = $('fg');
       fg.classList.toggle('on', me.fever > 0);
       fg.firstChild.style.width = (me.fever > 0 ? (me.fever / 8) * 100 : me.gauge) + '%';
-      if (shownNext !== me.next) {
-        shownNext = me.next;
-        drawIcon($('next'), shownNext);
+      const nx = me.blind > 0 ? -1 : me.next;
+      if (shownNext !== nx) {
+        shownNext = nx;
+        if (nx < 0) {
+          const c = $('next'), g = c.getContext('2d');
+          g.clearRect(0, 0, c.width, c.height);
+          g.fillStyle = '#4d5bd6';
+          g.font = `400 ${c.width * 0.6}px Jua, sans-serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('?', c.width / 2, c.height / 2 + 2);
+        } else drawIcon($('next'), shownNext);
         bounceElement($('next'));
       }
       if (mode === 'online') drawNetStatus();

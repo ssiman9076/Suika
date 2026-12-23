@@ -248,12 +248,17 @@ function drawBoard(c, b, name) {
     g.fillStyle = COLORS.sub;
     g.font = gameFont(14);
     g.fillText('다음', b.W - 46, 28);
-    drawFruit(g, b.next, b.W - 26, 24, 14);
+    if (b.blind > 0) {
+      g.fillStyle = '#4d5bd6';
+      g.font = gameFont(22);
+      g.textAlign = 'center';
+      g.fillText('?', b.W - 26, 32);
+    } else drawFruit(g, b.next, b.W - 26, 24, 14);
   }
   if (!b.dead && !b.frozen) {
     const r = RADIUS[b.cur],
       y = b.line - r - 8,
-      x = b.dx,
+      x = b.dx + (b.wobbleX?.() || 0),
       q = b.cool > 0 ? easeBack(1 - b.cool / (b.cd || 0.5)) : 1;
     if (b.cool <= 0) {
       const land = landingY(b, x, r);
@@ -343,6 +348,53 @@ function drawBoard(c, b, name) {
     g.beginPath();
     g.ellipse(b.W / 2, b.line + 10, b.W * 0.62, 70, 0, 0, Math.PI);
     g.stroke();
+    g.globalAlpha = 1;
+  }
+  // 멜론 철벽: 선 위에 초록 철벽
+  if (b.guard > 0) {
+    const q = Math.min(1, b.guard, 7.3 - b.guard);
+    g.globalAlpha = (0.55 + 0.25 * Math.sin(b.t * 8)) * q;
+    g.fillStyle = '#3fae6a';
+    for (let x = 0; x < b.W; x += 26) {
+      g.beginPath();
+      g.roundRect(x + 2, b.line - 6, 22, 12, 4);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  // 블루베리 연막: 위쪽에 남색 연기
+  if (b.wobble > 0 && !reducedMotion.matches) {
+    const q = Math.min(1, b.wobble, 6.3 - b.wobble);
+    for (let i = 0; i < 9; i++) {
+      g.globalAlpha = 0.35 * q;
+      g.fillStyle = i % 2 ? '#5b67d8' : '#8a93ea';
+      g.beginPath();
+      g.arc(((i * 61 + b.t * (i % 2 ? 30 : -26) + 9999) % (b.W + 80)) - 40, b.line - 40 + Math.sin(b.t * 2 + i) * 10, 26 + (i % 3) * 8, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  // 얼음: 판 위 과일이 모두 얼음 조각 속에 갇힌다
+  if (b.ice > 0) {
+    const q = Math.min(1, b.ice, 6.3 - b.ice);
+    g.lineWidth = 2;
+    for (const f of b.fs) {
+      if (f.l >= SEED) continue;
+      const r = f.r + 3;
+      g.globalAlpha = 0.5 * q;
+      g.fillStyle = '#bfeaff';
+      g.beginPath();
+      for (let i = 0; i < 6; i++) g.lineTo(f.x + Math.cos(i * 1.047 + 0.5) * r, f.y + Math.sin(i * 1.047 + 0.5) * r);
+      g.closePath();
+      g.fill();
+      g.globalAlpha = 0.9 * q;
+      g.strokeStyle = '#ffffff';
+      g.stroke();
+      g.beginPath();
+      g.moveTo(f.x - r * 0.45, f.y - r * 0.2);
+      g.lineTo(f.x - r * 0.15, f.y - r * 0.5);
+      g.stroke();
+    }
     g.globalAlpha = 1;
   }
   // 수박 쿵: 끌어당기는 동안 과일 둘레가 초록으로 반짝인다

@@ -978,3 +978,9 @@ button.mini{width:auto;min-height:40px;font-size:15px;padding:0 14px;border-radi
 @media(max-width:430px){.bar{gap:4px}.bar button{width:34px}#mini{width:24px;height:34px}#next{width:32px;height:32px}#time{min-width:44px;font-size:20px}}
 @media(max-width:360px){#mini{display:none}.bar .av{width:28px;height:28px}.bar button{width:28px}}
 #duo em.on{display:table;margin:6px auto 0}#duo span{white-space:pre-line}
+
+/* 과일 친구 8명: 고르기 칸을 4칸씩 두 줄로 */
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pick button{padding:5px 2px 7px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick canvas{width:40px;height:40px}
+@media(max-width:360px){.pick button{font-size:11px}}

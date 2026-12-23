@@ -593,7 +593,7 @@ function waitDraw(msg) {
   $('codeBox').hidden = !match.host || ok || !peerLink.code;
   $('codeTxt').textContent = peerLink.code;
   // 과일 친구 고르기와 준비
-  const oc = Math.min(3, Math.max(0, o?.presence?.ch | 0)),
+  const oc = Math.min(CHARS.length - 1, Math.max(0, o?.presence?.ch | 0)),
     guestRdy = match.host ? !!o?.presence?.rdy : !!peerLink.mine.rdy;
   drawChar($('dc0'), myChar, 1);
   drawChar($('dc1'), oc, ok ? 1 : 0);
@@ -651,7 +651,7 @@ function hostStart() {
   startGame('online', {
     seed,
     names: [myNick(), nickOf(o)],
-    chars: [myChar, Math.min(3, Math.max(0, o.presence.ch | 0))],
+    chars: [myChar, Math.min(CHARS.length - 1, Math.max(0, o.presence.ch | 0))],
   });
 }
 $('wGo').onclick = hostStart;
@@ -750,7 +750,7 @@ function onPeers(ps) {
         series = {
           wins: [Math.min(2, sw[1] | 0), Math.min(2, sw[0] | 0)],
           n: Math.max(1, p.mr | 0),
-          chars: [myChar, Math.min(3, Math.max(0, p.ch | 0))],
+          chars: [myChar, Math.min(CHARS.length - 1, Math.max(0, p.ch | 0))],
         };
         startGame('online', {
           seed: p.seed | 0,
@@ -782,8 +782,8 @@ function readOpp() {
     for (const q of p.x.slice(-8))
       if (Array.isArray(q) && q[0] > game.rx) {
         game.rx = +q[0];
-        if (q[1] >= 3 && q[1] <= 6) game.me.suffer(q[1]);
-        else if (q[1] >= 20 && q[1] <= 23) {
+        if (q[1] >= 3 && q[1] <= 8) game.me.suffer(q[1]);
+        else if (q[1] >= 20 && q[1] < 20 + CHARS.length) {
           // 상대가 필살기를 썼다
           cutIn(q[1] - 20, 'op');
           react(1, 1, 1600);

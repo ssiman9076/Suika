@@ -296,3 +296,74 @@ test('기울어진 판은 8초마다 기우는 방향이 바뀐다', () => {
   run(b, 8);
   assert.ok(g1 !== 0 && Math.sign(b.engine.gravity.x) === -Math.sign(g1));
 });
+
+test('사과마법사 쪼그리 마법: 상대 판의 가장 큰 과일 3개가 한 단계 작아진다', () => {
+  const me = new Board(360, 520, 1, { ch: 4 }),
+    op = new Board(360, 520, 2);
+  let sent = [];
+  me.onSend = (t) => (sent.push(t), op.suffer(t));
+  for (const [l, x] of [[8, 60], [6, 160], [5, 260], [2, 320]]) op.add(l, x, 480);
+  me.sp = 100;
+  assert.ok(me.useSpecial());
+  assert.deepEqual(sent, [7]);
+  assert.equal(JSON.stringify(op.fs.map((f) => f.l).sort((a, b) => b - a)), "[7,5,4,2]");
+});
+
+test('멜론경비 멜론 철벽: 선을 넘어도 지지 않고 수박씨가 절반으로 준다', () => {
+  const b = new Board(360, 520, 3, { ch: 5 });
+  b.sp = 100;
+  b.useSpecial();
+  b.recv(6);
+  assert.equal(b.pend, 3);
+  const f = b.add(9, 180, b.line - 10);
+  f.age = 5;
+  b.over = 1.9;
+  for (let i = 0; i < 60; i++) {
+    b.fs.forEach((q) => (q.vy = 0));
+    b.step(1 / 60);
+  }
+  assert.equal(b.dead, false);
+});
+
+test('블루베리닌자 연막: 상대 조준이 흔들리고 다음 과일이 가려진다', () => {
+  const me = new Board(360, 520, 1, { ch: 6 }),
+    op = new Board(360, 520, 2);
+  me.onSend = (t) => op.suffer(t);
+  me.sp = 100;
+  me.useSpecial();
+  assert.ok(op.wobble > 5 && op.blind > 5);
+  op.t = 0.2;
+  assert.ok(Math.abs(op.wobbleX()) > 10);
+});
+
+test('체리셰프 체리 짝꿍: 같은 과일 두 쌍이 바로 합쳐진다', () => {
+  const b = new Board(360, 520, 3, { ch: 7 });
+  for (const [l, x] of [[4, 40], [4, 320], [2, 120], [2, 240], [6, 180]]) b.add(l, x, 480);
+  b.sp = 100;
+  b.useSpecial();
+  assert.equal(JSON.stringify(b.fs.map((f) => f.l).sort((a, b) => b - a)), "[6,5,3]");
+});
+
+test('얼음: 판 위 과일이 그 자리에 얼어 안 합쳐지고, 녹으면 합쳐진다', () => {
+  const b = new Board(360, 520, 3);
+  const p = b.add(3, 150, 480),
+    q = b.add(3, 150 + p.r * 2 - 2, 480);
+  b.suffer(4);
+  run(b, 2);
+  assert.equal(b.fs.filter((f) => f.l === 3).length, 2);
+  assert.ok(Math.abs(p.x - 150) < 1, '얼어서 움직이지 않음');
+  run(b, 5);
+  assert.equal(b.fs.filter((f) => f.l === 4).length, 1);
+});
+
+test('자두 방패는 새 필살기 공격(쪼그리, 연막)도 되돌려 보낸다', () => {
+  const b = new Board(360, 520, 3, { ch: 2 });
+  let back = [];
+  b.onSend = (t) => back.push(t);
+  b.sp = 100;
+  b.useSpecial();
+  b.suffer(7);
+  b.suffer(8);
+  assert.deepEqual(back, [7, 8]);
+  assert.equal(b.wobble, 0);
+});

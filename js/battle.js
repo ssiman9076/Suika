@@ -3,12 +3,7 @@
  */
 /* ---------- 과일 친구 ---------- */
 // f: 과일 번호, c: 대표 색, sp: 필살기 이름
-const CHARS = [
-  { f: 10, name: '수박대장', sp: '수박 쿵!', c: '#2fa65a', desc: '내 판의 수박씨를 모두 없애고, 3초 동안 같은 과일끼리 끌어당겨 연쇄 합체를 노려요' },
-  { f: 4, name: '귤폭탄', sp: '귤 폭죽!', c: '#ff8f12', desc: '상대에게 수박씨 6개를 한꺼번에 날리고 상대 판을 크게 흔들어요' },
-  { f: 3, name: '자두기사', sp: '자두 방패!', c: '#8a49c9', desc: '8초 동안 날아오는 수박씨와 방해 아이템을 그대로 되돌려 보내요' },
-  { f: 7, name: '복숭아요정', sp: '복숭아 행운!', c: '#ff7d96', desc: '다음 과일 4개가 판에 가장 많은 과일로 나와서 합치기 쉬워져요' },
-];
+
 const EVENTS = {
   rain: ['과일비', '12초마다 작은 과일이 쏟아져요'],
   tilt: ['기울어진 판', '8초마다 판이 반대쪽으로 기울어요'],
@@ -105,6 +100,91 @@ function drawChar(c, ch, mood = 0) {
       g.lineTo(x + r * 0.62 + Math.cos(a) * q, top + r * 0.02 + Math.sin(a) * q);
     }
     g.fill();
+  } else if (ch === 4) {
+    // 보라색 고깔 마법 모자와 별
+    g.fillStyle = '#6b3fd1';
+    g.strokeStyle = '#4a2a99';
+    g.lineWidth = r * 0.05;
+    g.beginPath();
+    g.moveTo(x - r * 0.62, top + r * 0.2);
+    g.quadraticCurveTo(x - r * 0.1, top - r * 0.2, x + r * 0.28, top - r * 0.78);
+    g.quadraticCurveTo(x + r * 0.22, top - r * 0.2, x + r * 0.62, top + r * 0.2);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#8f66ec';
+    g.beginPath();
+    g.ellipse(x, top + r * 0.2, r * 0.78, r * 0.13, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#ffd84a';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * TAU) / 10 - TAU / 4,
+        q = i % 2 ? r * 0.07 : r * 0.17;
+      g.lineTo(x - r * 0.02 + Math.cos(a) * q, top - r * 0.12 + Math.sin(a) * q);
+    }
+    g.fill();
+  } else if (ch === 5) {
+    // 남색 경비 모자와 금색 배지
+    g.fillStyle = '#26407a';
+    g.beginPath();
+    g.ellipse(x, top + r * 0.02, r * 0.74, r * 0.36, 0, Math.PI, TAU);
+    g.fill();
+    g.fillRect(x - r * 0.74, top, r * 1.48, r * 0.16);
+    g.fillStyle = '#1a2b52';
+    g.beginPath();
+    g.ellipse(x, top + r * 0.2, r * 0.82, r * 0.12, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#ffcf3a';
+    g.strokeStyle = '#d4920b';
+    g.lineWidth = r * 0.03;
+    g.beginPath();
+    g.moveTo(x, top - r * 0.26);
+    g.lineTo(x + r * 0.13, top - r * 0.17);
+    g.lineTo(x + r * 0.1, top + r * 0.02);
+    g.lineTo(x, top + r * 0.08);
+    g.lineTo(x - r * 0.1, top + r * 0.02);
+    g.lineTo(x - r * 0.13, top - r * 0.17);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  } else if (ch === 6) {
+    // 검은 닌자 띠와 휘날리는 끈, 표창
+    g.strokeStyle = '#23243a';
+    g.lineWidth = r * 0.2;
+    g.beginPath();
+    g.arc(x, w / 2 + r * 0.05, r * 0.98, -2.6, -0.55);
+    g.stroke();
+    g.fillStyle = '#23243a';
+    for (const k of [0, 1]) {
+      g.beginPath();
+      g.moveTo(x - r * 0.8, top + r * 0.42);
+      g.quadraticCurveTo(x - r * 1.25, top + r * (0.2 + k * 0.3), x - r * 1.35, top + r * (0.45 + k * 0.35));
+      g.quadraticCurveTo(x - r * 1.05, top + r * (0.5 + k * 0.2), x - r * 0.86, top + r * 0.6);
+      g.fill();
+    }
+    g.fillStyle = '#c9d0e0';
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * TAU) / 8,
+        q = i % 2 ? r * 0.06 : r * 0.2;
+      g.lineTo(x + r * 0.72 + Math.cos(a) * q, top + r * 0.05 + Math.sin(a) * q);
+    }
+    g.fill();
+  } else if (ch === 7) {
+    // 하얀 요리사 모자
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = '#d9dde8';
+    g.lineWidth = r * 0.04;
+    g.fillRect(x - r * 0.42, top - r * 0.08, r * 0.84, r * 0.3);
+    g.strokeRect(x - r * 0.42, top - r * 0.08, r * 0.84, r * 0.3);
+    for (const [dx, dy, rr] of [[-0.34, -0.22, 0.26], [0.34, -0.22, 0.26], [0, -0.38, 0.32]]) {
+      g.beginPath();
+      g.arc(x + dx * r, top + dy * r, rr * r, 0, TAU);
+      g.fill();
+      g.stroke();
+    }
+    g.fillRect(x - r * 0.4, top - r * 0.3, r * 0.8, r * 0.24);
   }
   g.restore();
 }
