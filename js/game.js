@@ -123,7 +123,7 @@ function startGame(mode, o = {}) {
     };
   me.onCounter = () => react(0, 1, 1200);
   me.onSend = (t) => {
-    if (t < 6) me.say(ITEMS[t][0] + ' 공격!');
+    if (HIT_ITEM[t] != null) me.say(ITEMS[HIT_ITEM[t]][0] + ' 공격!');
     if (op) {
       op.suffer(t);
       if (!two) {
@@ -141,7 +141,7 @@ function startGame(mode, o = {}) {
   };
   if (op)
     op.onSend = (t) => {
-      if (t < 6) op.say(ITEMS[t][0] + ' 공격!');
+      if (HIT_ITEM[t] != null) op.say(ITEMS[HIT_ITEM[t]][0] + ' 공격!');
       me.suffer(t);
       if (mode === 'ai' && Math.random() < 0.6) showBubble('bub1', (Math.random() * 3) | 0);
     };
@@ -525,7 +525,7 @@ for (const i of [1, 2]) {
     const r = c.getBoundingClientRect();
     let x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     if (i === 2 && !isLandscape()) x = 1 - x; // 위쪽 판은 뒤집혀 있다
-    b.aim(x * b.W);
+    b.aim(b.steerX(x * b.W));
     if (id !== null) b.dx = b.x; // 손가락을 대고 있으면 지연 없이 바로 따라온다
   };
   area.addEventListener('pointerdown', (e) => {
@@ -721,7 +721,7 @@ function tickGame(dt) {
   if (op) op.trail = me.score - op.score > 60;
   const mv = (b, l, r) => {
     const d = (heldKeys.has(r) ? 1 : 0) - (heldKeys.has(l) ? 1 : 0);
-    if (d) b.aim(b.x + d * dt * 330);
+    if (d) b.aim(b.x + (b.flip > 0 ? -d : d) * dt * 330);
   };
   mv(me, 'KeyA', 'KeyD');
   mv(mode === 'local' ? op : me, 'ArrowLeft', 'ArrowRight');

@@ -26,6 +26,9 @@ const BALANCE = {
   spPerMerge: 4, // 필살 게이지: 합칠 때마다 기본
   spPerSize: 3, // 귤보다 한 단계 클수록 더
   spPerSeed: 3, // 수박씨를 받을 때마다(지는 쪽이 더 빨리 찬다)
+  melonAttack: 6, // 대전: 멜론을 만들면 수박씨 6개 + 필살 게이지 가득
+  melonFever: 8, // 피버 중 멜론
+  watermelonAttack: 10, // 대전: 수박 대폭발(수박씨 10개 + 상대 판 흔들기 + 내 판 정리 + 필살·피버)
 };
 /* 판 이벤트(2·3라운드): rain 과일비, tilt 기울어진 판, small 꼬마 과일 축제, slip 미끌미끌 */
 const MAX_SPEED = 760; // 합칠 때 주변 과일이 튕겨 나가지 않게 막는 최고 속도(px/초)
@@ -84,6 +87,7 @@ class Board {
         magnet: 0, // 수박 쿵: 같은 과일끼리 끌어당기는 남은 시간
         luck: 0, // 복숭아 행운: 남은 행운 과일 수
         guard: 0, // 멜론 철벽 남은 시간
+        flip: 0, // 거꾸로: 조준이 좌우 반대인 남은 시간
         wobble: 0, // 블루베리 연막: 조준이 흔들리는 남은 시간
         blind: 0, // 블루베리 연막: 다음 과일이 안 보이는 남은 시간
         evT: 0, // 이벤트 시계
@@ -222,7 +226,8 @@ class Board {
   get need() {
     return this.trail ? BALANCE.itemEveryBehind : BALANCE.itemEvery;
   }
-  /** 아이템 0 폭탄, 1 무지개, 2 흔들기는 나에게, 3 안개, 4 얼음, 5 거대 사과는 상대에게 */
+  /** 아이템 0 폭탄, 1 무지개, 2 흔들기, 6 자석, 7 마법봉은 나에게,
+   *  3 안개, 4 얼음, 5 거대 사과, 8 거꾸로, 9 씨앗 대포는 상대에게 */
   use(i) {
     const t = this.items[i];
     if (t == null || this.dead || this.frozen || (t < 2 && this.cur >= SEED)) return false;
@@ -234,7 +239,17 @@ class Board {
       for (const f of this.fs)
         this.push(f, f.vx + (Math.random() - 0.5) * 700, f.vy - 260 - Math.random() * 340);
       this.say('흔들흔들!');
-    } else this.onSend?.(t);
+    } else if (t === 6) {
+      this.magnet = 5;
+      this.say('자석 발동!');
+    } else if (t === 7) {
+      const n = this.growSmallest(3);
+      this.say(n ? '마법봉 뿅!' : '키울 과일이 없어요');
+    } else if (t === 9) {
+      this.sent += 4;
+      this.onAtk?.(4);
+      this.label(this.W / 2, this.line + 60, '씨앗 4개 발사!');
+    } else this.onSend?.(ITEM_HIT[t]);
     this.aim(this.x);
     if (this.snd) {
       sfx('use');
@@ -281,6 +296,38 @@ class Board {
     this.snd && sfx('special');
     return true;
   }
+  /** 마법봉: 가장 작은 과일 n개를 한 단계 키운다(수박씨, 수박은 빼고) */
+  growSmallest(n) {
+    const small = this.fs.filter((f) => f.l <= 9 && !f.gone).sort((a, b) => a.l - b.l).slice(0, n);
+    for (const f of small) {
+      const g = this.add(f.l + 1, f.x, f.y - 2);
+      g.age = f.age;
+      g.z = 0.6;
+      this.remove(f);
+      this.burst(f.x, f.y, 12, '#ffd84a', 7, '#ffffff');
+    }
+    this.fs = this.fs.filter((f) => !f.gone);
+    return small.length;
+  }
+  /** 거꾸로를 맞았을 때 손가락 위치를 좌우 반대로 바꾼다 */
+  steerX(x) {
+    return this.flip > 0 ? this.W - x : x;
+  }
+  /** 수박 대폭발: 내 판의 수박씨와 작은 과일(블루베리·체리·딸기)을 치우고, 떨어질 예정인 씨도 없앤다 */
+  bigClean(x, y) {
+    let n = 0;
+    for (const f of this.fs)
+      if (!f.gone && (f.l === SEED || f.l <= 2)) {
+        this.remove(f);
+        n++;
+        this.burst(f.x, f.y, 14, f.l === SEED ? '#8b7465' : FRUITS[f.l][3], 6, '#ffd84a');
+      }
+    this.fs = this.fs.filter((f) => !f.gone);
+    this.pend = 0;
+    this.score += n * 3;
+    if (n) this.label(x, y + 40, `판 정리 ${n}개`);
+    return n;
+  }
   /** 체리 짝꿍: 같은 과일끼리 가장 가까운 쌍을 큰 과일부터 n쌍 바로 합친다 */
   pairUp(n) {
     let done = 0;
@@ -324,7 +371,7 @@ class Board {
   suffer(t) {
     if (this.dead) return;
     // 자두 방패: 방해를 그대로 되돌려 보낸다
-    if (this.shield > 0 && t >= 3 && t <= 8) {
+    if (this.shield > 0 && t >= 3 && t <= 10) {
       this.label(this.W / 2, this.line + 60, '반사!');
       this.snd && sfx('shield');
       if (t === 6) {
@@ -338,6 +385,22 @@ class Board {
       this.shake = 0.9;
       for (const f of this.fs) this.push(f, f.vx + (Math.random() - 0.5) * 260, f.vy - 120 - Math.random() * 160);
       this.say('귤 폭죽을 맞았어요!');
+      this.snd && sfx('hit');
+      return;
+    }
+    if (t === 10) {
+      this.flip = 6;
+      this.say('조준이 거꾸로!');
+      this.shake = 0.25;
+      this.snd && sfx('hit');
+      return;
+    }
+    if (t === 9) {
+      // 상대의 수박 대폭발: 판이 크게 흔들린다(수박씨는 따로 온다)
+      this.shake = 1;
+      this.flash = 0.3;
+      for (const f of this.fs) if (!f.body.isStatic) this.push(f, f.vx + (Math.random() - 0.5) * 320, f.vy - 160 - Math.random() * 200);
+      this.say('수박 대폭발을 맞았어요!');
       this.snd && sfx('hit');
       return;
     }
@@ -473,7 +536,9 @@ class Board {
     }
     if (++this.mg >= this.need && this.items.length < 3) {
       this.mg = 0;
-      this.items.push((Math.random() * (this.solo ? 3 : 6)) | 0);
+      // 혼자 하기는 나에게 쓰는 아이템만(폭탄, 무지개, 흔들기, 자석, 마법봉)
+      const pool = this.solo ? [0, 1, 2, 6, 7] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      this.items.push(pool[(Math.random() * pool.length) | 0]);
       this.snd &&
         setTimeout(() => sfx('item'), 160);
     }
@@ -505,6 +570,25 @@ class Board {
     if (this.solo) n = 0;
     if (this.ch >= 0 && !this.solo)
       this.sp = Math.min(100, this.sp + BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3));
+    // 대전 특혜: 멜론과 수박은 만들기 어려운 만큼 크게 보상한다
+    if (!this.solo && L === 9) {
+      n = this.fever > 0 ? BALANCE.melonFever : BALANCE.melonAttack;
+      if (this.ch >= 0) this.sp = 100;
+      this.label(x, y - rr * 0.4 - 32, this.ch >= 0 ? '멜론 보너스! 필살기 준비' : '멜론 보너스!');
+    }
+    if (!this.solo && L >= 10) {
+      n = BALANCE.watermelonAttack;
+      this.bigClean(x, y);
+      if (this.ch >= 0) this.sp = 100;
+      this.gauge = 0;
+      this.fever = 8;
+      this.onSend?.(9);
+      this.say('수박 대폭발!');
+      this.fx.push({ ring: 1, x, y, r: this.W * 0.7, t: 0, life: 0.8, c: '#ffd84a' });
+      this.flash = 0.6;
+      this.shake = 0.6;
+      this.snd && sfx('fever');
+    }
     if (n) {
       const blocked = Math.min(n, this.pend),
         counter = blocked > 0 && this.pt >= BALANCE.counterFrom; // 떨어지기 직전에 막으면 반격
@@ -576,6 +660,7 @@ class Board {
     this.shield -= dt;
     this.magnet -= dt;
     this.guard -= dt;
+    this.flip -= dt;
     this.wobble -= dt;
     this.blind -= dt;
     if (!this.frozen && !this.dead && this.event) {

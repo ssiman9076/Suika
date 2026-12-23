@@ -782,7 +782,7 @@ function readOpp() {
     for (const q of p.x.slice(-8))
       if (Array.isArray(q) && q[0] > game.rx) {
         game.rx = +q[0];
-        if (q[1] >= 3 && q[1] <= 8) game.me.suffer(q[1]);
+        if (q[1] >= 3 && q[1] <= 10) game.me.suffer(q[1]);
         else if (q[1] >= 20 && q[1] < 20 + CHARS.length) {
           // 상대가 필살기를 썼다
           cutIn(q[1] - 20, 'op');

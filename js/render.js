@@ -350,6 +350,16 @@ function drawBoard(c, b, name) {
     g.stroke();
     g.globalAlpha = 1;
   }
+  // 거꾸로: 위쪽에 주황 화살표 띠
+  if (b.flip > 0) {
+    const q = Math.min(1, b.flip, 6.3 - b.flip);
+    g.globalAlpha = 0.85 * q;
+    g.fillStyle = '#ff8f12';
+    g.font = gameFont(16);
+    g.textAlign = 'center';
+    g.fillText('⇄ 조준 거꾸로 ' + Math.ceil(b.flip) + '초', b.W / 2, b.line + 26);
+    g.globalAlpha = 1;
+  }
   // 멜론 철벽: 선 위에 초록 철벽
   if (b.guard > 0) {
     const q = Math.min(1, b.guard, 7.3 - b.guard);

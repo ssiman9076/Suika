@@ -113,7 +113,7 @@ test('혼자 하기에서는 수박씨를 보내지 않고 공격 아이템도 �
     b.fs = [];
   }
   assert.equal(sent, 0);
-  assert.ok(b.items.length > 0 && b.items.every((t) => t < 3));
+  assert.ok(b.items.length > 0 && b.items.every((t) => [0, 1, 2, 6, 7].includes(t)));
 });
 
 test('피버 타임에는 점수가 2배다', () => {
@@ -176,22 +176,19 @@ test('쿨타임이 끝나기 직전에 누르면 끝나는 순간 떨어진다',
   assert.equal(b.fs.length, 2);
 });
 
-test('한 번에 보내는 수박씨는 6개를 넘지 않는다(수박끼리는 8개)', () => {
+test('한 번에 보내는 수박씨는 6개를 넘지 않고, 수박 대폭발만 10개', () => {
   const b = new Board(360, 520, 1);
   const sent = [];
   b.onAtk = (n) => sent.push(n);
-  b.fever = 8;
-  b.combo = 9;
-  b.ct = 1;
-  b.add(9, 120, 440);
-  b.add(9, 240, 440);
-  run(b, 1);
-  b.fs.forEach((f) => b.remove(f));
-  b.fs = [];
-  b.add(10, 110, 410);
-  b.add(10, 250, 410);
-  run(b, 1);
-  assert.deepEqual(sent, [6, 8]);
+  for (const l of [7, 9, 10]) {
+    b.fever = 8;
+    b.combo = 9;
+    b.ct = 1;
+    b.merge(b.add(l, 120, 440), b.add(l, 240, 440));
+    b.fs.forEach((f) => b.remove(f));
+    b.fs = [];
+  }
+  assert.equal(JSON.stringify(sent), '[6,10,10]');
 });
 
 test('떨어진 수박씨는 12초 뒤 블루베리로 익는다', () => {
@@ -366,4 +363,72 @@ test('자두 방패는 새 필살기 공격(쪼그리, 연막)도 되돌려 보�
   b.suffer(8);
   assert.deepEqual(back, [7, 8]);
   assert.equal(b.wobble, 0);
+});
+
+test('대전에서 멜론을 만들면 수박씨 6개와 필살 게이지 가득', () => {
+  const b = new Board(360, 520, 3, { ch: 0 });
+  let sent = 0;
+  b.onAtk = (n) => (sent += n);
+  b.merge(b.add(8, 150, 480), b.add(8, 230, 480));
+  assert.equal(sent, 6);
+  assert.equal(b.sp, 100);
+});
+
+test('대전에서 수박을 만들면 대폭발: 수박씨 10개, 상대 흔들기, 내 판 정리, 피버', () => {
+  const b = new Board(360, 520, 3, { ch: 1 });
+  let sent = 0,
+    hit = [];
+  b.onAtk = (n) => (sent += n);
+  b.onSend = (t) => hit.push(t);
+  b.add(SEED, 40, 480);
+  b.add(1, 320, 480);
+  b.add(5, 300, 400);
+  b.pend = 5;
+  b.merge(b.add(9, 120, 440), b.add(9, 240, 440));
+  assert.equal(sent, 10);
+  assert.equal(JSON.stringify(hit), '[9]');
+  assert.equal(b.pend, 0);
+  assert.equal(b.fs.filter((f) => f.l === SEED || f.l === 1).length, 0);
+  assert.equal(b.fs.filter((f) => f.l === 5).length, 1);
+  assert.ok(b.fever > 7 && b.sp === 100);
+});
+
+test('혼자 하기에서는 멜론·수박 특혜 없이 점수만 쌓인다', () => {
+  const b = new Board(360, 520, 3, { solo: true });
+  let sent = 0;
+  b.onAtk = (n) => (sent += n);
+  b.merge(b.add(9, 120, 440), b.add(9, 240, 440));
+  assert.equal(sent, 0);
+  assert.ok(!(b.fever > 0));
+});
+
+test('새 아이템: 자석, 마법봉, 거꾸로, 씨앗 대포', () => {
+  const me = new Board(360, 520, 3),
+    op = new Board(360, 520, 4);
+  let sent = 0;
+  me.onSend = (t) => op.suffer(t);
+  me.onAtk = (n) => (sent += n);
+  me.items = [6, 7, 8, 9];
+  for (const [l, x] of [[0, 40], [1, 120], [2, 200], [5, 300]]) me.add(l, x, 480);
+  assert.ok(me.use(0));
+  assert.equal(me.magnet, 5);
+  assert.ok(me.use(0));
+  assert.equal(JSON.stringify(me.fs.map((f) => f.l).sort((a, b) => a - b)), '[1,2,3,5]');
+  assert.ok(me.use(0));
+  assert.equal(op.flip, 6);
+  assert.equal(op.steerX(100), 260);
+  assert.ok(me.use(0));
+  assert.equal(sent, 4);
+});
+
+test('혼자 하기에는 상대에게 쓰는 아이템이 나오지 않는다', () => {
+  const b = new Board(360, 520, 3, { solo: true });
+  for (let i = 0; i < 200; i++) {
+    b.items = [];
+    b.mg = 99;
+    b.merge(b.add(0, 100, 480), b.add(0, 130, 480));
+    assert.ok([0, 1, 2, 6, 7].includes(b.items[0]), `아이템 ${b.items[0]}`);
+    b.fs.forEach((f) => b.remove(f));
+    b.fs = [];
+  }
 });

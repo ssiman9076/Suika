@@ -334,6 +334,10 @@ const ITEMS = [
   ['안개', '상대 판을 6초 동안 가려요'],
   ['얼음', '상대 판 과일이 6초 동안 꽁꽁 얼어요'],
   ['거대 사과', '상대 다음 과일이 커다래져요'],
+  ['자석', '5초 동안 같은 과일끼리 끌어당겨요'],
+  ['마법봉', '내 판의 가장 작은 과일 3개를 한 단계 키워요'],
+  ['거꾸로', '상대 조준이 6초 동안 좌우 반대로 움직여요'],
+  ['대포', '상대에게 수박씨 4개를 바로 날려요'],
 ];
 const drawItemIcon = (c, t) => {
   if (t < 2) return drawIcon(c, t ? RAIN : BOMB);
@@ -357,6 +361,83 @@ const drawItemIcon = (c, t) => {
     drawFruit(g, 4, 50, 50, 25, 0.3, {
       m: 2,
     });
+  }
+  if (t === 6) {
+    // 파란 U자 자석
+    g.lineWidth = 16;
+    g.strokeStyle = '#2f6fe0';
+    g.beginPath();
+    g.arc(50, 46, 22, Math.PI, 0, true);
+    g.moveTo(28, 46);
+    g.lineTo(28, 24);
+    g.moveTo(72, 46);
+    g.lineTo(72, 24);
+    g.stroke();
+    g.strokeStyle = '#dfe4ee';
+    g.beginPath();
+    g.moveTo(28, 30);
+    g.lineTo(28, 20);
+    g.moveTo(72, 30);
+    g.lineTo(72, 20);
+    g.stroke();
+  }
+  if (t === 7) {
+    // 별 마법봉
+    g.lineWidth = 8;
+    g.strokeStyle = '#7a4fd6';
+    g.beginPath();
+    g.moveTo(26, 78);
+    g.lineTo(56, 44);
+    g.stroke();
+    g.fillStyle = '#ffd84a';
+    g.strokeStyle = '#e0a400';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI * 2) / 10 - Math.PI / 2,
+        q = i % 2 ? 9 : 22;
+      g.lineTo(64 + Math.cos(a) * q, 36 + Math.sin(a) * q);
+    }
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  if (t === 8) {
+    // 서로 엇갈린 화살표
+    g.lineWidth = 9;
+    g.strokeStyle = '#ff8f12';
+    for (const [y, d] of [[36, 1], [64, -1]]) {
+      const a = 50 - d * 26,
+        b = 50 + d * 26;
+      g.beginPath();
+      g.moveTo(a, y);
+      g.lineTo(b, y);
+      g.moveTo(b - d * 12, y - 11);
+      g.lineTo(b, y);
+      g.lineTo(b - d * 12, y + 11);
+      g.stroke();
+    }
+  }
+  if (t === 9) {
+    // 대포와 날아가는 수박씨
+    g.fillStyle = '#4a4f63';
+    g.save();
+    g.translate(42, 58);
+    g.rotate(-0.5);
+    g.beginPath();
+    g.roundRect ? g.roundRect(-18, -12, 44, 24, 10) : g.rect(-18, -12, 44, 24);
+    g.fill();
+    g.restore();
+    g.fillStyle = '#7a5a43';
+    g.beginPath();
+    g.arc(34, 74, 10, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#3b2a20';
+    for (const [x, y] of [[70, 30], [82, 44], [62, 18]]) {
+      g.beginPath();
+      g.ellipse(x, y, 5, 8, 0.6, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   if (t === 3) {
     g.fillStyle = '#e9ecf8';
