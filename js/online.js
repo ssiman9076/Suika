@@ -29,10 +29,16 @@ const peerLink = {
     onPeers([...this.P.values()]);
   },
   seq: 0,
+  heard: new Map(), // 상대별로 마지막으로 받은 시각
+  rtt: new Map(), // 상대별 왕복 지연(ms)
   lastQ: new Map(), // 상대별로 마지막으로 받은 상태 번호(늦게 온 옛 상태는 버린다)
   presence(p) {
     for (const k in p) p[k] === null ? delete this.mine[k] : (this.mine[k] = p[k]);
     this.mine.q = ++this.seq;
+    // 지연 재기: 내 시각을 보내고, 상대가 보낸 시각은 '받은 뒤 지난 시간'과 함께 되돌려 준다
+    const now = Date.now();
+    this.mine.ts = now;
+    this.mine.te = Object.fromEntries([...this.heard].map(([id, [t, at]]) => [id, [t, now - at]]));
     if (this.id)
       this.P.set(this.id, {
         peer: this.id,
@@ -56,6 +62,8 @@ const peerLink = {
     clearTimeout(this.rd);
     this.redialing = false;
     this.lastQ.clear();
+    this.heard.clear();
+    this.rtt.clear();
     for (const c of cs) c.bye?.();
     this.mq = null;
     this.id = '';
@@ -105,6 +113,13 @@ const peerLink = {
     const q = +d.q || 0;
     if (q && q <= (this.lastQ.get(id) || 0)) return; // 중복되거나 늦게 온 상태
     if (q) this.lastQ.set(id, q);
+    const now = Date.now(),
+      back = d.te?.[this.id];
+    if (+d.ts) this.heard.set(id, [+d.ts, now]);
+    if (Array.isArray(back)) {
+      const ms = now - back[0] - back[1];
+      if (ms >= 0 && ms < 20000) this.rtt.set(id, Math.round((this.rtt.get(id) ?? ms) * 0.7 + ms * 0.3));
+    }
     const first = !this.P.has(id);
     this.P.set(id, {
       peer: id,
@@ -364,8 +379,7 @@ setInterval(() => {
   for (const c of [...peerLink.conns]) {
     if (c.put) continue;
     if (now - (c.sentAt || 0) > 1000 && c.open) {
-      c.send(peerLink.mine);
-      c.sentAt = now;
+      peerLink.presence({}); // 시각을 새로 넣어 모두에게 보낸다
     }
     if (now - (c.lastIn || now) > 7000) {
       try {
@@ -380,13 +394,15 @@ setInterval(() => {
   if (view !== 'wait') return;
   const p = peerLink.peer,
     c = [...peerLink.conns][0];
+  const ms = c && peerLink.rtt.get(c.peer);
   $('nst').textContent =
     '연결 상태: ' +
     (c
       ? c.put
         ? '중계로 연결됨'
         : '직접 연결됨'
-      : '접속 ' + (p?.open ? '됨' : '안 됨') + ' · 중계 ' + (peerLink.up?.() || '0'));
+      : '접속 ' + (p?.open ? '됨' : '안 됨') + ' · 중계 ' + (peerLink.up?.() || '0')) +
+    (ms != null ? ` · 지연 ${ms}ms${ms > 400 ? ' (조금 느려요)' : ''}` : '');
 }, 700);
 const GRACE = 20000; // 말없이 끊긴 상대를 기다리는 시간
 function graceCheck(now) {
@@ -418,7 +434,7 @@ function syncRoster() {
   const roster = match.guests.map((id) => {
       const p = findPeer(id)?.presence;
       const old = peerLink.mine.roster?.find((r) => r.id === id);
-      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), r: p.rdy ? 1 : 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
+      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
     }),
     k = JSON.stringify(roster);
   if (k !== match.rosterKey) {
@@ -474,11 +490,14 @@ const clean = {
   out: null,
   at: null,
   rdy: null,
+  rv: null,
+  c: null,
   g: null,
   s: null,
   b: null,
   a: null,
   d: null,
+  dq: null,
   f: null,
   x: null,
   e: null,
@@ -525,6 +544,7 @@ const hostRoom = () => {
     ...clean,
     nick: myNick(),
     m: 'host',
+    bs: getBest('solo'),
     gm: match.gm,
     round: 0,
     ch: myChar,
@@ -602,6 +622,7 @@ function joinRoom(id) {
     ...clean,
     nick: myNick(),
     m: 'join',
+    bs: getBest('solo'),
     to: id,
     ch: myChar,
     rdy: false,
@@ -621,7 +642,7 @@ function waitSeats() {
   const p = h?.presence;
   return [
     me,
-    { n: nickOf(h), c: charOf(p), h: true, l: !p },
+    { n: nickOf(h), c: charOf(p), h: true, l: !p, v: p?.rv },
     ...(Array.isArray(p?.roster) ? p.roster : []).filter((r) => r && r.id !== peerLink.id).slice(0, PARTY_MAX - 2),
   ];
 }
@@ -647,8 +668,8 @@ function waitDraw(msg) {
     $('d' + i).classList.toggle('off', !q);
     drawChar($('dc' + i), q ? Math.min(CHARS.length - 1, Math.max(0, q.c | 0)) : (i * 2) % CHARS.length, q ? 1 : 0);
     $('n' + i).textContent = q ? String(q.n).slice(0, 10) + (q.me ? ' (나)' : '') + '\n' + CHARS[Math.min(CHARS.length - 1, Math.max(0, q.c | 0))].name : '빈자리';
-    $('r' + i).textContent = !q ? '' : q.l ? '다시 연결 중' : q.h ? '방장' : q.r ? '준비 완료' : '고르는 중';
-    $('r' + i).className = q && !q.h && q.r ? 'on' : '';
+    $('r' + i).textContent = !q ? '' : q.l ? '다시 연결 중' : q.v ? '복수전 신청!' : q.h ? '방장' : q.r ? '준비 완료' : '고르는 중';
+    $('r' + i).className = q && q.v ? 'on rv' : q && !q.h && q.r ? 'on' : '';
   }
   $('wTitle').textContent = ok
     ? host && friends > 1
@@ -690,8 +711,13 @@ function waitDraw(msg) {
           : peerLink.mine.rdy
             ? '방장이 시작하면 대전이 시작돼요'
             : '과일 친구를 고르고 준비 완료를 눌러 주세요');
-  const rec = friends === 1 && !msg && friendRecord(seats[1].n);
-  if (rec && rec.some(Boolean)) $('wSub').textContent += ` · 이 친구와 ${recordText(rec)}`;
+  const card = $('duoCard'),
+    e = friends === 1 && store.get('suika-rec', {})[seats[1].n];
+  card.hidden = !e;
+  if (e) friendCard(card, `${seats[1].n}님과`, e);
+  const his = friends === 1 && findPeer(host ? match.guests[0] : match.to)?.presence.bs | 0;
+  $('bests').hidden = !his;
+  if (his) $('bests').textContent = `혼자 하기 최고 기록 · 나 ${getBest('solo')}점, ${seats[1].n} ${his}점`;
 }
 /** 이 방에서 할 게임. 친구는 방장이 고른 것을 따른다 */
 function roomGame() {
@@ -729,6 +755,7 @@ function hostStart() {
     round: match.round,
     seats, // 이번 게임에 들어가는 사람들(자리 순서 = 공격 순서)
     pl: 1,
+    rv: null,
     gm: 'suika',
     ms: null,
     mrl: null,
@@ -747,6 +774,7 @@ function hostStart() {
     b: '',
     a: 0,
     d: null,
+    dq: null,
     f: null,
     x: null,
     e: null,
@@ -839,6 +867,7 @@ function guestStart(h, seats, r) {
       .map((q) => ({ id: q.id, n: nickOf({ presence: { nick: q.n } }), c: charOf({ ch: q.c }) }));
   match.round = r;
   sendState({
+    rv: null,
     rdy: false, // 시작되면 다음 경기를 위해 준비를 푼다
     g: r,
     s: 0,
@@ -846,6 +875,7 @@ function guestStart(h, seats, r) {
     a: 0,
     at: null,
     d: null,
+    dq: null,
     f: null,
     x: null,
     e: null,
@@ -885,6 +915,7 @@ function readOpp() {
   const p = findPeer(match.host ? match.guest : match.to)?.presence;
   if (!p || p.g !== match.round || !game) return null;
   game.rs = Math.max(0, Math.min(999999, p.s | 0));
+  if (Array.isArray(p.c)) game.rc = p.c;
   const a = Math.min(9999, p.a | 0);
   if (a > game.ra) {
     const n = Math.min(40, a - game.ra);
@@ -923,6 +954,7 @@ function tickOnline(now) {
   // 매 틱
   const b = game.me,
     over = game.t >= LIMIT;
+  if (b.dead) game.deadT ??= +game.t.toFixed(2);
   if (now - lastSentAt > 100 || (b.dead && !game.sd)) {
     lastSentAt = now;
     if (b.dead) game.sd = true;
@@ -932,8 +964,10 @@ function tickOnline(now) {
       b: b.pack(),
       a: b.sent,
       x: game.xs,
+      c: [b.merges, b.made[9], b.made[10]], // 함께 미션에 쓰는 내 기록
       v: b.fever > 0 ? 1 : null,
       d: b.dead ? 1 : null,
+      dq: game.deadT ?? null, // 탈락한 시각(게임 시계)
       f: over || b.dead ? 1 : null,
     });
   }
@@ -944,8 +978,15 @@ function tickOnline(now) {
   if (match.host) {
     let w = null,
       y = 0;
-    if (b.dead) w = 'g';
-    else if (p?.d) w = 'h';
+    if (b.dead || p?.d) {
+      // 거의 동시에 끝났을 수 있으니 상대 소식을 잠깐 기다렸다가 먼저 끝난 쪽을 진 것으로 한다
+      game.judgeAt ??= now + Math.min(1200, 350 + (peerLink.rtt.get(match.guest) || 0));
+      if (now >= game.judgeAt || (b.dead && p?.d)) {
+        if (!(b.dead && p?.d)) w = b.dead ? 'g' : 'h';
+        else if (!Number.isFinite(p.dq)) w = 'g';
+        else w = Math.abs(p.dq - game.deadT) < 0.3 ? 't' : p.dq > game.deadT ? 'g' : 'h';
+      }
+    }
     else if (over && (p?.f || game.t > LIMIT + 2)) {
       y = 1;
       w = b.score === game.rs ? 't' : b.score > game.rs ? 'h' : 'g';

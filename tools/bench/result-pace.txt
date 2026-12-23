@@ -1,0 +1,8 @@
+{} idle A승 100% 중간 202초
+{} pace A승 100% 중간 131초
+{} skill A승 60% 중간 137초
+{"holdMax":5,"relief":2,"seedRipe":20} skill A승 70% 중간 181초
+{"holdMax":5,"relief":2,"seedRipe":20} pace A승 57% 중간 216초
+{"holdMax":5,"relief":2,"seedRipe":20} idle A승 25% 중간 305초
+{"holdMax":5,"relief":2.5,"seedRipe":20,"attackPower":1.5,"maxPending":24} skill A승 50% 중간 158초
+{"holdMax":5,"relief":2.5,"seedRipe":20,"attackPower":1.5,"maxPending":24} pace A승 50% 중간 229초

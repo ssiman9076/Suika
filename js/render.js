@@ -15,9 +15,47 @@ new MutationObserver(readColors).observe(document.documentElement, {
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', readColors);
 const gameFont = (n) => `400 ${n}px Jua,Pretendard,"Apple SD Gothic Neo",sans-serif`;
 const backdropCache = new Map();
+// 계절마다 다른 색: 하늘 위, 하늘 아래, 먼 언덕, 가운데 언덕, 가까운 언덕
+const BACK = {
+  summer: ['#cfeaff', '#fff4e2', '#d9f2cf', '#c0e8b8', '#a6dba0'],
+  spring: ['#d6ecff', '#ffeef3', '#ffe0ea', '#d5efc4', '#b5e0a3'],
+  autumn: ['#dfeaf6', '#fff0d9', '#f9dcae', '#f3c387', '#e0a264'],
+  winter: ['#cfe0f5', '#f4f7ff', '#e6eefb', '#f3f7ff', '#ffffff'],
+  love: ['#ffd9e6', '#fff3ee', '#ffd0de', '#ffc0d2', '#ffaec6'],
+};
+/** 계절에 맞춰 눈, 꽃잎, 낙엽, 하트가 조금씩 내린다. 과일 뒤에 그린다 */
+function drawWeather(g, b) {
+  const th = themeNow();
+  if (th === 'summer' || !OPT.fx || perf.low || reducedMotion.matches) return;
+  const col = { spring: '#ffb7cd', autumn: '#e8893a', winter: '#ffffff', love: '#ff7fa5' }[th];
+  g.fillStyle = col;
+  g.globalAlpha = 0.75;
+  for (let i = 0; i < 14; i++) {
+    const sp = 16 + (i % 5) * 6,
+      y = (i * 61 + b.t * sp) % (b.H + 20) - 10,
+      x = ((i * 97) % b.W) + Math.sin(b.t * 0.7 + i) * 16,
+      r = 2.4 + (i % 3);
+    g.save();
+    g.translate(x, y);
+    g.rotate(b.t * 0.6 + i);
+    g.beginPath();
+    if (th === 'winter') g.arc(0, 0, r, 0, TAU);
+    else if (th === 'love') {
+      g.rotate(-(b.t * 0.6 + i));
+      g.moveTo(0, r * 1.6);
+      g.bezierCurveTo(-r * 2.6, -r * 0.4, -r, -r * 2, 0, -r * 0.6);
+      g.bezierCurveTo(r, -r * 2, r * 2.6, -r * 0.4, 0, r * 1.6);
+    } else g.ellipse(0, 0, r * 1.8, r * 0.9, 0, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+  g.globalAlpha = 1;
+}
 function backdrop(W, H) {
   const dark = COLORS.bg === '#1b1a2b',
-    k = W + 'x' + H + dark;
+    th = themeNow(),
+    pal = BACK[th] || BACK.summer,
+    k = W + 'x' + H + dark + th;
   if (backdropCache.has(k)) return backdropCache.get(k);
   if (backdropCache.size > 8) backdropCache.clear();
   const c = document.createElement('canvas');
@@ -26,8 +64,8 @@ function backdrop(W, H) {
   const g = c.getContext('2d');
   g.scale(2, 2);
   const s = g.createLinearGradient(0, 0, 0, H);
-  s.addColorStop(0, dark ? '#23264a' : '#cfeaff');
-  s.addColorStop(0.75, dark ? '#453a68' : '#fff4e2');
+  s.addColorStop(0, dark ? '#23264a' : pal[0]);
+  s.addColorStop(0.75, dark ? '#453a68' : pal[1]);
   g.fillStyle = s;
   g.fillRect(0, 0, W, H);
   const o = (x, y, r, f) => {
@@ -72,9 +110,9 @@ function backdrop(W, H) {
     g.lineTo(W, H);
     g.fill();
   };
-  hill(H * 0.21, 20, 0, dark ? '#3e4a6e' : '#d9f2cf');
-  hill(H * 0.13, 14, 2.2, dark ? '#36526a' : '#c0e8b8');
-  hill(H * 0.05, 6, 4, dark ? '#2f5a5f' : '#a6dba0');
+  hill(H * 0.21, 20, 0, dark ? '#3e4a6e' : pal[2]);
+  hill(H * 0.13, 14, 2.2, dark ? '#36526a' : pal[3]);
+  hill(H * 0.05, 6, 4, dark ? '#2f5a5f' : pal[4]);
   backdropCache.set(k, c);
   return c;
 }
@@ -89,7 +127,6 @@ const at = (b, f) => {
   return [f.px + (f.x - f.px) * k, f.py + (f.y - f.py) * k, f.pa + (f.a - f.pa) * k];
 };
 function drawFruits(g, b) {
-  if (perf.low) b.fx = b.fx.filter((e, i) => !e.p || i % 2 === 0); // 파편을 절반만
   for (const e of b.fx)
     if (e.ghost) {
       const q = Math.min(1, e.t / e.life),
@@ -111,17 +148,44 @@ function drawFruits(g, b) {
   }
   g.globalAlpha = 1;
   const tx = b.dx,
-    ty = b.line - 30;
+    ty = b.line - 30,
+    eager = new Set(), // 곧 합쳐질 것 같아 기대하는 과일
+    touch = []; // 맞닿은 자리(그림자를 그린다)
+  for (let i = 0; i < b.fs.length; i++)
+    for (let j = i + 1; j < b.fs.length; j++) {
+      const p = b.fs[i],
+        q = b.fs[j],
+        R = p.r + q.r,
+        dx = q.x - p.x,
+        dy = q.y - p.y;
+      if (Math.abs(dx) > R + 22 || Math.abs(dy) > R + 22) continue;
+      const gap = Math.hypot(dx, dy) - R;
+      if (gap < 2) touch.push([p.x + (dx * p.r) / R, p.y + (dy * p.r) / R, Math.min(p.r, q.r), Math.atan2(dy, dx)]);
+      if (gap < 22 && p.l === q.l && p.l < SEED) eager.add(p), eager.add(q);
+    }
+  // 지금 조준한 자리에 같은 과일이 있으면 그 과일이 위를 보며 기대한다
+  if (!b.demo && !b.dead && !b.frozen && b.cool <= 0 && b.cur < SEED) {
+    const r = RADIUS[b.cur],
+      y = landingY(b, b.dx, r);
+    for (const f of b.fs) if (f.l === b.cur && Math.hypot(f.x - b.dx, f.y - y) < f.r + r + 6) eager.add(f);
+    b.match = eager.size > 0 && b.fs.some((f) => eager.has(f) && f.l === b.cur);
+  } else b.match = false;
   for (const f of b.fs) {
     const v = Math.hypot(f.vx, f.vy),
       m = b.dead
         ? 3
         : f.joy > 0
-          ? 1
+          ? f.l === 10 && f.joy > 0.6
+            ? 7
+            : 1
+          : f.ouch > 0
+            ? 5
           : b.over > 0.3 || (f.age > 1.4 && f.y - f.r < b.line + 26 && !b.demo)
             ? 3
             : v > 300
               ? 2
+              : eager.has(f)
+                ? 6
               : f.still > 8 && f.id % 3 === 0
                 ? 4
                 : 0;
@@ -131,11 +195,21 @@ function drawFruits(g, b) {
       sq = -Math.min(0.1, (v - 260) / 5000);
       n = Math.atan2(f.vy, f.vx);
     }
-    const d = Math.hypot(tx - f.x, ty - f.y) || 1,
+    // 보통은 떨어질 과일을 바라보고, 가끔은 옆에 있는 친구를 본다
+    let ex = tx,
+      ey = ty;
+    if ((b.t + f.id * 2.37) % 8 < 1.8) {
+      let near = 1e9;
+      for (const q of b.fs) {
+        const w = q === f ? 1e9 : (q.x - f.x) ** 2 + (q.y - f.y) ** 2;
+        if (w < near) (near = w), (ex = q.x), (ey = q.y);
+      }
+    }
+    const d = Math.hypot(ex - f.x, ey - f.y) || 1,
       ca = Math.cos(-f.a),
       sa = Math.sin(-f.a),
-      lx = ((tx - f.x) / d) * 5,
-      ly = ((ty - f.y) / d) * 5;
+      lx = ((ex - f.x) / d) * 5,
+      ly = ((ey - f.y) / d) * 5;
     if (sq < 0 && f.hit) sq *= 0.6;
     const [x, y, a] = at(b, f);
     drawFruit(g, f.l, x, y, f.r * Math.min(1.06, f.z), a, {
@@ -157,15 +231,56 @@ function drawFruits(g, b) {
       g.globalAlpha = 1;
     }
   }
+  // 맞닿은 자리의 부드러운 그림자: 과일이 서로 눌려 보인다
+  if (!perf.low) {
+    g.fillStyle = '#3a1d2a';
+    for (const [x, y, r, a] of touch) {
+      g.globalAlpha = 0.1;
+      for (const k of [1, 0.6]) {
+        g.beginPath();
+        g.ellipse(x, y, 3.2 * k, r * 0.42 * k, a, 0, TAU);
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+  }
   for (const e of b.fx) {
     if (e.ghost) continue;
-    if (e.p) {
+    if (e.star) {
+      if (e.t < 0) continue;
+      const q = e.t / e.life,
+        r = e.r * Math.sin(q * Math.PI);
+      g.fillStyle = '#fff';
+      g.strokeStyle = e.c;
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8 + q,
+          k = i % 2 ? r * 0.3 : r;
+        g.lineTo(e.x + Math.cos(a) * k, e.y + Math.sin(a) * k);
+      }
+      g.closePath();
+      g.stroke();
+      g.fill();
+    } else if (e.p && e.j) {
+      const q = e.t / e.life,
+        v = Math.hypot(e.vx, e.vy);
+      g.globalAlpha = 1 - q * q;
+      g.fillStyle = e.c;
+      g.beginPath();
+      g.ellipse(e.x, e.y, e.r * (1 - q * 0.4) * Math.min(2.2, 1 + v / 420), e.r * (1 - q * 0.4), Math.atan2(e.vy, e.vx), 0, TAU);
+      g.fill();
+    } else if (e.p) {
       const q = e.t / e.life;
       g.globalAlpha = 1 - q * q;
       g.fillStyle = e.c;
       g.beginPath();
       g.arc(e.x, e.y, e.r * (1 - q * 0.5), 0, TAU);
       g.fill();
+    } else if (e.fly) {
+      const q = e.t / e.life;
+      g.globalAlpha = 1 - q;
+      drawFruit(g, e.l, e.x, e.y - q * q * 260, e.r * (1 - q * 0.4), q * 5, { m: 2 });
     } else if (e.ring) {
       if (reducedMotion.matches) continue;
       const q = e.t / e.life;
@@ -196,7 +311,6 @@ function drawFruits(g, b) {
   }
 }
 /* 느린 폰 자동 절전: 화면이 2초 넘게 느리게 그려지면 해상도와 파편 수를 줄인다 */
-const perf = { low: false, avg: 16 };
 const fitCanvas = (c, w, h) => {
   const d = perf.low ? 1 : Math.min(2, devicePixelRatio || 1);
   c.style.width = w + 'px';
@@ -210,7 +324,8 @@ function drawBoard(c, b, name) {
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingQuality = 'high';
   g.drawImage(backdrop(b.W, b.H), 0, 0, b.W, b.H);
-  if (b.shake > 0 && !reducedMotion.matches)
+  drawWeather(g, b);
+  if (b.shake > 0 && OPT.shake && !reducedMotion.matches)
     g.translate((Math.sin(b.t * 70) * 4 * b.shake) / 0.3, 0);
   const warn = b.over > 0.3;
   if (warn) {
@@ -288,7 +403,7 @@ function drawBoard(c, b, name) {
           ? 0
           : Math.max(-0.4, Math.min(0.4, (b.x - x) * 0.012)) + Math.sin(b.t * 2.6) * 0.06,
         {
-          m: b.over > 0.3 ? 3 : 0,
+          m: b.over > 0.3 ? 3 : b.match ? 6 : 0,
           b: b.t % 3.1 < 0.13,
         },
       );
@@ -332,10 +447,20 @@ function drawBoard(c, b, name) {
     const label = { rain: '과일비', tilt: '기울어진 판', small: '꼬마 과일', slip: '미끌미끌' }[b.event];
     g.fillText(label + (b.event === 'tilt' && b.tilt ? (b.tilt > 0 ? ' →' : ' ←') : ''), b.W - 12, b.H - 12);
   }
+  // 곧 저절로 떨어진다: 들고 있는 과일 둘레의 고리가 줄어든다
+  const hold = b.holdLimit && b.held > b.holdLimit - 2 && b.cool <= 0 && !b.frozen && !b.dead ? (b.holdLimit - b.held) / 2 : 0;
+  if (hold > 0) {
+    const r = RADIUS[b.cur] + 7;
+    g.lineWidth = 5;
+    g.strokeStyle = hold < 0.5 ? '#e42950' : '#ff9d2e';
+    g.beginPath();
+    g.arc(b.dx + (b.wobbleX?.() || 0), b.line - RADIUS[b.cur] - 8, r, -TAU / 4, -TAU / 4 + TAU * hold);
+    g.stroke();
+  }
   drawFruits(g, b);
   // 자두 방패: 판 위쪽을 덮는 반짝이는 보라색 막
   if (b.shield > 0) {
-    const q = Math.min(1, b.shield, 8.3 - b.shield),
+    const q = Math.min(1, b.shield, 6.3 - b.shield),
       p = 0.5 + 0.5 * Math.sin(b.t * 6);
     g.globalAlpha = 0.22 * q;
     g.fillStyle = '#b27bff';
@@ -362,7 +487,7 @@ function drawBoard(c, b, name) {
   }
   // 멜론 철벽: 선 위에 초록 철벽
   if (b.guard > 0) {
-    const q = Math.min(1, b.guard, 7.3 - b.guard);
+    const q = Math.min(1, b.guard, 8.3 - b.guard);
     g.globalAlpha = (0.55 + 0.25 * Math.sin(b.t * 8)) * q;
     g.fillStyle = '#3fae6a';
     for (let x = 0; x < b.W; x += 26) {
@@ -437,9 +562,33 @@ function drawBoard(c, b, name) {
     }
     g.globalAlpha = 1;
   }
-  if (b.combo >= 3 && b.ct > 0 && !reducedMotion.matches) {
+  // 콤보 숫자: 조준하는 과일의 반대쪽 위 구석에 커지며 뜬다
+  if (b.combo >= 2 && b.ct > 0 && !b.demo) {
+    if (b.comboSeen !== b.combo) (b.comboSeen = b.combo), (b.comboAt = b.t);
+    const left = b.dx > b.W / 2,
+      z = reducedMotion.matches ? 1 : easeBack((b.t - b.comboAt) * 6) * (1 + Math.min(0.5, b.combo * 0.05));
+    g.save();
+    g.globalAlpha = Math.min(1, b.ct * 4);
+    g.translate(left ? 46 : b.W - 46, 40);
+    g.rotate(left ? -0.12 : 0.12);
+    g.scale(z, z);
+    g.textAlign = 'center';
+    g.lineJoin = 'round';
+    g.font = gameFont(34);
+    g.lineWidth = 8;
+    g.strokeStyle = '#fff';
+    g.strokeText(b.combo, 0, 6);
+    g.fillStyle = ['#ff9d2e', '#ff6b3d', '#e42950', '#b03be0'][Math.min(3, (b.combo - 2) >> 1)];
+    g.fillText(b.combo, 0, 6);
+    g.font = gameFont(13);
+    g.lineWidth = 5;
+    g.strokeText('콤보', 0, 23);
+    g.fillText('콤보', 0, 23);
+    g.restore();
+  }
+  if (b.combo >= 3 && b.ct > 0 && OPT.fx && !reducedMotion.matches) {
     const k = Math.min(1, b.ct / 0.5),
-      w = Math.min(26, 6 + b.combo * 3);
+      w = Math.min(14, 4 + b.combo * 1.5); // 과일을 가리지 않게 얇게
     g.globalAlpha = 0.55 * k;
     g.strokeStyle = b.combo >= 6 ? '#ff5a7a' : '#ffc04a';
     g.lineWidth = w;
@@ -454,6 +603,23 @@ function drawBoard(c, b, name) {
     g.globalAlpha = 1;
   }
   if (b.fever > 0) {
+    // 피버: 아래에서 별이 솟아오른다
+    if (OPT.fx && !perf.low && !reducedMotion.matches)
+      for (let i = 0; i < 12; i++) {
+        const q = (b.t * (0.35 + (i % 4) * 0.08) + i * 0.37) % 1,
+          x = ((i * 83) % b.W) + Math.sin(b.t * 3 + i) * 8,
+          r = 5 + (i % 3) * 2;
+        g.globalAlpha = 0.7 * (1 - q);
+        g.fillStyle = ['#ffd84a', '#ff8fa3', '#fff'][i % 3];
+        g.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const a = (k * TAU) / 10 + b.t * 2,
+            w = k % 2 ? r * 0.45 : r;
+          g.lineTo(x + Math.cos(a) * w, b.H - q * b.H * 0.7 + Math.sin(a) * w);
+        }
+        g.fill();
+      }
+    g.globalAlpha = 1;
     g.lineWidth = 10;
     g.strokeStyle = `hsl(${(b.t * 240) % 360} 95% 65%)`;
     g.strokeRect(0, 0, b.W, b.H);
@@ -467,7 +633,7 @@ function drawBoard(c, b, name) {
     g.fillStyle = '#d92f55';
     g.fillText(tx, b.W / 2, b.line + (b.pend ? 50 : 24));
   }
-  if (b.flash > 0 && !reducedMotion.matches) {
+  if (b.flash > 0 && OPT.fx && !reducedMotion.matches) {
     g.fillStyle = `rgba(255,255,255,${b.flash})`;
     g.fillRect(0, 0, b.W, b.H);
   }

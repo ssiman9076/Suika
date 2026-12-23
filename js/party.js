@@ -240,8 +240,11 @@ function finishParty(rank, why = '') {
     myId = peerLink.id;
   g.done = true;
   g.me.frozen = true;
+  addBoard(g.me);
+  $('share').hidden = $('cer').hidden = true;
+  $('eC').hidden = false;
   if (match.host) sendState({ pl: null });
-  if (rank) saveBest(g.key, g.me.score);
+  if (rank) saveBest(g.key, g.me.score), addGame(rank[0] === myId, g.me.ch);
   const pos = rank ? rank.indexOf(myId) + 1 : 0,
     who = (id) => (id === myId ? { id, n: g.names[0], c: g.me.ch, s: g.me.score } : g.party.find((o) => o.id === id));
   $('eT').textContent = !rank ? '승부를 못 냈어요' : pos === 1 ? '최후의 1인! 우승이에요' : pos + '등이에요';

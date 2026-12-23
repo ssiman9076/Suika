@@ -25,7 +25,9 @@ def room(E,rtc=False,code=False):
     B.wait_for_function("document.querySelector('#wTitle').textContent.includes('들어왔')",timeout=25000)
     return A,B
 def go(A,B):
-    B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=8000);A.click('#wGo')
+    A.wait_for_timeout(700)
+    if B.inner_text('#wRdy')=='준비 완료':B.click('#wRdy') # 진 쪽은 복수전 신청으로 이미 준비돼 있다
+    A.wait_for_selector('#wGo:enabled',timeout=8000);A.click('#wGo')
 with Env() as E:
     # 1 혼자
     q=E.page();q.goto('http://localhost:8123/');q.click('#mSolo');live(q);q.evaluate(AUTO%450);q.wait_for_timeout(6000)
@@ -114,7 +116,7 @@ with Env() as E:
         who.evaluate("game.me.dead=true");A.wait_for_function("game.done",timeout=12000);B.wait_for_function("game.done",timeout=12000);A.wait_for_timeout(1300)
         if k<2:A.wait_for_timeout(3600)
     A.wait_for_selector('#end',state='visible',timeout=8000)
-    rec(12,'온라인 3판 2선승과 필살기',got==6 and all(a==b for a,b in evs) and A.evaluate('series.wins')==[2,1] and B.evaluate('series.wins')==[1,2],f'방장 필살기 → 친구가 수박씨 {got}개 받음, 라운드별 이벤트 양쪽 같음 {evs}, 최종 방장 {A.evaluate("series.wins")} / 친구 {B.evaluate("series.wins")}')
+    rec(12,'온라인 3판 2선승과 필살기',got==7 and all(a==b for a,b in evs) and A.evaluate('series.wins')==[2,1] and B.evaluate('series.wins')==[1,2],f'방장 필살기 → 친구가 수박씨 {got}개 받음, 라운드별 이벤트 양쪽 같음 {evs}, 최종 방장 {A.evaluate("series.wins")} / 친구 {B.evaluate("series.wins")}')
     A.context.close();B.context.close()
     # 6 방 코드로 입장 + 중계
     A,B=room(E,rtc=True,code=True);go(A,B);live(A);live(B);B.evaluate("game.me.score=30");A.wait_for_timeout(1500)

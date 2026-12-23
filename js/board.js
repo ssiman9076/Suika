@@ -20,9 +20,16 @@ const BALANCE = {
   maxPending: 18, // 쌓여 있을 수 있는 최대 수박씨
   itemEvery: 12, // 이만큼 합치면 아이템 하나
   itemEveryBehind: 8, // 지고 있을 때
+  attackPower: 1, // 보내는 수박씨 배율(소수점은 모아 뒀다가 보낸다)
+  relief: 2, // 수박씨를 이만큼 보낼 때마다 내 판의 가장 작은 과일 하나가 같이 날아간다. 0이면 끔
+  holdMax: 5, // 대전: 이 시간(초) 넘게 들고 있으면 저절로 떨어진다. 0이면 끔
+  holdMin: 3, // 시간이 지나면 여기까지 짧아진다
   comboWindow: 0.9, // 이 시간 안에 또 합치면 콤보
-  seedRipe: 12, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
+  seedRipe: 20, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
   counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
+  puff: 1.25, // 뻥튀기 마법: 반지름 배율
+  // 캐릭터마다 필살 게이지가 차는 속도(자동 대전 승률을 보고 맞춤). CHARS 순서
+  spRate: [0.7, 1.15, 0.95, 1, 0.8, 1.05, 1.3, 0.6],
   spPerMerge: 4, // 필살 게이지: 합칠 때마다 기본
   spPerSize: 3, // 귤보다 한 단계 클수록 더
   spPerSeed: 3, // 수박씨를 받을 때마다(지는 쪽이 더 빨리 찬다)
@@ -33,6 +40,9 @@ const BALANCE = {
 /* 판 이벤트(2·3라운드): rain 과일비, tilt 기울어진 판, small 꼬마 과일 축제, slip 미끌미끌 */
 const MAX_SPEED = 760; // 합칠 때 주변 과일이 튕겨 나가지 않게 막는 최고 속도(px/초)
 
+const WALL_SLOP = 1; // 이만큼(px)은 벽에 눌려도 그대로 둔다. 말랑해 보이고 떨림도 없다
+/** 과일 재질. 값을 바꿀 때는 tools/bench/physics.mjs로 전후를 잰다 */
+const FRUIT = { friction: 0.5, frictionStatic: 0.9, wall: 0.6 }; // 예전 0.12, 0.6, 0.2: 바닥에서 구르지 않고 미끄러졌다
 const seededRandom = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -94,10 +104,18 @@ class Board {
         tilt: 0, // 기울기 방향(-1, 0, 1)
         topL: -1, // 이번 판에 만든 가장 큰 과일
         maxCombo: 0,
+        melons: 0, // 만든 수박 수
+        merges: 0,
+        held: 0, // 지금 과일을 들고 있은 시간
+        tidy: 0, // 공격으로 쌓인 정리 점수
+        carry: 0, // 아직 안 보낸 수박씨의 소수점
       },
       options,
     );
     this.rand = seededRandom(seed);
+    this.made = new Array(11).fill(0); // 만든 과일 수(단계별)
+    // 오늘의 도전은 아이템 순서까지 모두 같게 한다
+    this.luckOf = this.fair ? seededRandom(seed ^ 0x5bd1e995) : Math.random;
     this.cur = this.pick();
     this.next = this.pick();
     this.hits = [];
@@ -106,7 +124,7 @@ class Board {
       positionIterations: 10,
       velocityIterations: 8,
     });
-    const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: 0.2 });
+    const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: FRUIT.wall ?? 0.2 });
     Composite.add(this.engine.world, [
       wall(-30, H / 2, 60, H * 4),
       wall(W + 30, H / 2, 60, H * 4),
@@ -135,8 +153,8 @@ class Board {
     const r = RADIUS[l] * grow;
     const body = Bodies.circle(x, y, r, {
       restitution: l === SEED ? 0.3 : 0.16,
-      friction: this.event === 'slip' ? 0.01 : 0.12,
-      frictionStatic: this.event === 'slip' ? 0.05 : 0.6,
+      friction: this.event === 'slip' ? 0.01 : FRUIT.friction,
+      frictionStatic: this.event === 'slip' ? 0.05 : FRUIT.frictionStatic,
       frictionAir: 0.012,
       slop: 0.03,
     });
@@ -161,6 +179,7 @@ class Board {
       z: 1,
       zv: 0,
       joy: 0,
+      ouch: 0, // 세게 부딪혀 찡그리는 남은 시간
       still: 0,
       age: 0,
       id: (this.id = (this.id + 1) % 1296),
@@ -169,6 +188,10 @@ class Board {
     Composite.add(this.engine.world, body);
     this.fs.push(f);
     return f;
+  }
+  /** 이 시간이 지나면 저절로 떨어진다. 혼자 하기는 0(제한 없음) */
+  get holdLimit() {
+    return this.solo || this.demo || !BALANCE.holdMax ? 0 : Math.max(BALANCE.holdMin, BALANCE.holdMax - this.t / 60);
   }
   /** 속도를 px/초로 바꾼다 */
   push(f, vx, vy) {
@@ -205,6 +228,7 @@ class Board {
       return false;
     }
     this.queued = false;
+    this.held = 0;
     this.aim(this.x);
     // 블루베리 연막: 화면에 보이는 흔들림에 작은 무작위가 더해진다
     const wob = this.wobble > 0 ? this.wobbleX() + (Math.random() - 0.5) * this.W * 0.1 : 0,
@@ -217,10 +241,7 @@ class Board {
     this.cool = this.cd = this.ice > 0 ? 1.25 : 0.5;
     if (this.pend && this.pt > 1) this.rain();
     this.snd && sfx('drop', { vol: 0.7, rate: 1.15 - RADIUS[f.l] / 300 });
-    if (this.snd)
-      try {
-        navigator.vibrate?.(8);
-      } catch {}
+    this.snd && buzz(8);
     return true;
   }
   get need() {
@@ -269,25 +290,25 @@ class Board {
         }
       this.fs = this.fs.filter((f) => !f.gone);
       this.pend = 0;
-      this.magnet = 3;
+      this.magnet = 2;
       this.fx.push({ ring: 1, x: this.W / 2, y: this.H * 0.7, r: this.W * 0.45, t: 0, life: 0.6 });
     } else if (c === 1) {
-      this.sent += 6;
-      this.onAtk?.(6);
+      this.sent += 7;
+      this.onAtk?.(7);
       this.onSend?.(6);
       for (let i = 0; i < 4; i++) this.burst(this.W * (0.2 + i * 0.2), this.H * 0.35, 24, '#ffc04a', 12, '#ff6b3d');
     } else if (c === 2) {
-      this.shield = 8;
-      this.reflectLeft = 10;
+      this.shield = 6;
+      this.reflectLeft = 6;
     } else if (c === 3) {
       this.luck = 4;
       this.next = this.pick();
     } else if (c === 4 || c === 6) {
       this.onSend?.(c === 4 ? 7 : 8);
     } else if (c === 5) {
-      this.guard = 7;
+      this.guard = 8;
     } else if (c === 7) {
-      this.pairUp(2);
+      this.pairUp(1);
     }
     this.say(CHARS[c].sp);
     this.flash = 0.35;
@@ -312,6 +333,15 @@ class Board {
   /** 거꾸로를 맞았을 때 손가락 위치를 좌우 반대로 바꾼다 */
   steerX(x) {
     return this.flip > 0 ? this.W - x : x;
+  }
+  /** 공격이 통하면 내 판의 가장 작은 과일이 씨앗을 따라 날아간다: 적극적으로 공격할수록 내 판도 가벼워진다 */
+  lighten() {
+    let k = null;
+    for (const f of this.fs) if (!f.gone && f.age > 0.6 && (f.l <= 5 || f.l === SEED) && (!k || (f.l === SEED ? -1 : f.l) < (k.l === SEED ? -1 : k.l))) k = f;
+    if (!k) return;
+    this.remove(k);
+    this.burst(k.x, k.y, k.r, k.l === SEED ? '#8b7465' : FRUITS[k.l][3], 8, '#ffffff', true);
+    this.fx.push({ fly: 1, l: k.l, x: k.x, y: k.y, r: k.r, t: 0, life: 0.45 });
   }
   /** 수박 대폭발: 내 판의 수박씨와 작은 과일(블루베리·체리·딸기)을 치우고, 떨어질 예정인 씨도 없앤다 */
   bigClean(x, y) {
@@ -356,16 +386,13 @@ class Board {
     if (!done) this.label(this.W / 2, this.line + 60, '짝꿍이 없어요');
     return done;
   }
-  /** 쪼그리 마법을 맞으면: 가장 큰 과일 3개가 한 단계씩 작아진다 */
-  shrinkBiggest(n) {
-    const big = this.fs.filter((f) => f.l >= 1 && f.l <= 10 && !f.gone).sort((a, b) => b.l - a.l).slice(0, n);
+  /** 뻥튀기 마법을 맞으면: 가장 큰 과일 n개가 잠시 부풀어 자리를 차지한다 */
+  puffBiggest(n) {
+    const big = this.fs.filter((f) => f.l <= 10 && !f.gone).sort((a, b) => b.l - a.l).slice(0, n);
     for (const f of big) {
-      const g = this.add(f.l - 1, f.x, f.y);
-      g.age = f.age;
-      this.remove(f);
-      this.burst(f.x, f.y, 12, '#c9a7ff', 7, '#ffffff');
+      f.puff = 8;
+      this.burst(f.x, f.y, f.r * 0.8, '#c9a7ff', 10, '#ffffff', true);
     }
-    this.fs = this.fs.filter((f) => !f.gone);
     return big.length;
   }
   suffer(t) {
@@ -405,8 +432,8 @@ class Board {
       return;
     }
     if (t === 7) {
-      this.shrinkBiggest(3);
-      this.say('과일이 쪼그라들었어요!');
+      this.puffBiggest(2);
+      this.say('과일이 부풀었어요!');
       this.shake = 0.4;
       this.snd && sfx('hit');
       return;
@@ -492,12 +519,13 @@ class Board {
       if (cut) this.label(this.W / 2, this.line + 60, `철벽! 씨앗 ${cut}개 막음`);
       n -= cut;
     }
-    if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed);
+    if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed * BALANCE.spRate[this.ch]);
     if (!this.pend) this.pt = 0;
     this.pend = Math.min(BALANCE.maxPending, this.pend + n);
     this.snd && sfx('hit', { vol: 0.45, rate: 1.4 });
   }
   merge(a, b) {
+    this.merges++;
     const x = (a.x + b.x) / 2,
       y = (a.y + b.y) / 2,
       l = a.l;
@@ -505,13 +533,14 @@ class Board {
     this.remove(b);
     this.fx.push({ ghost: 1, l, a: [a.x, a.y, a.a], b: [b.x, b.y, b.a], x, y, r: a.r, t: 0, life: 0.09 });
     const L = l + 1;
-    if (l < 10) {
+    // 대전에서 만든 수박은 그 자리에서 터지며 자리를 비워 준다. 혼자 하기에서는 판에 남는다
+    if (l < 9 || (l === 9 && this.solo)) {
       const f = this.add(L, x, y, 0.72);
       this.push(f, (a.vx + b.vx) / 4, (a.vy + b.vy) / 4);
       f.age = 0.5;
       f.z = 0.7;
       f.zv = 6;
-      f.joy = 1;
+      f.joy = L === 10 ? 3.5 : 1;
     }
     for (const q of this.fs)
       if (!q.gone && Math.hypot(q.x - x, q.y - y) < (RADIUS[L] || 105) + q.r + 26) {
@@ -523,6 +552,10 @@ class Board {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.topL = Math.max(this.topL, Math.min(L, 10));
     this.ct = BALANCE.comboWindow;
+    if (L <= 10) this.made[L]++;
+    if (L >= 10) this.melons++;
+    const cheer = { 4: '좋아요!', 6: '대단해요!', 8: '환상적이에요!', 11: '전설이에요!' }[this.combo];
+    if (cheer) this.say(cheer);
     this.score += (l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1);
     if (this.fever <= 0) {
       this.gauge += 3 + Math.min(6, this.combo) * 4;
@@ -538,7 +571,7 @@ class Board {
       this.mg = 0;
       // 혼자 하기는 나에게 쓰는 아이템만(폭탄, 무지개, 흔들기, 자석, 마법봉)
       const pool = this.solo ? [0, 1, 2, 6, 7] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-      this.items.push(pool[(Math.random() * pool.length) | 0]);
+      this.items.push(pool[(this.luckOf() * pool.length) | 0]);
       this.snd &&
         setTimeout(() => sfx('item'), 160);
     }
@@ -548,18 +581,14 @@ class Board {
         this.remove(s);
         this.burst(s.x, s.y, 14, '#8b7465', 5);
       }
-    this.burst(x, y, rr * 0.8, FRUITS[l][3], 7 + l, FRUITS[l][2]);
+    this.burst(x, y, rr * 0.8, FRUITS[l][3], 7 + l, FRUITS[l][2], true);
+    if (L >= 10) this.melonParty(x, y);
     this.fx.push({ ring: 1, x, y, r: rr, t: 0, life: 0.45, c: FRUITS[Math.min(L, 10)][2] });
     if (L > 6) {
       this.shake = 0.35;
       this.flash = 0.3;
-      this.fx.push({
-        x,
-        y: y + rr * 0.5,
-        t: 0,
-        big: 1,
-        txt: l < 10 ? FRUITS[L][0] + '!' : '수박 두 개!',
-      });
+      // 이름은 얼굴을 가리지 않게 과일 위쪽에. 대전에서는 공격 글자와 겹치므로 띄우지 않는다
+      if (l !== 9 && this.solo) this.fx.push({ x, y: y - rr * 0.8, t: 0, big: 1, txt: l < 10 ? FRUITS[L][0] + '!' : '수박 두 개!' });
     }
     // 귤(4) 이상을 만들거나 콤보가 3 이상이면 상대에게 수박씨를 보낸다
     // 과일이 클수록 많이: 귤·감 1, 사과·복숭아 2, 배·멜론 3, 수박 4, 수박끼리 8
@@ -569,7 +598,7 @@ class Board {
     n = l === 10 ? 8 : Math.min(BALANCE.maxPerMerge, n);
     if (this.solo) n = 0;
     if (this.ch >= 0 && !this.solo)
-      this.sp = Math.min(100, this.sp + BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3));
+      this.sp = Math.min(100, this.sp + (BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3)) * BALANCE.spRate[this.ch]);
     // 대전 특혜: 멜론과 수박은 만들기 어려운 만큼 크게 보상한다
     if (!this.solo && L === 9) {
       n = this.fever > 0 ? BALANCE.melonFever : BALANCE.melonAttack;
@@ -589,6 +618,11 @@ class Board {
       this.shake = 0.6;
       this.snd && sfx('fever');
     }
+    if (n && BALANCE.attackPower !== 1) {
+      const p = n * BALANCE.attackPower + this.carry;
+      n = Math.floor(p);
+      this.carry = p - n;
+    }
     if (n) {
       const blocked = Math.min(n, this.pend),
         counter = blocked > 0 && this.pt >= BALANCE.counterFrom; // 떨어지기 직전에 막으면 반격
@@ -602,18 +636,36 @@ class Board {
       }
       this.sent += out;
       this.label(x, y - rr * 0.4, out ? `씨앗 ${out}개 공격!` : '막았어요!');
-      if (out) this.onAtk?.(out);
-    } else if (this.combo > 1) this.label(x, y - rr * 0.4, `${this.combo}콤보`);
+      if (out) {
+        this.onAtk?.(out);
+        if (BALANCE.relief) {
+          this.tidy += out;
+          while (this.tidy >= BALANCE.relief) this.tidy -= BALANCE.relief, this.lighten();
+        }
+      }
+    }
     if (this.snd) {
       mergeSound(L, this.combo);
-      if (L > 5)
-        try {
-          navigator.vibrate?.(18);
-        } catch {}
+      if (L > 5) buzz(L > 9 ? [40, 40, 90] : 18);
     }
   }
-  burst(x, y, r, c, n, c2) {
-    if (reducedMotion.matches) return;
+  /** 수박을 만들었을 때: 혼자 할 때도 크게 축하한다 */
+  melonParty(x, y) {
+    if (this.solo) this.say('수박 완성!');
+    for (const [q, life] of [[0.45, 0.6], [0.75, 0.9]]) this.fx.push({ ring: 1, x, y, r: this.W * q, t: 0, life });
+    this.burst(x, y, 90, '#ff5a6a', 16, '#5fcf72', true);
+    this.onMelon?.();
+  }
+  /** 파편을 뿌린다. juice면 과즙 방울과 반짝이가 섞인다 */
+  burst(x, y, r, c, n, c2, juice = false) {
+    if (reducedMotion.matches || this.demo && n > 9) return;
+    if (!OPT.fx || perf.low) n = Math.ceil(n / 2);
+    if (juice && OPT.fx && !perf.low)
+      for (let i = 0; i < 3 + r / 30; i++) {
+        const a = Math.random() * TAU,
+          d = r * (0.7 + Math.random() * 0.7);
+        this.fx.push({ star: 1, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, r: 5 + Math.random() * 6, t: -i * 0.03, life: 0.5, c: c2 || c });
+      }
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU,
         v = 90 + Math.random() * (120 + r * 2.2);
@@ -627,6 +679,7 @@ class Board {
         t: 0,
         life: 0.45 + Math.random() * 0.35,
         c: c2 && i % 2 ? c2 : c,
+        j: juice, // 과즙: 날아가는 쪽으로 길쭉한 방울
       });
     }
   }
@@ -687,6 +740,11 @@ class Board {
     if (!this.frozen) this.gauge = Math.max(0, this.gauge - dt * 2);
     this.dx += (this.x - this.dx) * Math.min(1, dt * 40);
     if (this.queued && this.cool <= 0) this.drop();
+    // 대전에서는 너무 오래 들고 있으면 저절로 떨어진다(가만히 버티는 쪽이 유리해지지 않게)
+    if (this.holdLimit && this.cool <= 0 && !this.frozen && !this.dead) {
+      this.held += dt;
+      if (this.held >= this.holdLimit) this.drop();
+    }
     for (const e of this.fx) {
       e.t += dt;
       if (e.p) {
@@ -703,16 +761,21 @@ class Board {
       f.ox = f.vx;
       f.oy = f.vy;
       f.joy -= dt;
+      f.ouch -= dt;
       f.wasHit = f.hit; // 떨어지는 중이 아니라 다른 과일에 닿아 있던 과일만 속도를 제한한다
       f.hit = false;
       f.px = f.x;
       f.py = f.y;
       f.pa = f.a;
-      const full = RADIUS[f.l];
-      if (f.r !== full) {
-        const r = f.r < full ? Math.min(full, f.r + full * dt * 2.2) : full;
+      if (f.puff > 0) f.puff -= dt;
+      const full = RADIUS[f.l] * (f.puff > 0 ? BALANCE.puff : 1);
+      // 얼어 있는(고정된) 동안 크기를 바꾸면 녹을 때 질량이 어긋나므로 녹은 뒤에 마저 자란다
+      if (f.r !== full && !f.body.isStatic) {
+        // 부풀었다가 돌아올 때는 천천히 줄어든다
+        const r = f.r < full ? Math.min(full, f.r + full * dt * (f.puff > 0 ? 0.6 : 2.2)) : Math.max(full, f.r - full * dt * 1.5);
         Body.scale(f.body, r / f.r, r / f.r);
         f.r = r;
+
       }
     }
     // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다
@@ -731,6 +794,18 @@ class Board {
           Body.applyForce(b.body, b.body.position, { x: (-dx / d) * k * b.body.mass, y: (-dy / d) * k * b.body.mass });
         }
     Engine.update(this.engine, dt * 1000);
+    // 자라는 과일이나 눌린 과일이 벽과 바닥을 파고들면 바로 안쪽으로 되돌린다.
+    // 벽 쪽으로 향하는 속도만 없애고 나머지 움직임은 그대로 둔다
+    for (const f of this.fs) {
+      if (f.body.isStatic) continue;
+      const p = f.body.position,
+        x = Math.max(f.r - WALL_SLOP, Math.min(this.W - f.r + WALL_SLOP, p.x)),
+        y = Math.min(this.H - f.r + WALL_SLOP, p.y);
+      if (x === p.x && y === p.y) continue;
+      const v = f.body.velocity;
+      Body.setPosition(f.body, { x, y });
+      Body.setVelocity(f.body, { x: x > p.x ? Math.max(0, v.x) : x < p.x ? Math.min(0, v.x) : v.x, y: y < p.y ? Math.min(0, v.y) : v.y });
+    }
     for (const f of this.fs) {
       const p = f.body.position,
         v = f.body.velocity;
@@ -756,6 +831,7 @@ class Board {
       if (m > 110) {
         f.sn = Math.atan2(y, x);
         f.sv += Math.min(5.5, m / 130);
+        if (m > 260 && f.wasHit !== f.hit && f.joy <= 0) f.ouch = 0.35;
         if (m > 330 && this.snd && this.thud < 0) {
           this.thud = 0.09;
           sfx('thud', { vol: Math.min(0.9, m / 900), rate: 1.5 - f.r / 140 });
@@ -827,48 +903,171 @@ const landingY = (b, x, r) => {
 };
 
 /* ---------- 컴퓨터 상대 ---------- */
-/** 떨어뜨릴 x 위치를 고른다. noise가 클수록 실수가 많다.
- *  떨어질 자리에서 닿게 될 과일들을 보고, 같은 과일과 닿으면 크게 가산하고,
- *  작은 과일을 큰 과일 위에 덮거나 판을 높이 쌓는 자리는 피한다. 큰 과일은 가장자리를 좋아한다 */
-const aiChooseX = (b, noise) => {
+/** 컴퓨터 두뇌의 가중치. tools/bench/tune.mjs가 혼자 하기 점수를 기준으로 찾은 값 */
+const BRAIN = { merge: 365, level: 9, chain: 100, high: 250, cover: 19, near: 60, step: 9, odd: 6.5, side: 25, count: 0.8, next: 0.7 };
+/** 판 모양이 얼마나 좋은지: 낮고, 큰 과일이 작은 과일을 덮지 않고, 비슷한 크기끼리 모여 있을수록 높다 */
+function aiShape(b, list) {
+  const w = BRAIN;
+  let s = 0,
+    top = b.H,
+    boss = null;
+  for (const f of list) {
+    if (f.y - f.r < top) top = f.y - f.r;
+    if (f.l <= 10 && (!boss || f.l > boss.l)) boss = f;
+  }
+  const fill = Math.max(0, (b.H - top) / (b.H - b.line));
+  s -= w.high * fill * fill * fill * (fill > 0.93 ? 3 : 1) + w.count * list.length;
+  const left = boss && boss.x < b.W / 2; // 가장 큰 과일이 있는 쪽으로 큰 것부터 줄 세운다
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p.l > 10) continue;
+    s += (w.side * (p.l - 3) * (left ? b.W / 2 - p.x : p.x - b.W / 2)) / b.W / 5;
+    for (let j = i + 1; j < list.length; j++) {
+      const q = list[j];
+      if (q.l > 10) continue;
+      const dx = q.x - p.x,
+        dy = q.y - p.y,
+        d = p.l - q.l;
+      if (d) {
+        const [big, small, up] = d > 0 ? [p, q, dy] : [q, p, -dy]; // up > 0: 큰 과일이 위에 있다
+        if (up > 0 && Math.abs(dx) < big.r * 0.9 && up < big.r + small.r + 60) s -= w.cover * Math.abs(d);
+      }
+      const gap = Math.sqrt(dx * dx + dy * dy) - p.r - q.r;
+      if (d === 0) s += w.near * Math.max(0, 1 - gap / 160);
+      else if (gap < 8) s += Math.abs(d) === 1 ? w.step : -w.odd * (Math.abs(d) - 1);
+    }
+  }
+  return s;
+}
+/** list 위에 l을 x로 떨어뜨렸을 때의 점수와 그 뒤의 판 모양. 연쇄로 합쳐지는 것까지 따라간다 */
+function aiPlace(b, list, l, x) {
+  const r = RADIUS[l],
+    w = BRAIN;
+  let y = b.H - r;
+  for (const f of list) {
+    const q = r + f.r,
+      d = Math.abs(f.x - x);
+    if (d < q) y = Math.min(y, f.y - Math.sqrt(q * q - d * d));
+  }
+  let s = y - r < b.line + 8 ? -900 : 0,
+    left = list,
+    L = l,
+    X = x,
+    Y = y,
+    chain = 0;
+  for (;;) {
+    const m = L < 10 && left.find((f) => f.l === L && Math.hypot(f.x - X, f.y - Y) - (RADIUS[L] + f.r) < 2);
+    if (!m) break;
+    left = left.filter((f) => f !== m && !(f.l === SEED && Math.hypot(f.x - X, f.y - Y) < RADIUS[L + 1] + 25));
+    X = (X + m.x) / 2;
+    Y = (Y + m.y) / 2;
+    L++;
+    s += w.merge + L * w.level + chain * w.chain;
+    chain++;
+  }
+  const R = RADIUS[L];
+  left = [...left, { l: L, x: Math.max(R, Math.min(b.W - R, X)), y: Math.min(Y, b.H - R), r: R }];
+  return { s, list: left, all: s + aiShape(b, left) };
+}
+/** 떨어뜨릴 x 위치를 고른다. noise가 클수록 실수가 많고, deep이면 다음 과일까지 내다본다 */
+const aiChooseX = (b, noise, deep = false) => {
   const l = b.cur,
     r = RADIUS[l],
-    big = l >= 5;
+    N = 36,
+    at = (i, q) => q + ((b.W - 2 * q) * i) / N;
   let best = -1e9,
     bx = b.W / 2;
-  for (let i = 0; i <= 36; i++) {
-    const x = r + ((b.W - 2 * r) * i) / 36,
-      y = l === BOMB || l === RAIN ? b.H - r : landingY(b, x, r);
-    let s = y * 0.5 + Math.random() * noise;
-    if (l === BOMB) {
-      // 폭탄은 과일이 가장 높이 쌓인 곳에
-      let hi = 0;
-      for (const f of b.fs) if (Math.abs(f.x - x) < f.r + 30) hi = Math.max(hi, b.H - f.y + f.r);
-      s = hi + Math.random() * noise;
-    } else {
-      for (const f of b.fs) {
-        const d = Math.hypot(f.x - x, f.y - y) - (r + f.r);
-        if (d > 6) continue;
-        if (f.l === l || l === RAIN) s += 220;
-        else if (f.l === l + 1) s += 35;
-        else if (f.l === SEED) s -= 25;
-        else if (f.l < l) s -= 70 * (f.y > y ? 1 : 0.4);
-        else s -= 8 * (f.l - l);
+  if (l === BOMB || l === RAIN) {
+    for (let i = 0; i <= N; i++) {
+      const x = at(i, r);
+      let s = Math.random() * noise;
+      if (l === BOMB) {
+        // 폭탄은 과일이 가장 높이 쌓인 곳에
+        let hi = 0;
+        for (const f of b.fs) if (Math.abs(f.x - x) < f.r + 30) hi = Math.max(hi, b.H - f.y + f.r);
+        s += hi;
+      } else {
+        // 무지개는 닿을 과일이 클수록 좋다
+        const y = landingY(b, x, r);
+        for (const f of b.fs) if (f.l < SEED && Math.hypot(f.x - x, f.y - y) < r + f.r + 6) s += 60 + f.l * 40;
       }
-      if (big) s += Math.abs(x - b.W / 2) * 0.25;
+      if (s > best) (best = s), (bx = x);
     }
-    if (y - r < b.line + 30) s -= 400;
-    if (s > best) {
-      best = s;
-      bx = x;
-    }
+    return bx;
+  }
+  const plans = [];
+  for (let i = 0; i <= N; i++) {
+    const x = at(i, r),
+      p = aiPlace(b, b.fs, l, x);
+    plans.push({ x, s: p.s, all: p.all + Math.random() * noise, list: p.list });
+  }
+  plans.sort((p, q) => q.all - p.all);
+  if (!deep || b.next >= SEED || b.blind > 0) return plans[0].x;
+  for (const p of plans.slice(0, 10)) {
+    let nx = -1e9;
+    for (let i = 0; i <= 18; i++) nx = Math.max(nx, aiPlace(b, p.list, b.next, at(i * 2, RADIUS[b.next])).all);
+    const s = p.s + nx * BRAIN.next + (p.all - p.s) * (1 - BRAIN.next);
+    if (s > best) (best = s), (bx = p.x);
   }
   return bx;
 };
+/** 판이 얼마나 찼는지: 0 비어 있음, 1 선까지 참 */
+const boardFill = (b) => {
+  let top = b.H;
+  for (const f of b.fs) if (f.age > 0.8) top = Math.min(top, f.y - f.r);
+  return Math.max(0, (b.H - top) / (b.H - b.line));
+};
+/** 컴퓨터가 지금 필살기를 쓸지. 똑똑한 상대는 효과가 클 때까지 기다린다 */
+function aiWantsSpecial(b, foe, smart) {
+  if (b.sp < 100) return false;
+  if (!smart) return Math.random() < 0.5;
+  const fill = boardFill(b),
+    seeds = b.fs.filter((f) => f.l === SEED).length + b.pend;
+  switch (b.ch) {
+    case 0: return seeds >= 5 || fill > 0.75;
+    case 1: return boardFill(foe) > 0.45 || fill > 0.8;
+    case 2: return b.pend >= 3 || foe.items.length > 0 || foe.fever > 0;
+    case 4: return boardFill(foe) > 0.6;
+    case 5: return fill > 0.8 || b.pend >= 6 || b.over > 0.2;
+    case 6: return boardFill(foe) > 0.5;
+    case 7: return new Set(b.fs.map((f) => f.l)).size + 2 <= b.fs.filter((f) => f.l < SEED).length;
+    default: return true;
+  }
+}
+/** 지금 쓰면 좋은 아이템의 칸 번호, 없으면 -1 */
+function aiPickItem(b, foe, smart) {
+  if (!b.items.length || b.cur >= SEED) return -1;
+  if (!smart) return Math.random() < 0.4 ? 0 : -1;
+  const fill = boardFill(b),
+    foeFill = boardFill(foe);
+  let best = -1,
+    top = b.items.length === 3 ? -1 : 0.5; // 세 칸이 다 차면 아무거나라도 쓴다
+  b.items.forEach((t, i) => {
+    const v = [fill > 0.6 ? 1 + fill : 0, fill > 0.35 ? 0.9 : 0.4, fill > 0.7 ? 0.7 : 0, foeFill > 0.4 ? 0.9 : 0.3, foeFill > 0.45 ? 1.2 : 0.3, 0.8, b.fs.length > 12 ? 1 : 0.2, b.fs.length > 6 ? 0.9 : 0.2, foeFill > 0.4 ? 1 : 0.4, b.pend ? 0.4 : 0.9][t];
+    if (v > top) (top = v), (best = i);
+  });
+  return best;
+}
+/** 이름, 소개, 얼굴 과일, 두는 간격(초), 실수(클수록 많음), 똑똑함(1 필살기와 아이템 판단, 2 다음 과일까지 봄), 엉뚱하게 놓을 확률 */
 const LEVELS = [
-  ['느긋한 블루베리', '천천히 떨어뜨려요', 0, 2.1, 150],
-  ['꾸준한 귤', '적당히 공격해요', 4, 1.35, 60],
-  ['매서운 수박', '빠르고 정확해요', 10, 0.85, 8],
+  ['느긋한 블루베리', '쉬움 · 여기저기 떨어뜨려요', 0, 1.45, 300, 0, 0.85],
+  ['꾸준한 귤', '보통 · 적당히 공격해요', 4, 1.45, 100, 0, 0.35],
+  ['매서운 수박', '어려움 · 정확하고 필살기도 잘 써요', 10, 1.45, 20, 1, 0.04],
+  ['과일 도사', '전문가 · 다음 과일까지 내다봐요', 9, 1.6, 4, 2, 0],
+];
+/** 캐릭터마다 다른 버릇: gap 두는 속도, noise 실수 */
+/** 컴퓨터가 이번에 놓을 x. 난이도에 따라 가끔 엉뚱한 곳에 놓는다 */
+const aiAim = (b, v, mul = 1, add = 0) =>
+  Math.random() < Math.min(0.7, v[6] * mul) ? RADIUS[b.cur] + Math.random() * (b.W - 2 * RADIUS[b.cur]) : aiChooseX(b, v[4] * mul + add, v[5] > 1);
+const AI_STYLE = [
+  { gap: 1.05, noise: 0.8 }, // 수박대장: 침착
+  { gap: 0.88, noise: 1.3 }, // 귤폭탄: 급하고 거침없음
+  { gap: 1.08, noise: 0.8 }, // 자두기사: 신중
+  { gap: 1, noise: 1 }, // 복숭아요정
+  { gap: 1, noise: 1 }, // 사과마법사
+  { gap: 1.12, noise: 0.7 }, // 멜론경비: 느리고 꼼꼼
+  { gap: 0.9, noise: 1.2 }, // 블루베리닌자: 재빠름
+  { gap: 0.97, noise: 1 }, // 체리셰프
 ];
 $('lvs').innerHTML = LEVELS.map(
   (v, i) =>

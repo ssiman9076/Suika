@@ -109,12 +109,7 @@ function startMini(kind, mode, o) {
 }
 function wireSim(s) {
   const M = mini,
-    pop = (txt, c = '#d92f55') => M.fx.push({ txt, c, t: 0 }),
-    buzz = (ms) => {
-      try {
-        navigator.vibrate?.(ms);
-      } catch {}
-    };
+    pop = (txt, c = '#d92f55') => M.fx.push({ txt, c, t: 0 });
   if (M.kind === 'run') {
     s.onJump = (k) => sfx('drop', { rate: k > 1 ? 1.5 : 1.2 });
     s.onFruit = () => sfx('pop', { rate: 1.1 + (s.fruits % 15) * 0.05, vol: 0.7, vary: false });
@@ -335,6 +330,8 @@ function finishMini(res, why = '') {
   $('eS').textContent = sub;
   document.querySelector('#sheet .sc').hidden = $('tip').hidden = true;
   $('stats').innerHTML = '';
+  $('share').hidden = $('cer').hidden = true;
+  $('eC').hidden = false;
   const box = $('ranks');
   box.hidden = !rank || n === 1 || M.kind === 'omok';
   box.innerHTML = box.hidden ? '' : rank.map(() => '<li><i></i><canvas></canvas><span></span><b class="num"></b></li>').join('');
@@ -710,7 +707,7 @@ function drawRun(g, cw, ch) {
     X = (x) => x - s.x + RUN.at,
     calm = reducedMotion.matches;
   g.setTransform(k, 0, 0, k, 0, 0);
-  if (M.shake > 0 && !calm) g.translate(Math.sin(s.t * 70) * 12 * M.shake, 0);
+  if (M.shake > 0 && OPT.shake && !calm) g.translate(Math.sin(s.t * 70) * 12 * M.shake, 0);
   miniSky(g, W, H, s.x);
   for (const [sp, col, base, amp] of [[0.2, '#cdebc0', 90, 26], [0.45, '#a9dba0', 44, 18]]) {
     g.fillStyle = col;
@@ -869,7 +866,7 @@ function drawTower(g, cw, ch, dt) {
     X = (x, i) => W / 2 + x + sway * i * T.h,
     Y = (y) => G - y - T.h / 2;
   g.setTransform(k, 0, 0, k, 0, 0);
-  if (M.shake > 0 && !calm) g.translate(Math.sin(s.t * 70) * 10 * M.shake, 0);
+  if (M.shake > 0 && OPT.shake && !calm) g.translate(Math.sin(s.t * 70) * 10 * M.shake, 0);
   // 높이 올라갈수록 하늘이 진해진다
   miniSky(g, W, H, s.t * 40 + M.cam * 2);
   g.fillStyle = `rgba(52,64,150,${Math.min(0.55, M.cam / 5200)})`;

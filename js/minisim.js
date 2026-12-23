@@ -63,7 +63,9 @@ function omokScore(b, cell, p) {
 /** p가 cell에 두면 바로 다섯이 되는지 */
 const omokFive = (b, cell, p) => omokScore(b, cell, p) >= 200000;
 /** 넷을 계속 만들어 반드시 이기는 수순이 있으면 첫 수를, 없으면 -1을 돌려준다 */
+let omokUntil = Infinity; // 느린 폰에서 화면이 멈추지 않게, 이 시각이 지나면 깊은 수 읽기를 그만둔다
 function omokForce(b, me, others, depth = 6) {
+  if (Date.now() > omokUntil) return -1;
   const free = [];
   for (let i = 0; i < b.length; i++) if (b[i] === -1) free.push(i);
   for (const i of free) if (omokFive(b, i, me)) return i;
@@ -105,6 +107,7 @@ function omokMove(b, me, others, level = 1, rnd = Math.random) {
     block = cells.find((i) => others.some((o) => omokFive(b, i, o)));
   if (win != null && (level || rnd() < 0.8)) return win;
   if (block != null && (level || rnd() < 0.7)) return block;
+  omokUntil = Date.now() + 120;
   if (level === 2) {
     const f = omokForce(b, me, others);
     if (f >= 0) return f;
@@ -120,7 +123,7 @@ function omokMove(b, me, others, level = 1, rnd = Math.random) {
     // 어떻게 막아도 이기는 수순이 남는 공격(쌍삼, 삼사)을 찾는다
     for (const [, i] of list.slice(0, 10)) {
       b[i] = me;
-      let sure = omokForce(b, me, others, 3) >= 0 && omokForce(b, foe, [me], 3) < 0;
+      let sure = omokForce(b, me, others, 3) >= 0 && omokForce(b, foe, [me], 3) < 0 && Date.now() < omokUntil;
       if (sure)
         for (const j of cells) {
           if (b[j] !== -1 || omokScore(b, j, me) + omokScore(b, j, foe) < 250) continue;

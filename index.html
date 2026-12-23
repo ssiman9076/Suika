@@ -23,6 +23,7 @@
 <body>
 
 <main id="home" class="page">
+  <button id="gear" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/></svg></button>
   <h1>수박 만들기 대전</h1>
   <p class="sub">과일을 합쳐서 친구에게 수박씨를 보내세요</p>
   <canvas id="hero" role="img" aria-label="과일이 떨어지며 쌓이는 모습"></canvas>
@@ -31,6 +32,11 @@
     <button id="mSolo"><canvas data-f="9"></canvas><span><b>혼자 하기</b><span class="sub" id="soloSub">최고 기록에 도전해요</span></span></button>
     <button id="mLocal"><canvas data-f="7"></canvas><span><b>한 폰으로 둘이</b><span class="sub">마주 앉아 3판 2선승</span></span></button>
     <button id="mAi"><canvas data-f="4"></canvas><span><b>컴퓨터와 연습</b><span class="sub">과일 친구를 골라 연습해요</span></span></button>
+  </div>
+  <div class="quick">
+    <button id="qDay"><canvas data-f="2"></canvas><b>오늘의 도전</b><small></small></button>
+    <button id="qTime"><canvas data-f="1"></canvas><b>타임어택</b><small></small></button>
+    <button id="qDex"><canvas data-f="8"></canvas><b>도감</b><small></small></button>
   </div>
   <h2 class="mh">다른 과일 게임</h2>
   <div class="menu" id="miniMenu">
@@ -78,6 +84,7 @@
   <h1 id="wTitle">친구를 기다리고 있어요</h1>
   <p class="sub" id="wSub" role="status"></p>
   <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><em id="r3"></em></div></div>
+  <div class="fr" id="duoCard" hidden></div><p class="sub" id="bests" hidden></p>
   <div id="wGame"><label id="wGl">할 게임</label><div class="seg" id="wGs"></div><p class="sub" id="wGn"></p></div>
   <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div></div>
   <div class="wact">
@@ -104,6 +111,13 @@
   <button class="back" id="vBack">뒤로</button>
   <h1>누구와 연습할까요?</h1>
   <div class="menu" style="margin-top:18px" id="lvs"></div>
+</main>
+
+<main id="dex" class="page lob" hidden>
+  <button class="back" id="dxBack">뒤로</button>
+  <h1>도감</h1>
+  <div class="tabs" id="dxTabs"><button data-t="fruit">과일</button><button data-t="ach">업적</button><button data-t="char">숙련도</button><button data-t="deco">꾸미기</button><button data-t="stat">기록</button></div>
+  <div id="dxBody"></div>
 </main>
 
 <main id="mhome" class="page lob" hidden>
@@ -137,7 +151,7 @@
   <div class="tb" id="t1"></div>
   <div id="cnt" hidden></div>
 </main>
-<div id="sndBox" hidden><button id="bgm"><span>배경음악</span><b id="bgmT"></b></button><button id="sfx"><span>효과음</span><b id="sfxT"></b></button></div>
+<div id="sndBox" hidden role="dialog" aria-label="설정"><b class="st">설정</b><button id="bgm"><span>배경음악<small></small></span><b id="bgmT"></b></button><button id="sfx"><span>효과음<small></small></span><b id="sfxT"></b></button><button id="oVib" data-o="vib"><span>진동<small>합칠 때 톡톡</small></span><b id="oVibT"></b></button><button id="oShake" data-o="shake"><span>화면 흔들림<small></small></span><b id="oShakeT"></b></button><button id="oFx" data-o="fx"><span>강한 효과<small>번쩍임과 많은 과즙</small></span><b id="oFxT"></b></button><button id="oEco" data-o="eco"><span>절전 모드<small>배터리와 발열 줄이기</small></span><b id="oEcoT"></b></button></div>
 <div id="turn" role="status"><canvas data-f="10"></canvas><b>휴대폰을 세로로 돌려 주세요</b><span>세로 화면에서 과일판이 훨씬 커져요</span></div>
 <div id="intro" hidden></div>
 <div id="roundBox" hidden></div>
@@ -147,12 +161,12 @@
   <button class="go" id="tutOk">알겠어요, 시작할게요</button>
 </div></div>
 <div id="end" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="eT">
-  <canvas id="eC"></canvas><h2 id="eT"></h2><p class="sub" id="eS"></p>
+  <canvas id="eC"></canvas><div id="cer" hidden><canvas></canvas><canvas></canvas></div><h2 id="eT"></h2><p class="sub" id="eS"></p>
   <div class="sc"><div><span id="en0"></span><b class="num" id="es0"></b></div><div><span id="en1"></span><b class="num" id="es1"></b></div></div>
   <ol id="ranks" hidden></ol>
   <div class="stats" id="stats"></div>
   <p class="tip" id="tip" hidden></p>
-  <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="leave">나가기</button></div>
+  <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="share" hidden>친구에게 자랑하기</button><button class="alt" id="leave">나가기</button></div>
 </div></div>
 
 <div id="fatal" hidden><b>게임을 불러오지 못했어요</b><span>인터넷 연결을 확인하고 새로고침해 주세요.</span><button class="go" onclick="location.reload()">새로고침</button></div>
@@ -170,6 +184,7 @@
 <script src="js/battle.js"></script>
 <script src="js/party.js"></script>
 <script src="js/mini.js"></script>
+<script src="js/extra.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

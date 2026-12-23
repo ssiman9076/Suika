@@ -13,10 +13,23 @@ const store = {
     } catch {}
   },
 };
-const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', online: '온라인 대전', run: '과일 달리기', tower: '과일탑 쌓기' };
+/** 저장값이 망가져 있어도 게임이 열리도록, 쓸 수 있는 것만 남긴다. 멀쩡한 기록은 건드리지 않는다 */
+(() => {
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}),
+    fix = (key, ok) => {
+      const raw = store.get(key, {}),
+        good = Object.fromEntries(Object.entries(obj(raw)).filter(([, v]) => ok(v)));
+      if (JSON.stringify(raw) !== JSON.stringify(good)) store.set(key, good);
+    };
+  fix('suika-best', (v) => Number.isFinite(v) && v >= 0);
+  fix('suika-rec', (v) => Array.isArray(v?.r) && v.r.length === 3 && v.r.every(Number.isFinite));
+  const ch = store.get('suika-ch', 0);
+  if (!(Number.isInteger(ch) && ch >= 0 && ch < CHARS.length)) store.set('suika-ch', 0);
+})();
+const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', ai3: '과일 도사', time: '타임어택', online: '온라인 대전', run: '과일 달리기', tower: '과일탑 쌓기' };
 /** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다 */
 const bestKey = (mode, options) =>
-  mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
+  options?.sub === 'time' ? 'time' : options?.sub ? null : mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
 const getBest = (key) => store.get('suika-best', {})[key] || 0;
 /** 점수를 기록하고 예전 최고 점수를 돌려준다 */
 function saveBest(key, score) {
@@ -48,9 +61,9 @@ const recordText = (r) => `${r[0]}승 ${r[1]}패` + (r[2] ? ` ${r[2]}무` : '');
 // [그림, 제목, 설명]. 그림의 숫자는 과일 번호, s는 작게
 const STEPS = [
   [[2, '<em>↔</em>'], '끌어서 조준', '판을 누른 채 좌우로 움직여요'],
-  [[3, '↓'], '떼면 쏙', '손을 떼면 그 자리에 떨어져요'],
+  [[3, '↓'], '떼면 쏙', '손을 떼면 떨어져요. 대전에서는 5초가 지나면 저절로 떨어져요'],
   [['2s', '+', '2s', '→', 3], '같은 과일끼리', '닿으면 한 단계 큰 과일이 돼요'],
-  [[4, '→', '11s', '11s'], '귤부터 공격', '상대 판에 수박씨가 떨어져요'],
+  [[4, '→', '11s', '11s'], '귤부터 공격', '수박씨를 보내면 내 판의 작은 과일도 같이 날아가요'],
   [['c2', '✦'], '필살기', '게이지가 차면 과일 친구마다 다른 필살기!'],
   [['11s', '⇄', '11s'], '반격', '씨가 떨어지기 직전에 막으면 되돌려 보내요'],
 ];

@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리게 하는 서비스 워커.
  * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
  * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
-const VERSION = 'suika-v17';
+const VERSION = 'suika-v18';
 const APP = [
   './',
   'index.html',
@@ -13,7 +13,7 @@ const APP = [
   'js/render.js',
   'js/online.js',
   'js/records.js',
-  'js/battle.js', 'js/party.js', 'js/minisim.js', 'js/mini.js',
+  'js/battle.js', 'js/party.js', 'js/minisim.js', 'js/mini.js', 'js/extra.js',
   'js/game.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

@@ -204,7 +204,11 @@ setInterval(() => {
     want = document.hidden
       ? null
       : playing
-        ? game.mode !== 'solo' && (isFinite(LIMIT) ? LIMIT - game.t <= 30 : finalMoment())
+        ? isFinite(game.limit)
+          ? game.limit - game.t <= 25
+            ? 'final'
+            : 'battle'
+          : game.mode !== 'solo' && finalMoment()
           ? 'final'
           : 'battle'
         : small
@@ -247,7 +251,32 @@ const saveSound = () => {
     localStorage.setItem('suika-sfx', muted ? '0' : '1');
   } catch {}
 };
-$('snd').onclick = $('msnd').onclick = (e) => {
+// 나머지 설정
+const drawOpts = () => {
+  for (const b of $('sndBox').querySelectorAll('[data-o]')) {
+    const v = OPT[b.dataset.o];
+    b.lastChild.textContent = v ? '켜짐' : '꺼짐';
+    b.setAttribute('aria-pressed', !!v);
+  }
+};
+drawOpts();
+$('oVib').hidden = !navigator.vibrate; // 아이폰처럼 진동을 못 쓰는 기기에서는 숨긴다
+$('sndBox').addEventListener('click', (e) => {
+  const k = e.target.closest('[data-o]')?.dataset.o;
+  if (!k) return;
+  OPT[k] = !OPT[k];
+  try {
+    localStorage.setItem('suika-opt', JSON.stringify(OPT));
+  } catch {}
+  if (k === 'eco') {
+    perf.low = OPT.eco;
+    perf.avg = 16;
+    layout();
+  }
+  if (k === 'vib') buzz(30);
+  drawOpts();
+});
+$('snd').onclick = $('msnd').onclick = $('gear').onclick = (e) => {
   e.stopPropagation();
   $('sndBox').hidden = !$('sndBox').hidden;
 };
@@ -261,6 +290,6 @@ $('sfx').onclick = () => {
   if (!muted) popSound(7);
 };
 addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#sndBox, #snd, #msnd')) $('sndBox').hidden = true;
+  if (!e.target.closest('#sndBox, #snd, #msnd, #gear')) $('sndBox').hidden = true;
 });
 

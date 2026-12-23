@@ -6,14 +6,14 @@ let view = 'home',
   game = null;
 const showScreen = (v) => {
   view = v;
-  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'mhome', 'mplay', 'game']) $(i).hidden = i !== v;
+  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'dex', 'mhome', 'mplay', 'game']) $(i).hidden = i !== v;
   $('roundBox').hidden = $('intro').hidden = true;
   $('end').hidden = true;
   scrollTo(0, 0);
   if (v !== 'game') game = null;
   if (v !== 'mplay') mini = null;
   if (v === 'home') match.gm = 'suika';
-  if (v === 'home') drawRecords();
+  if (v === 'home') drawRecords(), drawQuick();
   document.body.classList.toggle('playing', v === 'game' || v === 'mplay');
   if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
@@ -63,6 +63,7 @@ function startGame(mode, o = {}) {
   const me = new Board(W, H, seed, {
       snd: true,
       solo,
+      fair: o.sub === 'daily',
       ch: solo ? -1 : chars[0],
       event,
     }),
@@ -96,6 +97,7 @@ function startGame(mode, o = {}) {
     re: 0,
     em: null,
     key: bestKey(mode, o),
+    limit: o.limit || (solo ? Infinity : LIMIT),
     // 3~4명 대전
     party: o.party ? o.party.map(newRival) : null,
     out: [], // 탈락한 순서
@@ -119,6 +121,10 @@ function startGame(mode, o = {}) {
   $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = true;
   $('opp').classList.remove('fv');
   $('net').hidden = $('netMsg').hidden = true;
+  me.onMelon = () => {
+    if (OPT.fx) confetti();
+    if (solo) jingle('record');
+  };
   me.onSpecial = (c) => {
     cutIn(c, 'me');
     react(0, 1, 1600);
@@ -175,7 +181,7 @@ function startGame(mode, o = {}) {
   $('gn1').textContent = solo ? o.names[1] : o.names[1] + ' ' + dots(series.wins[1]);
   faces.forEach((f) => (f.key = null, f.until = 0));
   for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
-  if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = getBest('solo');
+  if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = o.sub === 'daily' ? prog.daily[o.day] || 0 : getBest(game.key);
   layout();
   readColors();
   drawIcon($('next'), me.next);
@@ -269,6 +275,12 @@ const EMOTES = [
   [2, 2, '헐!'],
   [6, 3, '살살해~'],
   [7, 0, '잘하네?'],
+  [7, 1, '좋아해♥'],
+  [2, 1, '화이팅!'],
+  [0, 4, '졸려…'],
+  [3, 6, '한 판 더?'],
+  [1, 1, '뽀뽀'],
+  [5, 3, '미안해'],
 ];
 const bubbleTimers = {};
 const showBubble = (el, i) => {
@@ -361,13 +373,14 @@ function drawItemBar(i, b) {
     el = $('t' + i);
   if (el.dataset.k === k) return;
   el.dataset.k = k;
+  const fresh = i === 1 && b.items.findIndex((t) => !(prog.seen ||= {})[t]);
   for (let j = 0; j < 3; j++) {
     const q = el.children[j + 1],
       t = b.items[j];
     if (q.dataset.t !== String(t)) {
       q.dataset.t = t;
       q.disabled = t == null;
-      q.className = t == null ? '' : t < 3 ? 'own' : 'atk';
+      q.className = t == null ? '' : [0, 1, 2, 6, 7].includes(t) ? 'own' : 'atk';
       q.innerHTML =
         t == null ? '<span>아이템</span><i></i>' : `<canvas></canvas><span>${ITEMS[t][0]}</span>`;
       if (t != null) {
@@ -377,6 +390,17 @@ function drawItemBar(i, b) {
     }
     const bar = q.querySelector('i');
     if (bar) bar.style.width = j === b.items.length ? (b.mg / b.need) * 100 + '%' : 0;
+  }
+  if (fresh !== false && fresh >= 0) {
+    // 처음 얻은 아이템은 무엇인지 한 번 알려 준다
+    const t = b.items[fresh],
+      e = document.createElement('div');
+    prog.seen[t] = 1;
+    saveProg();
+    e.className = 'tip2';
+    e.textContent = ITEMS[t][1];
+    el.children[fresh + 1].append(e);
+    setTimeout(() => e.remove(), 3400);
   }
 }
 const shakeOpponentCard = () => {
@@ -414,8 +438,13 @@ function showTip(on) {
 }
 function finishSolo(score, oldBest, newBest) {
   fillStats(game.me, true);
+  const { sub, day } = game.o;
   $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
-  $('eS').textContent = newBest && oldBest ? `예전 기록보다 ${score - oldBest}점 높아요` : '과일이 선을 넘었어요';
+  $('eS').textContent =
+    newBest && oldBest ? `예전 기록보다 ${score - oldBest}점 높아요` : game.me.dead ? '과일이 선을 넘었어요' : '시간이 끝났어요';
+  if (sub === 'daily') $('eS').textContent = `${day.slice(5).replace('-', '월 ')}일의 도전 · ${prog.days}일 연속`;
+  $('share').hidden = sub !== 'daily';
+  $('share').textContent = '친구에게 자랑하기';
   $('en0').textContent = '이번 점수';
   $('en1').textContent = '최고 기록';
   $('es0').textContent = score;
@@ -444,7 +473,15 @@ function finishGame(w, why, final = false) {
     score = game.me.score,
     oldBest = w === 3 ? getBest(game.key) : saveBest(game.key, score),
     newBest = w !== 3 && game.key && score > oldBest && score > 0;
-  if (m === 'solo') return finishSolo(score, oldBest, newBest);
+  addBoard(game.me);
+  $('share').hidden = $('cer').hidden = true;
+  $('eC').hidden = false;
+  if (m === 'solo') {
+    const d = game.o.day && saveDaily(game.o.day, score);
+    addGame(null);
+    return game.o.day ? finishSolo(score, d, score > d) : finishSolo(score, oldBest, newBest);
+  }
+  if (m === 'online' && w < 3) addDuo(n[1], game.me, game.rc);
   // 3판 2선승: 아직 경기가 안 끝났으면 라운드 결과를 보여 주고 다음 라운드로
   if (w < 2) series.wins[w]++;
   if (!final && w !== 3 && Math.max(...series.wins) < 2) {
@@ -474,7 +511,10 @@ function finishGame(w, why, final = false) {
   if (w < 2) wins[w]++;
   // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
   const together =
-    m === 'online' && w < 3 ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '';
+    m === 'online' && w < 3 ? ' · 이 친구와 ' + recordText(saveFriendResult(n[1], w)) : '',
+    streak = m === 'online' && w < 3 ? streakText(addStreak(n[1], w)) : '';
+  if (m !== 'local') addGame(w === 0, game.me.ch, m === 'ai' ? LEVELS.indexOf(game.o.lv) : -1);
+  game.lost = w === 1;
   $('eT').textContent =
     w === 3 ? '승부를 못 냈어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 최종 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
   why = (w < 3 && !final ? `${series.wins[0]} : ${series.wins[1]} · ` : '') + why;
@@ -483,7 +523,7 @@ function finishGame(w, why, final = false) {
     (wins[0] + wins[1]
       ? ` · ${wins[0]}승 ${wins[1]}패`.replace(/승 (\d+)패/, m === 'local' ? ' 대 $1' : '승 $1패')
       : '');
-  if (m === 'online') $('eS').textContent = why + together;
+  if (m === 'online') $('eS').textContent = why + together + (streak && ' · ' + streak);
   const gap = Math.abs(score - (game.op ? game.op.score : game.rs));
   if (w < 2 && gap && m !== 'local') $('eS').textContent += ` · ${gap}점 차이`;
   fillStats(m === 'local' ? (w === 1 ? game.op : game.me) : game.me);
@@ -492,7 +532,7 @@ function finishGame(w, why, final = false) {
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
   $('again').disabled = false;
-  $('again').textContent = m === 'online' ? '대기실로 가서 다시 하기' : '한 판 더';
+  $('again').textContent = m === 'online' ? (w === 1 ? '복수전 신청하기' : '대기실로 가서 다시 하기') : '한 판 더';
   if (m === 'online' && !match.host && findPeer(match.to)?.presence.m !== 'host') {
     $('again').disabled = true;
     $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
@@ -506,6 +546,16 @@ function finishGame(w, why, final = false) {
       $('end').hidden = false;
       if (!w || (m === 'local' && w < 2)) confetti();
       drawIcon($('eC'), w === 1 && m !== 'local' ? SEED : 10);
+      if (w < 2) {
+        // 이긴 친구는 폴짝폴짝, 진 친구는 훌쩍
+        $('eC').hidden = true;
+        $('cer').hidden = false;
+        [0, 1].forEach((i) => {
+          const c = $('cer').children[i];
+          c.className = i === w ? 'win' : 'lose';
+          drawChar(c, series.chars[i], i === w ? 7 : 3);
+        });
+      }
       $('again').focus();
     },
     m === 'local' ? 700 : 900,
@@ -518,7 +568,8 @@ $('again').onclick = () => {
   if (g.mode !== 'solo') newSeries(series.chars);
   if (g.mode === 'online') {
     // 한 경기가 끝나면 둘 다 대기실로: 친구가 과일을 다시 고르고 준비해야 시작
-    if (!match.host) sendState({ rdy: false });
+    // 진 쪽이 누르면 상대 화면에 '복수전 신청!'이 뜬다. 과일 친구를 다시 고르고 준비하는 것은 그대로
+    sendState({ rv: g.lost ? 1 : null, ...(match.host ? {} : { rdy: false }) });
     showScreen('wait');
     waitDraw();
   } else
@@ -717,8 +768,7 @@ function tickGame(dt) {
     if (op) op.frozen = false;
     sfx('go');
   }
-  const timed = mode !== 'solo';
-  if (timed && game.t >= LIMIT) me.frozen = true;
+  if (game.t >= game.limit) me.frozen = true;
   const os = op ? op.score : game.rs;
   me.trail = os - me.score > 60;
   // 80점 넘게 지다가 앞서면 역전 연출
@@ -753,11 +803,15 @@ function tickGame(dt) {
     const v = game.o.lv;
     game.ai -= dt;
     if (game.ai <= 0) {
-      if (op.items.length && Math.random() < 0.4) op.use(0);
-      if (op.sp >= 100 && Math.random() < 0.5) op.useSpecial();
-      op.aim(aiChooseX(op, v[4]));
+      const st = AI_STYLE[op.ch] || { gap: 1, noise: 1 },
+        it = aiPickItem(op, me, v[5] > 0);
+      if (it >= 0) op.use(it);
+      if (aiWantsSpecial(op, me, v[5] > 0)) op.useSpecial();
+      // 안개와 거꾸로는 사람처럼 컴퓨터도 헷갈리게 한다
+      const hard = (op.fog > 0 ? 3 : 1) * (op.flip > 0 ? 2 : 1);
+      op.aim(aiAim(op, v, st.noise * hard, hard > 1 ? 40 : 0));
       op.drop();
-      game.ai = v[3] * (0.8 + Math.random() * 0.4);
+      game.ai = v[3] * st.gap * (0.8 + Math.random() * 0.4) * (op.ice > 0 ? 1.6 : 1) * (v[5] && boardFill(op) > 0.8 ? 1.25 : 1);
     }
   }
   game.acc = Math.min(0.07, game.acc + dt);
@@ -770,7 +824,7 @@ function tickGame(dt) {
   if (op) op.alpha = game.acc * 60;
   if (mode === 'online') tickOnline(now);
   else if (mode === 'solo') {
-    if (me.dead && !game.done) finishGame(1, '');
+    if ((me.dead || game.t >= game.limit) && !game.done) finishGame(1, '');
   } else if (!game.done) {
     if (me.dead || op.dead)
       finishGame(me.dead && op.dead ? 2 : me.dead ? 1 : 0, '과일이 선을 넘었어요');
@@ -783,8 +837,12 @@ function drawNetStatus() {
   const s = game.done || (game.party && match.host) ? 'direct' : peerLink.status(match.host ? match.guest : match.to),
     dot = $('net'),
     msg = $('netMsg'),
-    offline = navigator.onLine === false;
+    offline = navigator.onLine === false,
+    ms = peerLink.rtt.get(match.host ? match.guest : match.to);
   dot.hidden = false;
+  // 지연이 크면 상대 이름 옆에 숫자를 보여 준다
+  const lag = ms > 250 && s !== 'lost' ? ms + 'ms' : '';
+  if (dot.dataset.ms !== lag) dot.dataset.ms = lag;
   if (dot.className !== s) {
     dot.className = s;
     dot.setAttribute('aria-label', { direct: '직접 연결됨', relay: '중계로 연결됨', lost: '연결 끊김' }[s]);
@@ -836,8 +894,8 @@ function onFrame(now) {
   else if (game) {
     tickGame(dt);
     const { me, op, mode } = game,
-      untimed = mode === 'solo' || !isFinite(LIMIT),
-      left = untimed ? 999 : LIMIT - Math.max(0, game.t);
+      untimed = !isFinite(game.limit),
+      left = untimed ? 999 : game.limit - Math.max(0, game.t);
     setText('time', formatTime(untimed ? Math.max(0, game.t) : left));
     $('time').classList.toggle('hot', left <= 20);
     const sec = Math.ceil(left);
@@ -897,6 +955,8 @@ setInterval(() => {
   }
 }, 500);
 drawRecords();
+drawQuick();
+if (prog.skin) applySkin(prog.skin);
 drawSteps($('homeSteps'));
 // 첫 화면 과일 친구 소개와 로비의 과일 친구 고르기
 $('homeChars').innerHTML = CHARS.map((c, i) => `<div class="ch" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></div>`).join('');
@@ -922,6 +982,12 @@ for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +
 for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
 requestAnimationFrame(onFrame);
 const q = new URLSearchParams(location.search).get('room');
+if (new URLSearchParams(location.search).has('daily') && !q) {
+  try {
+    history.replaceState(null, '', location.pathname);
+  } catch {}
+  withTutorial(startDaily);
+}
 if (q) {
   try {
     history.replaceState(null, '', location.pathname);

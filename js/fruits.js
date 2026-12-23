@@ -214,7 +214,39 @@ const fruitSprites = FRUITS.map((f, l) => {
   }
   return c;
 });
-// 표정: 0 기본, 1 기쁨, 2 놀람, 3 걱정, 4 잠
+/** 평소 얼굴에 붙는 과일마다의 특징 */
+function quirk(g, l, line, e, lx, ly) {
+  if (l === 0) {
+    // 블루베리: 졸린 눈꺼풀
+    g.fillStyle = '#6172e6';
+    for (const x of [-31, 31]) g.fillRect(x + lx - 13, ly - 6, 26, 11);
+    line(5, -43 + lx, 5 + ly, -19 + lx, 5 + ly, 19 + lx, 5 + ly, 43 + lx, 5 + ly);
+  } else if (l === 1 || l === 7) line(4.5, -43, 3, -51, -3, -40, -4, -46, -12, 43, 3, 51, -3, 40, -4, 46, -12); // 체리, 복숭아: 속눈썹
+  else if (l === 2) for (const [x, y] of [[-60, 26], [-52, 22], [-45, 27], [60, 26], [52, 22], [45, 27]]) e(x, y, 2.6, 2.6, '#c2263fb0'); // 딸기: 주근깨
+  else if (l === 3) line(6, -44, -12, -22, -15, 22, -20, 44, -13); // 자두: 한쪽만 치켜올린 눈썹
+  else if (l === 4) e(5, 40, 7, 7, '#ff6d83'); // 귤: 메롱
+  else if (l === 5) line(8, -44, -14, -20, -14, 20, -14, 44, -14); // 감: 진한 일자 눈썹
+  else if (l === 6) {
+    // 사과: 덧니
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(3, 35);
+    g.lineTo(11, 34);
+    g.lineTo(8, 43);
+    g.fill();
+  } else if (l === 8) {
+    // 배: 동그란 안경
+    g.lineWidth = 4.5;
+    g.strokeStyle = '#6b4a2b';
+    for (const x of [-31, 31]) {
+      g.beginPath();
+      g.arc(x, 11, 23, 0, TAU);
+      g.stroke();
+    }
+    line(4.5, -8, 9, 8, 9);
+  } else if (l === 10) line(9, -46, -16, -20, -20, 20, -20, 46, -16); // 수박: 늠름한 눈썹
+}
+// 표정: 0 기본, 1 기쁨, 2 놀람, 3 걱정, 4 잠, 5 찡그림, 6 기대, 7 별눈(수박 완성)
 const drawFace = (g, l, o) => {
   const m = o?.m || 0,
     z = l < 2 ? 1.3 : l < 4 ? 1.12 : 1,
@@ -234,6 +266,56 @@ const drawFace = (g, l, o) => {
       g.arc(x, y, q, a, b);
       g.stroke();
     };
+  // 과일마다 다른 얼굴
+  const line = (w, ...p) => {
+    g.lineWidth = w;
+    g.strokeStyle = ink;
+    g.beginPath();
+    for (let i = 0; i < p.length; i += 4) g.moveTo(p[i], p[i + 1]), g.lineTo(p[i + 2], p[i + 3]);
+    g.stroke();
+  };
+  if (m === 5) {
+    // 부딪혀서 질끈 감은 눈
+    line(7, -42, 2, -24, 11, -42, 20, -24, 11, 42, 2, 24, 11, 42, 20, 24, 11);
+    g.beginPath();
+    g.moveTo(-13, 36);
+    g.quadraticCurveTo(-6, 28, 0, 35);
+    g.quadraticCurveTo(6, 42, 13, 33);
+    g.lineWidth = 6;
+    g.stroke();
+    e(-52, 33, 14, 9, '#ff4f7180');
+    e(52, 33, 14, 9, '#ff4f7180');
+    return;
+  }
+  if (m === 7) {
+    // 수박 완성: 별이 된 눈과 함박웃음
+    for (const x of [-32, 32]) {
+      g.fillStyle = '#ffd43b';
+      g.strokeStyle = '#d98a00';
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * TAU) / 10 - TAU / 4,
+          r = i % 2 ? 9 : 21;
+        g.lineTo(x + Math.cos(a) * r, 8 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    g.fillStyle = ink;
+    g.beginPath();
+    g.arc(0, 24, 24, 0, Math.PI);
+    g.closePath();
+    g.fill();
+    g.save();
+    g.clip();
+    e(0, 46, 15, 11, '#ff6d83');
+    g.restore();
+    e(-56, 33, 14, 9, '#ff4f7199');
+    e(56, 33, 14, 9, '#ff4f7199');
+    return;
+  }
   e(-52, 33, 14, 9, '#ff4f7180');
   e(52, 33, 14, 9, '#ff4f7180');
   const lx = o?.lx || 0,
@@ -245,12 +327,14 @@ const drawFace = (g, l, o) => {
     arc(-31, 8, 11, 0.3, Math.PI - 0.3, 6);
     arc(31, 8, 11, 0.3, Math.PI - 0.3, 6);
   } else {
-    const k = m === 2 ? 1.2 : 1;
+    const k = m === 2 ? 1.2 : m === 6 ? 1.15 : 1;
     for (const x of [-31, 31]) {
       e(x + lx, 11 + ly, 11 * k, 14 * k, ink);
       e(x + 4 + lx * 1.2, 5 + ly, 4.5 * k, 5 * k, '#fff');
       e(x - 4 + lx, 17 + ly, 2.4, 2.4, '#ffffffb0');
+      if (m === 6) e(x - 3 + lx, 15 + ly, 4.5, 4.5, '#fff'); // 기대: 눈이 반짝
     }
+    if (m === 0 || m === 6) quirk(g, l, line, e, lx, ly);
     if (m === 3) {
       g.lineWidth = 6;
       g.strokeStyle = ink;
@@ -262,7 +346,10 @@ const drawFace = (g, l, o) => {
       g.stroke();
     }
   }
-  if (m === 1 || (m === 0 && l > 7)) {
+  if (m === 6) {
+    e(0, 33, 9, 7, ink);
+    e(0, 36, 5, 3, '#ff6d83');
+  } else if (m === 1 || (m === 0 && (l === 10 || l === 2))) {
     g.fillStyle = ink;
     g.beginPath();
     g.arc(0, 25, m ? 18 : 14, 0, Math.PI);
@@ -275,6 +362,19 @@ const drawFace = (g, l, o) => {
   } else if (m === 2) e(0, 36, 8, 11, ink);
   else if (m === 3) arc(0, 46, 12, Math.PI * 1.15, Math.PI * 1.85, 6);
   else if (m === 4) e(0, 30, 5, 4, ink);
+  else if (l === 9) {
+    // 멜론: 고양이 입
+    arc(-7, 25, 7, 0.1, Math.PI - 0.1, 5);
+    arc(7, 25, 7, 0.1, Math.PI - 0.1, 5);
+  } else if (l === 3) {
+    // 자두: 씩 웃는 입
+    g.lineWidth = 6;
+    g.strokeStyle = ink;
+    g.beginPath();
+    g.moveTo(-10, 32);
+    g.quadraticCurveTo(6, 38, 14, 26);
+    g.stroke();
+  }
   else arc(0, 25, 11, 0.25, Math.PI - 0.25, 6);
 };
 /* 얼굴은 선을 여러 번 그려야 해서 비싸다. 표정·눈 방향·화면 크기별로 한 번 그린 그림을 저장해 두고 찍어 쓴다 */
@@ -363,9 +463,9 @@ const drawItemIcon = (c, t) => {
     });
   }
   if (t === 6) {
-    // 파란 U자 자석
+    // 빨간 U자 자석
     g.lineWidth = 16;
-    g.strokeStyle = '#2f6fe0';
+    g.strokeStyle = '#ff4d5e';
     g.beginPath();
     g.arc(50, 46, 22, Math.PI, 0, true);
     g.moveTo(28, 46);
