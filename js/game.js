@@ -13,7 +13,9 @@ const showScreen = (v) => {
   if (v !== 'game') game = null;
   if (v !== 'mplay') mini = null;
   if (v === 'home') match.gm = 'suika';
-  if (v === 'home') drawRecords(), drawQuick();
+  document.documentElement.dataset.season = themeNow();
+  drawScene();
+  if (v === 'home') $('home').classList.toggle('novice', novice()), drawRecords(), drawQuick(), drawRejoin();
   document.body.classList.toggle('playing', v === 'game' || v === 'mplay');
   if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
@@ -22,7 +24,41 @@ const formatTime = (s) => {
   s = Math.max(0, Math.ceil(s));
   return ((s / 60) | 0) + ':' + String(s % 60).padStart(2, '0');
 };
+/** 처음 온 사람에게는 기본 대전 네 가지만 보여 준다. 한 판이라도 했거나 '더 보기'를 누르면 모두 보인다 */
+const novice = () => !prog.games && !prog.merges && !getBest('solo') && !store.get('suika-all', false);
+$('more').onclick = () => {
+  store.set('suika-all', true);
+  $('home').classList.remove('novice');
+};
 const isLandscape = () => innerWidth > innerHeight;
+/** 판 위에 빈자리가 있으면 두 과일 친구가 판 위에 올라앉아 구경한다 */
+function placePerch(area, w, h) {
+  game.ropeStep = w * 0.17;
+  const gap = (area.clientHeight - h) / 2,
+    side = (area.clientWidth - w) / 2,
+    size = Math.min(76, gap + 8),
+    on = game.mode !== 'local' && gap >= 48;
+  $('a1').classList.toggle('perched', on);
+  $('a1').classList.toggle('tugging', tugOn());
+  // 판을 받치는 나무 받침
+  const base = $('base');
+  base.hidden = gap < 22;
+  base.style.cssText = `left:${side - 9}px;width:${w + 18}px;top:${gap + h + 7}px`;
+  const rope = $('rope').style;
+  rope.left = side + w * 0.2 + 'px';
+  rope.width = w * 0.6 + 'px';
+  rope.top = gap - size * 0.38 + 'px';
+  $('rope').style.setProperty('--goal', w * 0.17 + 'px');
+  for (const i of [0, 1]) {
+    const c = $('pe' + i);
+    c.hidden = !on || (i === 1 && (game.mode === 'solo' || !!game.party));
+    c.style.width = c.style.height = size + 'px';
+    c.style.top = gap - size * 0.86 + 'px';
+    // 줄다리기를 할 때는 가운데 쪽에 서서 밧줄을 잡는다
+    c.style[i ? 'right' : 'left'] = side + (tugOn() ? w * 0.24 - size / 2 : 10) + 'px';
+    if (faces[i]) faces[i].key = null;
+  }
+}
 function layout() {
   if (!game) return;
   const two = game.mode === 'local';
@@ -37,8 +73,9 @@ function layout() {
   ]) {
     if (!b) continue;
     const e = $('a' + i),
-      k = Math.min((e.clientWidth - 10) / b.W, (e.clientHeight - 10) / b.H);
+      k = Math.min((e.clientWidth - 14) / b.W, (e.clientHeight - 14) / b.H);
     if (k > 0) fitCanvas($('c' + i), b.W * k, b.H * k);
+    if (i === 1) placePerch(e, b.W * k, b.H * k);
   }
 }
 const resizeWatch = new ResizeObserver(layout);
@@ -89,6 +126,7 @@ function startGame(mode, o = {}) {
     acc: 0,
     remote: [],
     rs: 0,
+    rp: null, // 온라인 상대가 당긴 힘
     ra: 0,
     done: false,
     last: null,
@@ -123,6 +161,7 @@ function startGame(mode, o = {}) {
   $('net').hidden = $('netMsg').hidden = true;
   me.onMelon = () => {
     if (OPT.fx) confetti();
+    react(0, 7, 3000);
     if (solo) jingle('record');
   };
   me.onSpecial = (c) => {
@@ -182,6 +221,7 @@ function startGame(mode, o = {}) {
   faces.forEach((f) => (f.key = null, f.until = 0));
   for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
   if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = o.sub === 'daily' ? prog.daily[o.day] || 0 : getBest(game.key);
+  delete $('a1').dataset.yank;
   layout();
   readColors();
   drawIcon($('next'), me.next);
@@ -466,6 +506,7 @@ function finishGame(w, why, final = false) {
   // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
   if (!game || game.done) return;
   game.done = true;
+  if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
   game.me.frozen = true;
   if (game.op) game.op.frozen = true;
   const m = game.mode,
@@ -488,7 +529,7 @@ function finishGame(w, why, final = false) {
     const g = game;
     setTimeout(() => {
       if (game !== g) return;
-      showRoundResult(w, () => {
+      showRoundResult(w, why, () => {
         if (game !== g) return;
         series.n++;
         if (m !== 'online') startGame(m, { ...g.o, seed: undefined, chars: series.chars });
@@ -693,19 +734,14 @@ const resetHero = () => {
     h = $('hero').clientHeight || 260;
   heroBoard = new Board(440, (440 * h) / w, 7, {
     demo: true,
+    solo: true,
     wait: 0,
   });
-  [
-    [10, 120],
-    [8, 300],
-    [6, 390],
-    [5, 235],
-    [4, 330],
-    [3, 40],
-    [7, 200],
-    [2, 280],
-    [1, 90],
-  ].forEach(([l, x], i) => heroBoard.add(l, x, i < 3 ? heroBoard.H - RADIUS[l] : -i * 60));
+  // 낮은 화면에서는 위로 잘리지 않게 작은 과일로 쌓는다
+  (heroBoard.H < 330
+    ? [[10, 115], [7, 290], [5, 392], [4, 340], [3, 245], [2, 400], [1, 215], [0, 300]]
+    : [[10, 120], [8, 300], [6, 390], [5, 235], [4, 330], [3, 40], [7, 200], [2, 280], [1, 90]]
+  ).forEach(([l, x], i) => heroBoard.add(l, x, i < 3 ? heroBoard.H - RADIUS[l] : -i * 60));
   for (let i = 0; i < (reducedMotion.matches ? 240 : 50); i++) heroBoard.step(1 / 60);
 };
 function drawHero(dt) {
@@ -738,7 +774,7 @@ function drawHero(dt) {
     k = w / heroBoard.W;
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingQuality = 'high';
-  g.drawImage(backdrop(440, Math.round(heroBoard.H)), 0, 0, heroBoard.W, heroBoard.H);
+  g.drawImage(backdrop(440, Math.round(heroBoard.H), true), 0, 0, heroBoard.W, heroBoard.H);
   drawFruits(g, heroBoard);
 }
 
@@ -826,7 +862,9 @@ function tickGame(dt) {
   else if (mode === 'solo') {
     if ((me.dead || game.t >= game.limit) && !game.done) finishGame(1, '');
   } else if (!game.done) {
-    if (me.dead || op.dead)
+    const tug = tugNow();
+    if (Math.abs(tug) >= 1) finishGame(tug > 0 ? 0 : 1, '줄다리기로 끝까지 끌어왔어요');
+    else if (me.dead || op.dead)
       finishGame(me.dead && op.dead ? 2 : me.dead ? 1 : 0, '과일이 선을 넘었어요');
     else if (game.t >= LIMIT)
       finishGame(me.score === op.score ? 2 : me.score > op.score ? 0 : 1, '시간이 끝났어요');
@@ -912,6 +950,7 @@ function onFrame(now) {
     drawSpecial(1, me);
     if (two) drawSpecial(2, op);
     drawFaces();
+    drawTug(dt);
     drawBoard($('c1'), (game.party && spectate(dt)) || me, two && game.names[0]);
     if (two) {
       drawBoard($('c2'), op, game.names[1]);
@@ -956,6 +995,11 @@ setInterval(() => {
 }, 500);
 drawRecords();
 drawQuick();
+document.documentElement.dataset.season = themeNow();
+readColors();
+drawScene();
+drawRejoin();
+$('home').classList.toggle('novice', novice());
 if (prog.skin) applySkin(prog.skin);
 drawSteps($('homeSteps'));
 // 첫 화면 과일 친구 소개와 로비의 과일 친구 고르기

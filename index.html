@@ -22,27 +22,27 @@
 </head>
 <body>
 
+<canvas id="scene" aria-hidden="true"></canvas>
 <main id="home" class="page">
   <button id="gear" aria-label="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M5.500 18.500l2.100-2.100M16.400 7.600l2.100-2.100"/></svg></button>
-  <h1>수박 만들기 대전</h1>
-  <p class="sub">과일을 합쳐서 친구에게 수박씨를 보내세요</p>
+  <h1 class="logo" aria-label="수박 만들기 대전"><i class="g">수</i><i class="g">박</i> <i>만</i><i>들</i><i>기</i><em>대전</em></h1>
   <canvas id="hero" role="img" aria-label="과일이 떨어지며 쌓이는 모습"></canvas>
-  <div class="menu">
-    <button class="main" id="mOnline"><canvas data-f="10"></canvas><span><b>온라인 대전</b><span class="sub">각자 폰으로 3판 2선승 대결</span></span></button>
-    <button id="mSolo"><canvas data-f="9"></canvas><span><b>혼자 하기</b><span class="sub" id="soloSub">최고 기록에 도전해요</span></span></button>
-    <button id="mLocal"><canvas data-f="7"></canvas><span><b>한 폰으로 둘이</b><span class="sub">마주 앉아 3판 2선승</span></span></button>
-    <button id="mAi"><canvas data-f="4"></canvas><span><b>컴퓨터와 연습</b><span class="sub">과일 친구를 골라 연습해요</span></span></button>
+  <button class="rejoin" id="rejoin" hidden><i>↩</i><span></span></button>
+  <div class="tiles">
+    <button class="main" id="mOnline"><canvas data-f="10"></canvas><span><b>온라인 대전</b><small>각자 폰으로, 최대 4명</small></span><canvas data-f="7"></canvas></button>
+    <button id="mSolo" style="--t:#58c26b"><canvas data-f="9"></canvas><b>혼자 하기</b><small id="soloSub"></small></button>
+    <button id="mLocal" style="--t:#ff8fa3"><canvas data-f="7"></canvas><b>둘이 한 폰</b><small>마주 앉아 대결</small></button>
+    <button id="mAi" style="--t:#ffa63d"><canvas data-f="4"></canvas><b>컴퓨터전</b><small>난이도 4단계</small></button>
+    <button id="qDay" style="--t:#ff6f7d"><canvas data-f="2"></canvas><b>오늘의 도전</b><small></small></button>
+    <button id="qTime" style="--t:#e8455c"><canvas data-f="1"></canvas><b>타임어택</b><small></small></button>
+    <button id="qDex" style="--t:#d9ad4a"><canvas data-f="8"></canvas><b>도감</b><small></small></button>
   </div>
-  <div class="quick">
-    <button id="qDay"><canvas data-f="2"></canvas><b>오늘의 도전</b><small></small></button>
-    <button id="qTime"><canvas data-f="1"></canvas><b>타임어택</b><small></small></button>
-    <button id="qDex"><canvas data-f="8"></canvas><b>도감</b><small></small></button>
-  </div>
+  <button class="more" id="more">오늘의 도전, 도감, 다른 과일 게임 더 보기</button>
   <h2 class="mh">다른 과일 게임</h2>
-  <div class="menu" id="miniMenu">
-    <button data-k="omok"><canvas data-f="4"></canvas><span><b>과일 오목</b><span class="sub">다섯 개를 먼저 이으면 승리</span></span></button>
-    <button data-k="run"><canvas data-f="6"></canvas><span><b>과일 달리기</b><span class="sub">점프로 장애물을 넘어요</span></span></button>
-    <button data-k="tower"><canvas data-f="9"></canvas><span><b>과일탑 쌓기</b><span class="sub">흔들리는 과일을 높이 쌓아요</span></span></button>
+  <div class="tiles" id="miniMenu">
+    <button data-k="omok" style="--t:#ffb347"><canvas data-f="4"></canvas><b>과일 오목</b><small>다섯 개 잇기</small></button>
+    <button data-k="run" style="--t:#ff6b62"><canvas data-f="6"></canvas><b>과일 달리기</b><small>점프, 점프!</small></button>
+    <button data-k="tower" style="--t:#a5cf68"><canvas data-f="9"></canvas><b>과일탑 쌓기</b><small>높이 쌓아요</small></button>
   </div>
   <section class="box rec" id="records" hidden>
     <h2 id="bestHead">내 최고 점수</h2><div id="bestList"></div>
@@ -68,6 +68,7 @@
   <button class="back" id="lBack">뒤로</button>
   <h1>온라인 대전</h1>
   <p class="sub" id="lState" role="status">연결하고 있어요</p>
+  <button class="rejoin" id="rejoin2" hidden><i>↩</i><span></span></button>
   <label for="nick">내 닉네임</label>
   <input id="nick" maxlength="10" autocomplete="off">
   <label>내 과일 친구</label>
@@ -139,7 +140,7 @@
 
 <main id="game" hidden>
   <div class="bar"><button id="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
-    <canvas id="av0" class="av" role="img" aria-label="내 과일 친구"></canvas><div class="who"><p id="gn0"></p><b class="num" id="s0">0</b></div><canvas id="next" role="img" aria-label="다음 과일"></canvas>
+    <div id="mine"><canvas id="av0" class="av" role="img" aria-label="내 과일 친구"></canvas><div class="who"><p id="gn0"></p><b class="num" id="s0">0</b></div></div><canvas id="next" role="img" aria-label="다음 과일"></canvas>
     <span id="time" class="num">3:00</span>
     <div id="opp"><i id="net" role="img" hidden></i><canvas id="av1" class="av" role="img" aria-label="상대 과일 친구"></canvas><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b></div><canvas id="mini"></canvas></div>
     <button id="snd"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.500 5 5m0-5-5 5"/></svg></button></div>
@@ -147,7 +148,7 @@
   <div id="rivals" hidden></div>
   <div class="tb" id="t2"></div>
   <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas></div>
-  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
+  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div id="rope" hidden><i class="end"></i><i class="end"></i><s></s><b></b></div><div id="base" hidden></div><canvas id="pe0" class="perch" hidden></canvas><canvas id="pe1" class="perch" hidden></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
   <div class="tb" id="t1"></div>
   <div id="cnt" hidden></div>
 </main>
@@ -179,6 +180,7 @@
 <script src="js/board.js"></script>
 <script src="js/minisim.js"></script>
 <script src="js/render.js"></script>
+<script src="js/scene.js"></script>
 <script src="js/online.js"></script>
 <script src="js/records.js"></script>
 <script src="js/battle.js"></script>

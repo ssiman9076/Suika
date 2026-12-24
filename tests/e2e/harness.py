@@ -41,7 +41,7 @@ class Env:
         time.sleep(2.5);s.p=sync_playwright().start();s.b=s.p.chromium.launch(executable_path=os.environ.get('CHROME') or None);s.errs=[];return s
     def page(s,w=390,h=675,block_rtc=False,dark=False,init='',video=None,scale=1):
         c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=scale,record_video_dir=video,record_video_size={'width':w,'height':h} if video else None,color_scheme='dark' if dark else 'light',service_workers='block')
-        c.add_init_script(("" if init.startswith('/*tut*/') else "try{localStorage.setItem('suika-tut','true')}catch{};")+"window.RELAY_URL='ws://127.0.0.1:8884';window.PEER_OPTIONS={host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}};"+init)
+        c.add_init_script(("" if init.startswith('/*tut*/') else "try{localStorage.setItem('suika-tut','true');localStorage.setItem('suika-all','true')}catch{};")+"window.RELAY_URL='ws://127.0.0.1:8884';window.PEER_OPTIONS={host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}};"+init)
         if block_rtc:c.add_init_script("RTCPeerConnection.prototype.setRemoteDescription=()=>new Promise(()=>{})")
         c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
         q=c.new_page();q.on('pageerror',lambda e:s.errs.append(str(e)));q.on('console',lambda m:m.type=='error' and 'net::' not in m.text and 'Failed to load' not in m.text and s.errs.append(m.text));return q

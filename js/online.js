@@ -166,7 +166,7 @@ const peerLink = {
     const ms = (
         window.RELAY_URL
           ? [window.RELAY_URL]
-          : ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt']
+          : ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'] // 마지막 것은 443 포트라 회사·학교 와이파이에서도 잘 막히지 않는다
       ).map((u) =>
         mqtt.connect(u, {
           reconnectPeriod: 3000,
@@ -175,7 +175,7 @@ const peerLink = {
       ),
       links = new Map();
     let seq = 0;
-    // 두 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
+    // 여러 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
     this.up = () => ms.filter((x) => x.connected).length + '/' + ms.length;
     const m = (this.mq = {
       end(f) {
@@ -304,8 +304,9 @@ const peerLink = {
       if (this.peer === p) fail(e.type);
     });
   },
-  host() {
-    const code = Array.from(
+  /** old: 새로고침하거나 앱이 꺼진 뒤 같은 코드로 다시 열 때 */
+  host(old, tries = 0) {
+    const code = old || Array.from(
       {
         length: 6,
       },
@@ -315,12 +316,22 @@ const peerLink = {
       'subak-' + code,
       () => {
         this.code = code;
+        rememberRoom(code, true);
         waitDraw();
       },
       (e) => {
         if (e === 'unavailable-id') {
+          const again = tries < 14 && old;
           this.close();
-          hostRoom();
+          // 서버가 예전 접속을 아직 기억하면 잠시 뒤에 같은 코드로 다시 연다
+          if (again)
+            setTimeout(() => {
+              if (match.host && !peerLink.peer && view === 'wait') {
+                sendState(hostState());
+                peerLink.host(old, tries + 1);
+              }
+            }, 2500);
+          else hostRoom();
         } else if (!this.code) failTo(e);
       },
     );
@@ -492,6 +503,7 @@ const clean = {
   rdy: null,
   rv: null,
   c: null,
+  pw: null,
   g: null,
   s: null,
   b: null,
@@ -527,8 +539,59 @@ $('mOnline').onclick = () =>
     lobbyDraw();
   });
 $('lBack').onclick = () => showScreen('home');
-$('wBack').onclick = leaveRoom;
-const hostRoom = () => {
+$('wBack').onclick = () => {
+  rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
+  leaveRoom();
+};
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, round: 0, ch: myChar });
+/* 새로고침하거나 앱이 꺼져도 하던 방으로 돌아갈 수 있게 10분 동안 기억한다 */
+function rememberRoom(code, host) {
+  store.set('suika-room', code ? { code, host, at: Date.now() } : null);
+}
+function lastRoom() {
+  const r = store.get('suika-room', null);
+  return r && /^[A-Z0-9]{6}$/.test(r.code) && Date.now() - r.at < 600000 && Date.now() >= r.at ? r : null;
+}
+/** 돌아갈 방이 있으면 첫 화면과 온라인 화면에 버튼을 보여 준다 */
+function drawRejoin() {
+  const r = lastRoom();
+  for (const id of ['rejoin', 'rejoin2']) {
+    $(id).hidden = !r;
+    if (r) $(id).lastChild.textContent = `하던 방으로 돌아가기 (${r.code})`;
+  }
+}
+$('rejoin').onclick = $('rejoin2').onclick = () => {
+  const r = lastRoom();
+  if (!r) return drawRejoin();
+  if (peerLink.peer) peerLink.close();
+  if (r.host) hostRoom(r.code);
+  else enter(r.code);
+};
+/* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
+let lock = null;
+async function keepAwake() {
+  const want = !document.hidden && (view === 'wait' || view === 'game' || view === 'mplay');
+  try {
+    if (want && !lock) {
+      lock = 1; // 요청하는 동안 겹쳐 부르지 않게
+      lock = (await navigator.wakeLock?.request('screen')) || 0;
+      lock && lock.addEventListener('release', () => (lock = null));
+    } else if (!want && lock && lock !== 1) {
+      const l = lock;
+      lock = null;
+      await l.release();
+    }
+  } catch {
+    lock = null;
+  }
+}
+setInterval(keepAwake, 3000);
+setInterval(() => {
+  // 방에 있는 동안은 기억을 새것으로 유지한다
+  if (match.host && peerLink.code) rememberRoom(peerLink.code, true);
+  else if (match.in && match.to) rememberRoom(match.to.slice(6), false);
+}, 15000);
+const hostRoom = (old) => {
   wins = [0, 0];
   Object.assign(match, {
     host: true,
@@ -540,20 +603,12 @@ const hostRoom = () => {
     to: null,
     round: 0,
   });
-  sendState({
-    ...clean,
-    nick: myNick(),
-    m: 'host',
-    bs: getBest('solo'),
-    gm: match.gm,
-    round: 0,
-    ch: myChar,
-  });
+  sendState(hostState());
   showScreen('wait');
-  waitDraw();
-  peerLink.host();
+  waitDraw(typeof old === 'string' ? '하던 방을 다시 열고 있어요. 친구도 돌아가기를 누르면 다시 만나요' : undefined);
+  peerLink.host(typeof old === 'string' ? old : '');
 };
-$('mk').onclick = hostRoom;
+$('mk').onclick = () => hostRoom();
 const enter = (c) => {
   c = c.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length !== 6) {
@@ -632,6 +687,7 @@ function joinRoom(id) {
 }
 function lobbyDraw() {
   $('lState').textContent = '방을 만들고 친구에게 링크를 보내세요';
+  drawRejoin();
 }
 /** 대기실 자리: 나부터 차례로. r은 준비 여부, h는 방장, l은 연결이 끊긴 상태 */
 function waitSeats() {
@@ -773,6 +829,7 @@ function hostStart() {
     s: 0,
     b: '',
     a: 0,
+    pw: 0, // 지난 라운드에 당긴 힘이 남아 있으면 새 라운드가 바로 끝나 버린다
     d: null,
     dq: null,
     f: null,
@@ -815,7 +872,7 @@ function onPeers(ps) {
         abortMini('방장이 나가서 게임이 끝났어요');
         if (view === 'wait') {
           leaveRoom();
-          $('lState').textContent = '방이 닫혔어요';
+          $('lState').textContent = '방장의 연결이 끊겼어요. 방장이 돌아오면 아래 버튼으로 다시 들어갈 수 있어요';
         } else if (game || mini) {
           $('again').disabled = true;
           $('again').textContent = '방장이 나갔어요';
@@ -829,7 +886,10 @@ function onPeers(ps) {
       }
       match.gone = 0;
       const gs = Array.isArray(p.guests) ? p.guests : [];
-      if (gs.includes(myId)) match.in = true;
+      if (gs.includes(myId)) {
+        if (!match.in) rememberRoom(match.to.slice(6), false);
+        match.in = true;
+      }
       else if (gs.length >= PARTY_MAX - 1 && view === 'wait' && !match.in) {
         leaveRoom();
         $('lState').textContent = '방이 꽉 찼어요. 최대 4명까지 들어갈 수 있어요';
@@ -845,7 +905,7 @@ function onPeers(ps) {
         readOpp();
         finishGame(
           p.res.w === 't' ? 2 : p.res.w === 'g' ? 0 : 1,
-          p.res.y === 1 ? '시간이 끝났어요' : '과일이 선을 넘었어요',
+          WHY[p.res.y | 0] || WHY[0],
         );
       }
     }
@@ -873,6 +933,7 @@ function guestStart(h, seats, r) {
     s: 0,
     b: '',
     a: 0,
+    pw: 0,
     at: null,
     d: null,
     dq: null,
@@ -916,6 +977,8 @@ function readOpp() {
   if (!p || p.g !== match.round || !game) return null;
   game.rs = Math.max(0, Math.min(999999, p.s | 0));
   if (Array.isArray(p.c)) game.rc = p.c;
+  if (Number.isFinite(p.pw)) game.rp = p.pw; // 예전 버전은 보내지 않으므로 그때는 줄다리기 없이 한다
+
   const a = Math.min(9999, p.a | 0);
   if (a > game.ra) {
     const n = Math.min(40, a - game.ra);
@@ -948,6 +1011,7 @@ function readOpp() {
   }
   return p;
 }
+const WHY = ['과일이 선을 넘었어요', '시간이 끝났어요', '줄다리기로 끝까지 끌어왔어요'];
 let lastSentAt = 0;
 function tickOnline(now) {
   if (game.party) return tickParty(now);
@@ -963,6 +1027,7 @@ function tickOnline(now) {
       s: b.score,
       b: b.pack(),
       a: b.sent,
+      pw: +b.pull.toFixed(1), // 줄다리기에서 당긴 힘
       x: game.xs,
       c: [b.merges, b.made[9], b.made[10]], // 함께 미션에 쓰는 내 기록
       v: b.fever > 0 ? 1 : null,
@@ -987,7 +1052,10 @@ function tickOnline(now) {
         else w = Math.abs(p.dq - game.deadT) < 0.3 ? 't' : p.dq > game.deadT ? 'g' : 'h';
       }
     }
-    else if (over && (p?.f || game.t > LIMIT + 2)) {
+    else if (Math.abs(tugNow()) >= 1) {
+      y = 2;
+      w = tugNow() > 0 ? 'h' : 'g';
+    } else if (over && (p?.f || game.t > LIMIT + 2)) {
       y = 1;
       w = b.score === game.rs ? 't' : b.score > game.rs ? 'h' : 'g';
     }
@@ -999,7 +1067,7 @@ function tickOnline(now) {
           y,
         },
       });
-      finishGame(w === 't' ? 2 : w === 'h' ? 0 : 1, y ? '시간이 끝났어요' : '과일이 선을 넘었어요');
+      finishGame(w === 't' ? 2 : w === 'h' ? 0 : 1, WHY[y]);
     }
   } else {
     // 승패는 방장이 정한다. 방장 판정이 한참 안 오면 그때만 스스로 정한다

@@ -42,14 +42,14 @@ with Env() as E:
         ops=q.evaluate("game.op.fs.length");q.evaluate("clearInterval(window.__t)");win_match(q);res.append((ops,q.inner_text('#eT'),q.evaluate('series.wins')));q.click('#leave')
     rec(2,'AI와 대전하기',all(o>=1 and t=='이겼어요!' and w==[2,0] for o,t,w in res),f'세 난이도 모두 과일 친구 고르기 → 컴퓨터가 두고 → 3판 2선승 2:0 승리 화면 {res}')
     # 3 같은 기기 2인
-    q.evaluate("const d=Board.prototype.drop;Board.prototype.drop=function(){const r=d.call(this);if(r)this.drops=(this.drops||0)+1;return r};0")
+    q.evaluate("const d=Board.prototype.drop;Board.prototype.drop=function(){const r=d.call(this);if(r)this.seen=(this.seen||0)+1;return r};0")
     q.click('#mLocal');q.click('#charList [data-c="0"]');q.click('#cGo');q.click('#charList [data-c="3"]');q.click('#cGo');live(q)
     for i in range(6):
         for a in ('#a1','#a2'):
             b=q.locator(a).bounding_box();q.mouse.click(b['x']+b['width']*(.2+.1*i),b['y']+b['height']*.5)
         q.wait_for_timeout(560)
     q.evaluate("game.me.add(6,120,game.me.H-60);game.me.add(6,190,game.me.H-60)");q.wait_for_timeout(800)
-    got=q.evaluate("[game.me.drops,game.op.drops,game.op.pend+game.op.fs.filter(f=>f.l===11).length]")
+    got=q.evaluate("[game.me.seen,game.op.seen,game.op.pend+game.op.fs.filter(f=>f.l===11).length]")
     ch=q.evaluate("[game.me.ch,game.op.ch]");win_match(q);rec(3,'같은 기기에서 2인 대전하기',got[0]==6 and got[1]==6 and got[2]>0 and ch==[0,3] and '최종 승리' in q.inner_text('#eT'),f'두 사람이 과일 친구 {ch}를 고름, 아래 판 6번 중 {got[0]}번, 위 판 6번 중 {got[1]}번 떨어짐, 아래→위 수박씨 {got[2]}개, 결과 "{q.inner_text("#eT")}"');q.click('#leave')
     q.context.close()
     # 4,5 초대 링크로 두 기기 대전

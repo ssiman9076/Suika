@@ -268,6 +268,7 @@ function cutIn(ch, side, who) {
   el.children[1].textContent = C.sp;
   el.children[2].textContent = side === 'op' ? who || '상대의 필살기' : C.name;
   document.body.append(el);
+  themeSound(ch, side === 'op' ? 0.7 : 1);
   drawChar(el.firstChild, ch, 1);
   const from = side === 'op' ? '110%' : '-110%';
   el.animate(
@@ -279,14 +280,15 @@ function cutIn(ch, side, who) {
 }
 
 /** 라운드가 끝났을 때(경기가 아직 안 끝난 경우) 잠깐 보여 주는 결과 */
-function showRoundResult(w, then) {
+function showRoundResult(w, why, then) {
   const el = $('roundBox'),
     n = game.names,
     m = game.mode;
   const title =
     w === 2 ? '이번 라운드는 비겼어요' : m === 'local' ? `${n[w]} 라운드 승리!` : w ? '이번 라운드는 졌어요' : '라운드 승리!';
-  el.innerHTML = `<div class="card"><h2></h2><div class="score"><div><canvas></canvas><b></b><i></i></div><strong></strong><div><canvas></canvas><b></b><i></i></div></div><p></p></div>`;
+  el.innerHTML = `<div class="card w${w}"><h2></h2><small class="why"></small><div class="score"><div><canvas></canvas><b></b><i></i></div><strong></strong><div><canvas></canvas><b></b><i></i></div></div><p></p></div>`;
   el.querySelector('h2').textContent = title;
+  el.querySelector('.why').textContent = why;
   const sides = el.querySelectorAll('.score > div');
   sides.forEach((s, i) => {
     drawChar(s.firstChild, series.chars[i], w === 2 ? 0 : w === i ? 1 : 3);
@@ -317,18 +319,24 @@ function react(i, m, ms = 1200) {
   faces[i].until = performance.now() + ms;
 }
 function drawFaces() {
-  if (!game || game.mode === 'solo') return;
+  if (!game) return;
   const now = performance.now(),
     me = game.me,
     op = game.op;
   const base = [me.over > 0.3 ? 3 : me.fever > 0 ? 1 : 0, op ? (op.over > 0.3 ? 3 : op.fever > 0 ? 1 : 0) : 0];
-  for (const i of [0, 1]) {
+  for (const i of game.mode === 'solo' ? [0] : [0, 1]) {
     const f = faces[i],
       m = now < f.until ? f.want : base[i],
-      key = series.chars[i] + '|' + m;
+      ch = game.mode === 'solo' ? myChar : series.chars[i],
+      key = ch + '|' + m;
     if (f.key === key) continue;
     f.key = key;
-    drawChar($('av' + i), series.chars[i], m);
+    drawChar($('av' + i), ch, m);
+    const p = $('pe' + i);
+    if (!p.hidden) {
+      drawChar(p, ch, m);
+      p.className = 'perch ' + ({ 1: 'hop', 2: 'jolt', 3: 'sob2' }[m] || '');
+    }
   }
 }
 /** 필살 버튼: 게이지가 원을 따라 차고, 다 차면 빛난다 */
@@ -349,4 +357,36 @@ function drawSpecial(i, b) {
   if (ready && !btn.classList.contains('ready')) bounceElement(btn);
   btn.classList.toggle('ready', ready);
   btn.setAttribute('aria-label', ready ? CHARS[b.ch].sp + ' 쓰기' : `필살 게이지 ${p}%`);
+}
+
+/* ---------- 과일 줄다리기 ---------- */
+// 합치면 당기고, 과일을 떨어뜨리면 조금 밀린다. 끝까지 끌어오면 판이 덜 찼어도 이긴다
+const tugOn = () => !!BALANCE.tug && game && game.mode !== 'solo' && !game.party && !game.noTug;
+/** 지금 밧줄 위치: 1이면 내가 다 끌어옴, -1이면 다 끌려감 */
+function tugNow() {
+  if (!tugOn()) return 0;
+  const his = game.op ? game.op.pull : game.rp;
+  if (his == null) return 0;
+  return Math.max(-1, Math.min(1, (game.me.pull - his) / BALANCE.tug));
+}
+function drawTug(dt) {
+  const on = tugOn(),
+    perched = $('a1').classList.contains('perched'),
+    v = tugNow(),
+    before = game.tugV ?? 0;
+  game.tugV = before + (v - before) * Math.min(1, dt * 7);
+  $('rope').hidden = !on || !perched;
+  // 판 위에 자리가 없으면(짧은 화면, 한 폰으로 둘이) 판 안쪽 맨 위에 막대로 그린다
+  game.me.tugBar = on && !perched ? game.tugV : null;
+  if (game.op) game.op.tugBar = on && game.mode === 'local' ? -game.tugV : null;
+  if (!on) return;
+  if (perched) $('a1').style.setProperty('--tug', (-game.tugV * game.ropeStep).toFixed(1) + 'px');
+  if (!game.live || game.done) return;
+  const zone = v > 0.7 ? 1 : v < -0.7 ? -1 : 0;
+  if (zone && zone !== game.tugZone) {
+    game.me.say(zone > 0 ? '조금만 더 당겨요!' : '끌려가고 있어요!');
+    sfx(zone > 0 ? 'go' : 'counter');
+    if (game.mode === 'local') game.op.say(zone > 0 ? '끌려가고 있어요!' : '조금만 더 당겨요!');
+  }
+  game.tugZone = zone;
 }

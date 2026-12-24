@@ -21,6 +21,12 @@ const BALANCE = {
   itemEvery: 12, // 이만큼 합치면 아이템 하나
   itemEveryBehind: 8, // 지고 있을 때
   attackPower: 1, // 보내는 수박씨 배율(소수점은 모아 뒀다가 보낸다)
+  // 과일 줄다리기: 합칠 때마다 1만큼 당기고, 떨어뜨릴 때마다 tugCost만큼 밀린다. 차이가 tug가 되면 그 판을 이긴다(0이면 끔)
+  // 그래서 빨리 떨어뜨리는 것보다 버리는 과일 없이 합치는 쪽이 이긴다. 가만히 있어도 tugPace초마다 하나 떨어뜨린 것으로 친다
+  tug: 12.5,
+  tugCost: 0.65,
+  tugPace: 1.8,
+  tugSpecial: [1.2, 0.9, 0.65, 0, 0, 0.55, 0.45, 0], // 필살기를 쓸 때 밧줄도 확 당기는 힘(합체를 돕지 않는 필살기만)
   relief: 2, // 수박씨를 이만큼 보낼 때마다 내 판의 가장 작은 과일 하나가 같이 날아간다. 0이면 끔
   holdMax: 5, // 대전: 이 시간(초) 넘게 들고 있으면 저절로 떨어진다. 0이면 끔
   holdMin: 3, // 시간이 지나면 여기까지 짧아진다
@@ -29,7 +35,7 @@ const BALANCE = {
   counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
   puff: 1.25, // 뻥튀기 마법: 반지름 배율
   // 캐릭터마다 필살 게이지가 차는 속도(자동 대전 승률을 보고 맞춤). CHARS 순서
-  spRate: [0.7, 1.15, 0.95, 1, 0.8, 1.05, 1.3, 0.6],
+  spRate: [0.95, 1.35, 1.05, 0.72, 0.65, 1.3, 1.75, 0.37],
   spPerMerge: 4, // 필살 게이지: 합칠 때마다 기본
   spPerSize: 3, // 귤보다 한 단계 클수록 더
   spPerSeed: 3, // 수박씨를 받을 때마다(지는 쪽이 더 빨리 찬다)
@@ -67,6 +73,8 @@ class Board {
         fs: [], // 과일들
         fx: [], // 효과(파편, 글자, 고리)
         score: 0,
+        drops: 0, // 떨어뜨린 과일 수
+        yank: 0, // 필살기로 당긴 힘
         sent: 0, // 지금까지 보낸 수박씨 수
         pend: 0, // 나에게 떨어질 수박씨 수
         pt: 0, // 수박씨가 대기한 시간
@@ -189,6 +197,10 @@ class Board {
     this.fs.push(f);
     return f;
   }
+  /** 줄다리기에서 당긴 힘: 공격은 막혀도 힘으로 쳐 준다 */
+  get pull() {
+    return this.merges + this.yank - Math.max(this.drops, this.t / BALANCE.tugPace) * BALANCE.tugCost;
+  }
   /** 이 시간이 지나면 저절로 떨어진다. 혼자 하기는 0(제한 없음) */
   get holdLimit() {
     return this.solo || this.demo || !BALANCE.holdMax ? 0 : Math.max(BALANCE.holdMin, BALANCE.holdMax - this.t / 60);
@@ -229,6 +241,7 @@ class Board {
     }
     this.queued = false;
     this.held = 0;
+    this.drops++;
     this.aim(this.x);
     // 블루베리 연막: 화면에 보이는 흔들림에 작은 무작위가 더해진다
     const wob = this.wobble > 0 ? this.wobbleX() + (Math.random() - 0.5) * this.W * 0.1 : 0,
@@ -302,9 +315,15 @@ class Board {
       this.reflectLeft = 6;
     } else if (c === 3) {
       this.luck = 4;
+      this.lighten(); // 가장 작은 과일 하나도 치워 준다
       this.next = this.pick();
     } else if (c === 4 || c === 6) {
       this.onSend?.(c === 4 ? 7 : 8);
+      if (c === 6) {
+        // 연막 속에서 수박씨도 던진다
+        this.sent += 3;
+        this.onAtk?.(3);
+      }
     } else if (c === 5) {
       this.guard = 8;
     } else if (c === 7) {
@@ -314,7 +333,8 @@ class Board {
     this.flash = 0.35;
     this.shake = c === 0 ? 0.5 : 0.2;
     this.onSpecial?.(c);
-    this.snd && sfx('special');
+    this.yank += BALANCE.tugSpecial[this.ch] || 0;
+    this.snd && sfx('special', { vol: 0.5 });
     return true;
   }
   /** 마법봉: 가장 작은 과일 n개를 한 단계 키운다(수박씨, 수박은 빼고) */
@@ -461,10 +481,12 @@ class Board {
   }
   /** 떠오르는 글자를 넣는다. 가까운 글자는 위로 밀어 겹치지 않게 한다 */
   label(x, y, txt) {
+    if (this.demo) return;
     for (const e of this.fx) if (e.txt && !e.big && Math.abs(e.y - y) < 30 && Math.abs(e.x - x) < 160) e.y -= 30;
     this.fx.push({ x, y, t: 0, txt });
   }
   say(txt) {
+    if (this.demo) return;
     // 큰 글자가 겹치지 않게 아직 떠 있는 큰 글자를 위로 밀어 올린다
     for (const e of this.fx) if (e.big && e.t < 1 && Math.abs(e.y - this.H * 0.42) < 60) e.y -= 56;
     this.fx.push({ x: this.W / 2, y: this.H * 0.42, t: 0, big: 1, txt });
@@ -486,7 +508,7 @@ class Board {
     );
     this.shake = 0.4;
     this.flash = 0.35;
-    this.snd && sfx('bomb');
+    this.snd && (duck(0.5), sfx('bomb'));
   }
   rain() {
     const n = Math.min(6, this.pend);
@@ -616,7 +638,7 @@ class Board {
       this.fx.push({ ring: 1, x, y, r: this.W * 0.7, t: 0, life: 0.8, c: '#ffd84a' });
       this.flash = 0.6;
       this.shake = 0.6;
-      this.snd && sfx('fever');
+      this.snd && (duck(1.2, 0.3), sfx('fever'));
     }
     if (n && BALANCE.attackPower !== 1) {
       const p = n * BALANCE.attackPower + this.carry;

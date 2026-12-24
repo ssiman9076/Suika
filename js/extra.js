@@ -258,7 +258,7 @@ function openDex(tab = dexTab) {
     const g = c.getContext('2d'),
       k = c.width / 440;
     g.scale(k, k);
-    g.drawImage(backdrop(440, Math.round(c.height / k)), 0, 0, 440, c.height / k);
+    g.drawImage(backdrop(440, Math.round(c.height / k), true), 0, 0, 440, c.height / k);
     [10, 7, 4, 2].forEach((l, i) => drawFruit(g, l, [80, 210, 312, 390][i], c.height / k - [70, 56, 42, 30][i], [66, 52, 38, 26][i], 0, { m: 1 }));
   } else {
     el.className = 'dxs';
@@ -277,7 +277,7 @@ $('dxBody').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.s) applySkin((prog.skin = +b.dataset.s));
-  if (b.dataset.b) (prog.theme = b.dataset.b), backdropCache.clear();
+  if (b.dataset.b) (prog.theme = b.dataset.b), backdropCache.clear(), (document.documentElement.dataset.season = themeNow()), readColors(), drawScene();
   if (b.dataset.s || b.dataset.b) saveProg(), openDex('deco');
 };
 

@@ -35,3 +35,5 @@ Kenney (www.kenney.nl), CC0(퍼블릭 도메인). 출처 표기는 의무가 아
 | record | jingles_NES09 | Music Jingles |
 | turn | jingles_NES08 | Music Jingles |
 | round | jingles_NES03 | Music Jingles |
+
+mallet, bell(합체 음), theme0~7(과일 친구 주제음)과 `music/heat1.mp3`(긴장 타악기 층)는 이 게임을 위해 `tools/music/extra.py`로 만들었어요. 악기는 배경음악과 같은 FluidR3 GM(MIT)이에요.

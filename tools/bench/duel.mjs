@@ -7,8 +7,15 @@ export function duel(A, B, seed, style = true) {
   P.forEach((p, i) => ((p.onAtk = (n) => P[1 - i].recv(n)), (p.onSend = (t) => P[1 - i].suffer(t))));
   const st = [{ sp: 0, fever: 0, it: 0 }, { sp: 0, fever: 0, it: 0 }];
   let t = 0;
+  let tug = 0;
   while (t < 1200 && !P[0].dead && !P[1].dead) {
     t += 1 / 60;
+    const d = P[0].pull - P[1].pull;
+    if (G.BALANCE.tug && Math.abs(d) >= G.BALANCE.tug) {
+      tug = 1;
+      P[d > 0 ? 1 : 0].dead = true;
+      break;
+    }
     P.forEach((p, i) => {
       const o = P[1 - i], v = S[i].lv, q = (style && AI_STYLE[p.ch]) || { gap: 1, noise: 1 };
       if ((T[i] -= 1 / 60) <= 0) {
@@ -26,7 +33,7 @@ export function duel(A, B, seed, style = true) {
       if (!f && p.fever > 0) st[i].fever++;
     });
   }
-  return { w: P[0].dead && P[1].dead ? 0.5 : P[0].dead ? 0 : P[1].dead ? 1 : 0.5, t, st, sent: P.map((p) => p.sent), melons: P[0].melons + P[1].melons };
+  return { tug, w: P[0].dead && P[1].dead ? 0.5 : P[0].dead ? 0 : P[1].dead ? 1 : 0.5, t, st, sent: P.map((p) => p.sent), melons: P[0].melons + P[1].melons };
 }
 const mode = process.argv[2], N = +process.argv[3] || 40, only = process.env.PART;
 const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];

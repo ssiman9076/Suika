@@ -12,7 +12,7 @@ readColors();
 new MutationObserver(readColors).observe(document.documentElement, {
   attributes: true,
 });
-matchMedia('(prefers-color-scheme:dark)').addEventListener('change', readColors);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => (readColors(), drawScene()));
 const gameFont = (n) => `400 ${n}px Jua,Pretendard,"Apple SD Gothic Neo",sans-serif`;
 const backdropCache = new Map();
 // 계절마다 다른 색: 하늘 위, 하늘 아래, 먼 언덕, 가운데 언덕, 가까운 언덕
@@ -51,11 +51,12 @@ function drawWeather(g, b) {
   }
   g.globalAlpha = 1;
 }
-function backdrop(W, H) {
+/** sun: 첫 화면처럼 바깥 풍경이 없을 때만 해와 달을 그린다(대전 화면은 바깥 하늘에 해가 있다) */
+function backdrop(W, H, sun) {
   const dark = COLORS.bg === '#1b1a2b',
     th = themeNow(),
     pal = BACK[th] || BACK.summer,
-    k = W + 'x' + H + dark + th;
+    k = W + 'x' + H + dark + th + !!sun;
   if (backdropCache.has(k)) return backdropCache.get(k);
   if (backdropCache.size > 8) backdropCache.clear();
   const c = document.createElement('canvas');
@@ -77,12 +78,12 @@ function backdrop(W, H) {
   if (dark) {
     for (let i = 0; i < 34; i++)
       o((i * 97.3) % W, (i * 53.7) % (H * 0.7), i % 5 ? 1 : 1.8, '#ffffff80');
-    g.fillStyle = '#ffeec2';
+    g.fillStyle = sun ? '#ffeec2' : '#ffffff00';
     g.beginPath();
     g.arc(W * 0.8, H * 0.27, 26, -1.9, 2.6);
     g.arc(W * 0.8 - 11, H * 0.27 - 7, 23, 2.05, -1.32, true);
     g.fill();
-  } else {
+  } else if (sun) {
     o(W * 0.8, H * 0.29, 46, '#fff3c780');
     o(W * 0.8, H * 0.29, 30, '#ffe69c');
   }
@@ -323,7 +324,7 @@ function drawBoard(c, b, name) {
     k = c.width / b.W;
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingQuality = 'high';
-  g.drawImage(backdrop(b.W, b.H), 0, 0, b.W, b.H);
+  g.drawImage(backdrop(b.W, b.H, b.demo), 0, 0, b.W, b.H);
   drawWeather(g, b);
   if (b.shake > 0 && OPT.shake && !reducedMotion.matches)
     g.translate((Math.sin(b.t * 70) * 4 * b.shake) / 0.3, 0);
@@ -455,6 +456,28 @@ function drawBoard(c, b, name) {
     g.strokeStyle = hold < 0.5 ? '#e42950' : '#ff9d2e';
     g.beginPath();
     g.arc(b.dx + (b.wobbleX?.() || 0), b.line - RADIUS[b.cur] - 8, r, -TAU / 4, -TAU / 4 + TAU * hold);
+    g.stroke();
+  }
+  if (b.tugBar != null) {
+    // 줄다리기 막대: 매듭이 왼쪽 끝에 오면 이 판의 승리
+    const m = b.W / 2,
+      x = m - b.tugBar * (m - 26);
+    g.fillStyle = '#ffffffb8';
+    g.beginPath();
+    g.roundRect(10, 5, b.W - 20, 10, 5);
+    g.fill();
+    g.fillStyle = b.tugBar >= 0 ? '#2f7df4' : '#e42950';
+    g.beginPath();
+    g.roundRect(Math.min(m, x), 6.5, Math.abs(x - m), 7, 3);
+    g.fill();
+    g.fillStyle = '#7a5a43';
+    g.fillRect(m - 1, 4, 2, 12);
+    g.fillStyle = '#ffcf3a';
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.arc(x, 10, 7.5, 0, TAU);
+    g.fill();
     g.stroke();
   }
   drawFruits(g, b);
