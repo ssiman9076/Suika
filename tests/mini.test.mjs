@@ -52,12 +52,12 @@ test('오목 컴퓨터: 어려움이 쉬움을 대부분 이긴다', (t) => {
 });
 test('달리기: 같은 씨앗값이면 같은 코스, 가만히 있으면 세 번 부딪혀 탈락', () => {
   const a = new RunSim(5), b = new RunSim(5);
-  for (let i = 0; i < 60 * 20; i++) a.step(1 / 60), i % 40 === 0 && b.jump(), b.step(1 / 60);
+  for (let i = 0; i < 60 * 30; i++) a.step(1 / 60), i % 40 === 0 && b.jump(), b.step(1 / 60);
   assert.equal(a.x, b.x);
-  assert.equal(JSON.stringify(a.obs), JSON.stringify(b.obs));
+  assert.equal(JSON.stringify(a.obs.map((o) => [o.k, o.x])), JSON.stringify(b.obs.map((o) => [o.k, o.x])));
   assert.ok(a.dead && a.lives === 0);
 });
-test('달리기: 점프는 공중에서 한 번 더까지, 과일 15개마다 공격(혼자면 하트)', () => {
+test('달리기: 점프는 공중에서 한 번 더까지, 과일 80개마다 공격(혼자면 하트)', () => {
   const s = new RunSim(5);
   assert.ok(s.jump());
   s.step(1 / 60);
@@ -69,10 +69,46 @@ test('달리기: 점프는 공중에서 한 번 더까지, 과일 15개마다 �
     q.onAttack = () => hit++;
     q.lives = 2;
     q.obs = [];
-    q.coins = Array.from({ length: 15 }, () => ({ x: q.x + 2, y: 22, l: 0 }));
+    q.coins = Array.from({ length: 80 }, () => ({ x: q.x + 2, y: 22, l: 0 }));
     q.step(1 / 60);
     assert.deepEqual([hit, q.lives], solo ? [0, 3] : [1, 2]);
   }
+});
+test('달리기: 실수 없이 하면 모든 코스를 다 피할 수 있다', () => {
+  for (let g = 0; g < 25; g++) {
+    const s = new RunSim(g * 31 + 9, { bot: true });
+    s.perfect = true;
+    while (!s.dead && s.t < 180) s.step(1 / 60);
+    assert.equal(s.lives, 3, `코스 ${g}`);
+  }
+});
+test('달리기: 덩굴은 슬라이드로만, 구덩이에 빠지면 하트 하나, 거대화는 부순다', () => {
+  const go = (k, fn, o = {}) => {
+    const s = new RunSim(5, o);
+    s.obs = [{ k, x: 60, ...(k === 5 ? { w: 58, y: 34, h: 250 } : k === 4 ? { w: 110, y: 0, h: 0 } : { w: 36, y: 0, h: 78 }) }];
+    s.coins = [];
+    s.nextX = 9000;
+    fn(s);
+    for (let i = 0; i < 90; i++) s.step(1 / 60);
+    return s;
+  };
+  assert.equal(go(5, () => {}).lives, 2);
+  assert.equal(go(5, (s) => s.jump()).lives, 2);
+  assert.equal(go(5, (s) => s.duck(true)).lives, 3);
+  assert.equal(go(4, () => {}).lives, 2);
+  assert.equal(go(1, (s) => s.take('giant')).lives, 3);
+  assert.equal(go(1, () => {}, { ch: 2 }).lives, 3); // 자두기사는 방패를 쓰고 출발
+  assert.equal(new RunSim(5, { ch: 7 }).lives, 4);
+});
+test('달리기: 일찍 떼면 낮게 뛴다', () => {
+  const top = (hold) => {
+    const s = new RunSim(5);
+    let m = 0;
+    s.jump();
+    for (let i = 0; i < 60; i++) i === hold && s.release(), s.step(1 / 60), (m = Math.max(m, s.y));
+    return m;
+  };
+  assert.ok(top(3) < top(99) * 0.75);
 });
 test('달리기 컴퓨터: 너무 빨리도 너무 오래도 아니게 버틴다', (t) => {
   seeded(t);

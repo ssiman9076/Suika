@@ -1234,3 +1234,15 @@ body:not(.playing) #scene{opacity:.32}
 #roundBox .w0 .score>div:first-child canvas,#roundBox .w1 .score>div:last-child canvas{width:104px;height:104px;animation:hop .6s ease-in-out infinite}
 @keyframes rays{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#roundBox .card:before,#roundBox .score canvas,#a1[data-yank] .perch{animation:none!important}}
+
+/* 과일 달리기 */
+#runPad{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none;touch-action:none}
+#runPad[hidden],#mhPick[hidden]{display:none}
+#runPad button{height:74px;border:0;border-radius:24px;color:#fff;font:400 22px Jua,Pretendard,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;touch-action:none;text-shadow:0 2px 0 #0000002e}
+#runPad svg{width:28px;height:28px;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#rSlide{background:linear-gradient(#ffb13d,#f58220);box-shadow:0 6px 0 #c05f0c}
+#rJump{background:linear-gradient(#4b93ff,#1f6be6);box-shadow:0 6px 0 #1550b0}
+#runPad .on{transform:translateY(5px);box-shadow:0 1px 0 #00000040;filter:brightness(1.08)}
+#mhPick{margin:4px 0 14px}
+.perk{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--card);color:var(--sub);text-align:center;font-size:15px}
+.perk b{color:var(--blue);margin-right:4px}

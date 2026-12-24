@@ -30,6 +30,8 @@ with Env() as E:
     # 달리기
     q.click('#miniMenu [data-k=run]');q.click('[data-m=solo]');live(q);y=[]
     q.mouse.click(200,400);q.wait_for_timeout(150);y=q.evaluate("mini.sims[0].y");ck('달리기: 누르면 점프',y>20,y)
+    q.wait_for_function("mini.sims[0].y===0");r=q.locator('#rSlide').bounding_box();q.mouse.move(r['x']+30,r['y']+30);q.mouse.down();q.wait_for_timeout(700);a=q.evaluate("mini.sims[0].sliding");q.mouse.up();q.wait_for_timeout(250);b=q.evaluate("mini.sims[0].sliding||mini.sims[0].down");ck('달리기: 누르는 동안 슬라이드, 떼면 일어남',a and not b,[a,b])
+    r=q.locator('#rJump').bounding_box();q.mouse.move(r['x']+30,r['y']+30);q.mouse.down();q.wait_for_timeout(120);y=q.evaluate("mini.sims[0].y");q.mouse.up();ck('달리기: 점프 단추',y>20,y)
     q.evaluate(BOT);q.wait_for_timeout(5000);shot(q,'run')
     q.evaluate("mini.sims[0].lives=1;mini.sims[0].inv=0;mini.sims[0].bot=false;mini.sims[0].hurt()");end(q);b=q.evaluate("getBest('run')");ck('달리기: 끝나면 기록 저장',b>20 and '새 기록' in q.inner_text('#eT'),f'{b}m')
     q.click('#again');live(q);q.click('#mQuit');q.click('[data-m=ai]');live(q);q.evaluate(BOT);q.wait_for_timeout(7000);shot(q,'runai')

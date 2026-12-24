@@ -9,8 +9,8 @@ const MINI = {
     how: ['빈자리를 누르면 놓을 곳이 보이고, <b>여기에 두기</b>를 누르면 놓여요.', '가로, 세로, 대각선으로 내 과일 다섯 개를 먼저 이으면 이겨요.', '온라인에서는 2~4명이 차례로 두고, 한 번에 30초 안에 둬야 해요.'],
   },
   run: {
-    name: '과일 달리기', f: 6, sub: '점프로 장애물을 넘어요',
-    how: ['화면을 누르면 점프, 공중에서 한 번 더 누르면 2단 점프예요.', '상자와 잼 웅덩이는 뛰어넘고, 높이 나는 벌은 뛰지 말고 아래로 지나가요.', '하트 3개를 다 잃으면 끝나요. 과일 15개를 모으면 혼자 할 때는 하트가 차고, 대결에서는 상대에게 수박씨를 굴려요.'],
+    name: '과일 달리기', f: 6, sub: '뛰고, 미끄러지고, 끝까지 달려요',
+    how: ['<b>점프</b>는 오래 누를수록 높이 뛰고, 공중에서 한 번 더 뛸 수 있어요.', '낮게 매달린 포도 덩굴은 <b>슬라이드</b>를 누르고 있으면 지나가요. 벌은 뛰지 말고 그대로 달려요.', '과일 게이지를 채우면 혼자 할 때는 하트가 차고, 대결에서는 상대에게 수박씨를 굴려요.'],
   },
   tower: {
     name: '과일탑 쌓기', f: 9, sub: '흔들리는 과일을 높이 쌓아요',
@@ -36,6 +36,9 @@ function openMini(kind) {
       ? row('ai0', 0, '컴퓨터 · 쉬움', '천천히 배워요') + row('ai1', 4, '컴퓨터 · 보통', '제법 잘 막아요') + row('ai2', 10, '컴퓨터 · 어려움', '이기는 길을 찾아내요') + row('local', 7, '한 폰으로 둘이', '번갈아 놓아요') + row('online', 6, '온라인으로 친구와', '2명부터 4명까지', 1)
       : row('solo', M.f, '혼자 하기', '최고 기록에 도전해요') + row('ai', 4, '컴퓨터 셋과 대결', kind === 'run' ? '마지막까지 달리면 이겨요' : '90초 동안 가장 높이 쌓아요') + row('online', 10, '온라인으로 친구와', '2명부터 4명까지', 1);
   for (const c of $('mhM').querySelectorAll('canvas')) drawIcon(c, +c.dataset.f);
+  // 달리기는 과일 친구마다 능력이 달라서 여기서도 고를 수 있다
+  $('mhPick').hidden = kind !== 'run';
+  if (kind === 'run') drawRunPick();
   $('mhM').onclick = (e) => {
     const m = e.target.closest('[data-m]')?.dataset.m;
     if (!m) return;
@@ -53,6 +56,19 @@ function openMini(kind) {
     else startMini(kind, 'ai', { seats: [me, ...BOT_NAMES.map((n, k) => ({ id: 'b' + k, n, c: other(k) }))] });
   };
 }
+function drawRunPick() {
+  $('mhCh').innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
+  $('mhCh').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === myChar ? 1 : 0));
+  $('mhPerk').innerHTML = `<b>${RUN_PERK[myChar][0]}</b> ${RUN_PERK[myChar][1]}`;
+}
+$('mhCh').onclick = (e) => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  myChar = +b.dataset.c;
+  store.set('suika-ch', myChar);
+  drawPicker();
+  drawRunPick();
+};
 $('miniMenu').onclick = (e) => {
   const k = e.target.closest('[data-k]')?.dataset.k;
   if (k) openMini(k);
@@ -88,14 +104,15 @@ function startMini(kind, mode, o) {
     if (mode !== 'online') M.first = o.first ?? 0;
   } else {
     const Sim = kind === 'run' ? RunSim : TowerSim;
-    M.sims = seats.map((q, i) => (i === M.my ? new Sim(seed, { solo }) : mode === 'ai' ? new Sim(seed, { bot: true }) : null));
+    M.sims = seats.map((q, i) => (i === M.my ? new Sim(seed, { solo, ch: q.c }) : mode === 'ai' ? new Sim(seed, { bot: true, ch: q.c }) : null));
     M.sims.forEach((s, i) => s && (s.onAttack = () => miniAttack(i)));
     wireSim(M.sims[M.my]);
   }
   $('mT').textContent = '';
   $('mGo').hidden = kind !== 'omok';
-  $('mHint').hidden = kind === 'omok';
-  $('mHint').textContent = kind === 'run' ? '누르면 점프 · 한 번 더 누르면 2단 점프' : '누르면 과일이 떨어져요';
+  $('mHint').hidden = kind !== 'tower';
+  $('runPad').hidden = kind !== 'run';
+  $('mHint').textContent = '누르면 과일이 떨어져요';
   $('mSay').hidden = true;
   $('mriv').hidden = solo;
   $('mriv').innerHTML = seats.map(() => '<div><canvas></canvas><span><p></p><b></b></span></div>').join('');
@@ -110,17 +127,8 @@ function startMini(kind, mode, o) {
 function wireSim(s) {
   const M = mini,
     pop = (txt, c = '#d92f55') => M.fx.push({ txt, c, t: 0 });
-  if (M.kind === 'run') {
-    s.onJump = (k) => sfx('drop', { rate: k > 1 ? 1.5 : 1.2 });
-    s.onFruit = () => sfx('pop', { rate: 1.1 + (s.fruits % 15) * 0.05, vol: 0.7, vary: false });
-    s.onHeart = () => (pop('하트 충전!', '#1f9d57'), sfx('item'));
-    s.onHit = () => {
-      M.shake = 0.35;
-      sfx('hit');
-      buzz(40);
-      pop(s.lives ? '아야!' : '탈락!');
-    };
-  } else {
+  if (M.kind === 'run') wireRun(s);
+  else {
     s.onDrop = () => sfx('drop');
     s.onLand = (p, c) => {
       sfx('thud', { rate: 0.9 });
@@ -171,7 +179,7 @@ function miniState(i) {
   const M = mini,
     s = M.sims?.[i];
   if (!s) return M.rem[M.seats[i].id];
-  if (M.kind === 'run') return { d: s.d, X: Math.round(s.x), y: Math.round(s.y), h: s.lives, x: s.dead ? 1 : 0, v: s.d };
+  if (M.kind === 'run') return { d: s.d, X: Math.round(s.x), y: Math.round(s.y), h: s.lives, x: s.dead ? 1 : 0, v: s.d, sl: s.sliding ? 1 : 0, gi: s.giant > 0 ? 1 : 0 };
   return { n: s.blocks.length, d: s.top, h: s.lives, x: s.dead ? 1 : 0, v: s.top * 100000 + s.pts };
 }
 
@@ -330,6 +338,11 @@ function finishMini(res, why = '') {
   $('eS').textContent = sub;
   document.querySelector('#sheet .sc').hidden = $('tip').hidden = true;
   $('stats').innerHTML = '';
+  if (M.kind === 'run' && rank) {
+    const q = M.sims[M.my],
+      at = Math.floor((q.d * 40) / RUN.stage);
+    $('stats').innerHTML = [[q.fruits + '개', '모은 과일'], [q.passed + '개', '넘은 장애물'], [at + 1 + '번째', RUN_STAGES[at % 4].name]].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join('');
+  }
   $('share').hidden = $('cer').hidden = true;
   $('eC').hidden = false;
   const box = $('ranks');
@@ -405,9 +418,57 @@ const miniAct = () => {
   if (!s || !mini.live || mini.done) return;
   mini.kind === 'run' ? s.jump() : s.release();
 };
+/* 달리기 조작: 화면이나 점프 단추를 누르면 점프(떼면 낮게), 슬라이드 단추를 누르거나 화면을 아래로 쓸면 슬라이드 */
+const runner = () => (mini?.kind === 'run' && mini.live && !mini.done ? mini.sims[mini.my] : null);
+let runTouch = null;
+const runUp = (e) => {
+  if (e?.pointerId === runTouch?.id) runTouch = null;
+  const s = runner();
+  if (!s) return;
+  const b = e?.currentTarget?.id;
+  if (b === 'rSlide') s.duck(false);
+  else {
+    s.release();
+    if (b !== 'rJump') s.duck(false);
+  }
+};
+for (const [id, fn] of [['rJump', (s) => s.jump()], ['rSlide', (s) => s.duck(true)]]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.classList.add('on');
+    try {
+      b.setPointerCapture(e.pointerId);
+    } catch {}
+    const s = runner();
+    if (s) fn(s);
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    b.addEventListener(t, (e) => {
+      if (!b.classList.contains('on')) return;
+      b.classList.remove('on');
+      runUp(e);
+    });
+  b.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+$('ma').addEventListener('pointermove', (e) => {
+  if (runTouch?.id !== e.pointerId || runTouch.slid || e.clientY - runTouch.y < 26) return;
+  runTouch.slid = true;
+  runner()?.duck(true);
+});
+for (const t of ['pointerup', 'pointercancel']) $('ma').addEventListener(t, runUp);
+addEventListener('keyup', (e) => {
+  const s = runner();
+  if (!s) return;
+  if (/^(Space|ArrowUp|KeyW)$/.test(e.code)) s.release();
+  if (/^(ArrowDown|KeyS)$/.test(e.code)) s.duck(false);
+});
+addEventListener('blur', () => runner()?.duck(false));
 $('ma').addEventListener('pointerdown', (e) => {
   if (!mini) return;
   e.preventDefault();
+  if (mini.kind === 'run') runTouch = { id: e.pointerId, y: e.clientY };
   if (mini.kind !== 'omok') return miniAct();
   if (omokMine() < 0) return;
   const r = $('mc').getBoundingClientRect(),
@@ -427,6 +488,9 @@ addEventListener('keydown', (e) => {
     if (/^(Space|ArrowUp|KeyW)$/.test(e.code)) {
       e.preventDefault();
       if (!e.repeat) miniAct();
+    } else if (mini.kind === 'run' && /^(ArrowDown|KeyS)$/.test(e.code)) {
+      e.preventDefault();
+      runner()?.duck(true);
     }
     return;
   }
@@ -494,6 +558,7 @@ function miniFrame(dt) {
   for (const e of M.fx) e.t += dt;
   M.fx = M.fx.filter((e) => e.t < 1.1).slice(-3);
   miniBar();
+  if (M !== mini) return;
   const area = $('ma'),
     W = area.clientWidth,
     H = area.clientHeight,
@@ -527,7 +592,7 @@ function miniBar() {
     setText('mGo', mine < 0 ? '상대가 두는 중이에요' : M.pick < 0 ? '놓을 자리를 눌러요' : '여기에 두기');
   } else {
     setText('mT', M.kind === 'run' ? me.d + 'm' : me.n + '층');
-    setText('mS', hearts(me.h) + (M.kind === 'tower' && M.mode !== 'solo' ? ` · ${Math.max(0, Math.ceil(TOWER.time - Math.max(0, M.t)))}초` : M.kind === 'run' ? ` · 과일 ${M.sims[M.my].fruits % RUN.attackEvery}/${RUN.attackEvery}` : ''));
+    setText('mS', hearts(me.h) + (M.kind === 'tower' && M.mode !== 'solo' ? ` · ${Math.max(0, Math.ceil(TOWER.time - Math.max(0, M.t)))}초` : ''));
     const wait = me.x && !M.done && M.seats.length > 1;
     $('mSay').hidden = !wait;
     if (wait) setText('mSay', M.kind === 'run' ? '탈락! 남은 친구들을 구경해요' : '끝! 다른 사람을 기다려요');
@@ -681,130 +746,6 @@ function miniSky(g, W, H, x) {
     g.ellipse(X + 12, Y - 15, 22, 20, 0, 0, TAU);
     g.fill();
   }
-}
-const crate = (g, x, y, w, h) => {
-  g.fillStyle = '#d99a55';
-  g.strokeStyle = '#8f5a26';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.roundRect(x, y, w, h, 5);
-  g.fill();
-  g.stroke();
-  g.beginPath();
-  g.moveTo(x + 5, y + h * 0.33);
-  g.lineTo(x + w - 5, y + h * 0.33);
-  g.moveTo(x + 5, y + h * 0.67);
-  g.lineTo(x + w - 5, y + h * 0.67);
-  g.stroke();
-};
-function drawRun(g, cw, ch) {
-  const M = mini,
-    s = M.sims[M.my],
-    W = RUN.view,
-    k = cw / W,
-    H = ch / k,
-    G = H * 0.74, // 땅 높이
-    X = (x) => x - s.x + RUN.at,
-    calm = reducedMotion.matches;
-  g.setTransform(k, 0, 0, k, 0, 0);
-  if (M.shake > 0 && OPT.shake && !calm) g.translate(Math.sin(s.t * 70) * 12 * M.shake, 0);
-  miniSky(g, W, H, s.x);
-  for (const [sp, col, base, amp] of [[0.2, '#cdebc0', 90, 26], [0.45, '#a9dba0', 44, 18]]) {
-    g.fillStyle = col;
-    g.beginPath();
-    g.moveTo(-20, H);
-    for (let x = -20; x <= W + 20; x += 20) g.lineTo(x, G - base - Math.sin((x + s.x * sp) / 90) * amp - Math.sin((x + s.x * sp) / 37) * amp * 0.3);
-    g.lineTo(W + 20, H);
-    g.fill();
-  }
-  g.fillStyle = '#8fcf6e';
-  g.fillRect(-20, G, W + 40, H - G);
-  g.fillStyle = '#6fb653';
-  g.fillRect(-20, G, W + 40, 9);
-  g.fillStyle = '#7cc05e';
-  for (let i = -1; i < 10; i++) for (let r = 0; r < 3; r++) {
-    g.beginPath();
-    g.ellipse(((i * 60 + r * 27 - (s.x % 60)) | 0) + 0.5, G + 34 + r * 30, 13, 4, 0, 0, TAU);
-    g.fill();
-  }
-  for (const c of s.coins) drawFruit(g, c.l, X(c.x), G - c.y - (calm ? 0 : Math.sin(s.t * 5 + c.x) * 3), 12, 0, { m: 1 });
-  for (const o of s.obs) {
-    const x = X(o.x);
-    if (x > W + 60 || x < -160) continue;
-    if (o.k < 2) for (let y = 0; y < o.h; y += 38) crate(g, x, G - y - 38, o.w, 38);
-    else if (o.k === 2) {
-      g.fillStyle = '#c21f45';
-      g.beginPath();
-      g.ellipse(x + o.w / 2, G + 5, o.w / 2 + 6, 11, 0, 0, TAU);
-      g.fill();
-      g.fillStyle = '#ff7b93';
-      g.beginPath();
-      g.ellipse(x + o.w * 0.35, G + 2, o.w * 0.16, 3, 0, 0, TAU);
-      g.fill();
-    } else {
-      const cx = x + o.w / 2,
-        cy = G - o.y - o.h / 2 + (calm ? 0 : Math.sin(s.t * 7 + o.id) * 3);
-      g.fillStyle = '#e8f6ffdd';
-      for (const q of [-1, 1]) {
-        g.beginPath();
-        g.ellipse(cx + q * 6, cy - 17, 7, 12 + (calm ? 0 : Math.sin(s.t * 50) * 3), q * 0.5, 0, TAU);
-        g.fill();
-      }
-      g.save();
-      g.beginPath();
-      g.ellipse(cx, cy, 21, 15, 0, 0, TAU);
-      g.fillStyle = '#ffc928';
-      g.fill();
-      g.clip();
-      g.fillStyle = '#3f2b1c';
-      g.fillRect(cx - 1, cy - 16, 6, 32);
-      g.fillRect(cx + 10, cy - 16, 6, 32);
-      g.restore();
-      g.fillStyle = '#3f2b1c';
-      g.beginPath();
-      g.arc(cx - 11, cy - 3, 3, 0, TAU);
-      g.fill();
-    }
-  }
-  for (const q of s.seeds) if (X(q.x) < W + 40) drawFruit(g, SEED, X(q.x), G - 15, 15, -q.x / 15);
-  // 달리는 과일: 다른 사람은 반투명하게 뒤에, 나는 맨 앞에
-  const body = (c, x, y, st, al, name) => {
-    const run = y <= 0 && !st.x && M.live && !M.done,
-      q = s.t * 16 + c;
-    g.globalAlpha = al * 0.25;
-    g.fillStyle = '#2b402b';
-    g.beginPath();
-    g.ellipse(x, G + 4, Math.max(8, 20 - y / 12), 4, 0, 0, TAU);
-    g.fill();
-    g.globalAlpha = al;
-    g.fillStyle = '#5a3a2a';
-    for (const f of [0, Math.PI]) {
-      g.beginPath();
-      g.ellipse(x + (run ? Math.cos(q + f) * 9 : f ? 7 : -7), G - y - 1 - (run ? Math.max(0, Math.sin(q + f)) * 7 : 0), 7, 4.5, 0, 0, TAU);
-      g.fill();
-    }
-    drawBuddy(g, c, x, G - y - RUN.r - 3 - (run && !calm ? Math.abs(Math.sin(q)) * 2 : 0), RUN.r, st.m, y > 0 ? -0.12 : 0.08);
-    if (name) {
-      g.fillStyle = '#33231f';
-      g.font = gameFont(12);
-      g.textAlign = 'center';
-      g.fillText(name, x, G - y - 58);
-    }
-    g.globalAlpha = 1;
-  };
-  let slot = 0;
-  M.seats.forEach((p, i) => {
-    if (i === M.my) return;
-    const st = miniState(i);
-    slot++;
-    if (!st || st.x || M.out.includes(i)) return;
-    // 늦게 도착한 상태는 조금 뒤처져 보이므로 가까이 모아 그린다
-    M.gy ??= {};
-    M.gy[i] = (M.gy[i] ?? 0) + ((st.y || 0) - (M.gy[i] ?? 0)) * 0.45;
-    body(p.c, s.dead ? RUN.at + (slot - 1) * 52 : RUN.at - 22 * slot + 8, M.gy[i] < 2 ? 0 : M.gy[i], { m: 0 }, s.dead ? 1 : 0.5, s.dead && p.n);
-  });
-  if (!s.dead && (s.inv <= 0 || calm || Math.sin(s.t * 40) > -0.2)) body(M.seats[M.my].c, RUN.at, s.y, { m: s.inv > 0.9 ? 2 : s.y > 0 ? 1 : 0 }, 1);
-  drawPops(g, W, H * 0.3);
 }
 const blockPics = [];
 /** 네모난 과일: 과일 그림을 둥근 네모로 자른 것 */
