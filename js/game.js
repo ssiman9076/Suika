@@ -1044,7 +1044,28 @@ if (q) {
 }
 
 /* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
-if ('serviceWorker' in navigator && location.protocol === 'https:')
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) {
+  // 홈 화면 앱은 껐다 켜도 예전 화면이 그대로 이어지므로, 다시 볼 때마다 새 버전을 확인한다
+  let had = !!navigator.serviceWorker.controller,
+    fresh = false;
+  const swap = () => fresh && view === 'home' && location.reload(); // 게임 중에는 기다렸다가 첫 화면에서 바꾼다
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (had) fresh = true;
+    had = true;
+    swap();
+  });
+  navigator.serviceWorker
+    .register('sw.js', { updateViaCache: 'none' })
+    .then((r) => {
+      const check = () => !document.hidden && r.update().catch(() => {});
+      addEventListener('visibilitychange', () => {
+        check();
+        setTimeout(check, 4000); // 다시 켠 직후에는 인터넷이 아직 안 붙어 있을 수 있다
+      });
+      setInterval(check, 600000);
+      setInterval(swap, 1500);
+    })
+    .catch(() => {});
+}
 
 window.gameReady = true;

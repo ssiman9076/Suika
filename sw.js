@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리게 하는 서비스 워커.
  * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
  * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
-const VERSION = 'suika-v21';
+const VERSION = 'suika-v22';
 const APP = [
   './',
   'index.html',
@@ -60,7 +60,7 @@ const APP = [
 const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -76,7 +76,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req)
+      // no-cache: 브라우저가 10분쯤 들고 있는 예전 파일 대신, 바뀌었는지 서버에 꼭 물어본다
+      fetch(req.url, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
