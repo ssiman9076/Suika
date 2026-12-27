@@ -21,12 +21,9 @@ const BALANCE = {
   itemEvery: 12, // 이만큼 합치면 아이템 하나
   itemEveryBehind: 8, // 지고 있을 때
   attackPower: 1, // 보내는 수박씨 배율(소수점은 모아 뒀다가 보낸다)
-  // 과일 줄다리기: 합칠 때마다 1만큼 당기고, 떨어뜨릴 때마다 tugCost만큼 밀린다. 차이가 tug가 되면 그 판을 이긴다(0이면 끔)
-  // 그래서 빨리 떨어뜨리는 것보다 버리는 과일 없이 합치는 쪽이 이긴다. 가만히 있어도 tugPace초마다 하나 떨어뜨린 것으로 친다
-  tug: 12.5,
-  tugCost: 0.65,
-  tugPace: 1.8,
-  tugSpecial: [1.2, 0.9, 0.65, 0, 0, 0.55, 0.45, 0], // 필살기를 쓸 때 밧줄도 확 당기는 힘(합체를 돕지 않는 필살기만)
+  // 과일 줄다리기: 밧줄은 점수 차이 그대로 움직인다. 점수가 tug점 앞서면 그 판을 이긴다(0이면 끔)
+  tug: 400,
+  spScore: [10, 30, 15, 25, 10, 50, 25, 5], // 대전에서 필살기를 쓰면 받는 점수(자동 대전 승률을 보고 맞춤)
   relief: 2, // 수박씨를 이만큼 보낼 때마다 내 판의 가장 작은 과일 하나가 같이 날아간다. 0이면 끔
   holdMax: 5, // 대전: 이 시간(초) 넘게 들고 있으면 저절로 떨어진다. 0이면 끔
   holdMin: 3, // 시간이 지나면 여기까지 짧아진다
@@ -35,7 +32,7 @@ const BALANCE = {
   counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
   puff: 1.25, // 뻥튀기 마법: 반지름 배율
   // 캐릭터마다 필살 게이지가 차는 속도(자동 대전 승률을 보고 맞춤). CHARS 순서
-  spRate: [0.95, 1.35, 1.05, 0.72, 0.65, 1.3, 1.75, 0.37],
+  spRate: [0.78, 1.35, 0.97, 0.76, 0.65, 1.55, 1.9, 0.355],
   spPerMerge: 4, // 필살 게이지: 합칠 때마다 기본
   spPerSize: 3, // 귤보다 한 단계 클수록 더
   spPerSeed: 3, // 수박씨를 받을 때마다(지는 쪽이 더 빨리 찬다)
@@ -74,7 +71,6 @@ class Board {
         fx: [], // 효과(파편, 글자, 고리)
         score: 0,
         drops: 0, // 떨어뜨린 과일 수
-        yank: 0, // 필살기로 당긴 힘
         sent: 0, // 지금까지 보낸 수박씨 수
         pend: 0, // 나에게 떨어질 수박씨 수
         pt: 0, // 수박씨가 대기한 시간
@@ -145,6 +141,7 @@ class Board {
     Events.on(this.engine, 'collisionActive', collect);
   }
   pick() {
+    this.picks = (this.picks || 0) + 1;
     // 두 사람의 과일 순서가 어긋나지 않게 항상 난수를 하나 쓰고 나서 바꾼다
     let l = Math.floor(this.rand() * 5);
     if (this.event === 'small') l = Math.min(l, 2);
@@ -196,10 +193,6 @@ class Board {
     Composite.add(this.engine.world, body);
     this.fs.push(f);
     return f;
-  }
-  /** 줄다리기에서 당긴 힘: 공격은 막혀도 힘으로 쳐 준다 */
-  get pull() {
-    return this.merges + this.yank - Math.max(this.drops, this.t / BALANCE.tugPace) * BALANCE.tugCost;
   }
   /** 이 시간이 지나면 저절로 떨어진다. 혼자 하기는 0(제한 없음) */
   get holdLimit() {
@@ -333,7 +326,11 @@ class Board {
     this.flash = 0.35;
     this.shake = c === 0 ? 0.5 : 0.2;
     this.onSpecial?.(c);
-    this.yank += BALANCE.tugSpecial[this.ch] || 0;
+    const bonus = this.solo ? 0 : BALANCE.spScore[c] || 0;
+    if (bonus) {
+      this.score += bonus;
+      this.label(this.W / 2, this.H * 0.42 + 44, `+${bonus}점`);
+    }
     this.snd && sfx('special', { vol: 0.5 });
     return true;
   }
@@ -881,6 +878,31 @@ class Board {
       this.dead = true;
       this.snd && sfx('hit', { rate: 0.6 });
     }
+  }
+  /** 새로고침하거나 앱이 꺼져도 이어 할 수 있게 판 전체를 담는다 */
+  save() {
+    const o = { made: this.made, items: this.items };
+    for (const k in this) if (typeof this[k] === 'number' || typeof this[k] === 'boolean') o[k] = Number.isFinite(this[k]) || typeof this[k] === 'boolean' ? this[k] : 0;
+    delete o.frozen;
+    delete o.alpha;
+    o.fs = this.fs.map((f) => [f.l, f.x, f.y, f.a, f.vx, f.vy, f.r, f.age, f.puff || 0].map((v) => +(+v || 0).toFixed(3)));
+    return o;
+  }
+  /** save로 담은 판을 되살린다. 같은 씨앗값으로 새로 만든 판에 부른다 */
+  load(o) {
+    for (const f of this.fs) this.remove(f);
+    this.fs = [];
+    // 과일 순서가 상대와 어긋나지 않게 그때까지 꺼낸 만큼 넘긴다
+    for (let i = this.picks; i < o.picks; i++) this.rand();
+    for (const k in o) if (k !== 'fs' && k !== 'iced' && k !== 'snd') this[k] = o[k];
+    for (const [l, x, y, a, vx, vy, r, age, puff] of o.fs) {
+      const f = this.add(l, x, y, r / RADIUS[l]);
+      Body.setAngle(f.body, a);
+      Object.assign(f, { a, pa: a, age, puff });
+      this.push(f, vx, vy);
+    }
+    if (this.tilt) this.engine.gravity.x = this.tilt * 0.22;
+    if (this.ice > 0) this.freeze(true);
   }
   /** 온라인 상대에게 보낼 판 모양: 과일 하나에 8글자 */
   pack() {

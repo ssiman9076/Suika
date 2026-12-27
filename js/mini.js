@@ -64,10 +64,7 @@ function drawRunPick() {
 $('mhCh').onclick = (e) => {
   const b = e.target.closest('[data-c]');
   if (!b) return;
-  myChar = +b.dataset.c;
-  store.set('suika-ch', myChar);
-  drawPicker();
-  drawRunPick();
+  setChar(+b.dataset.c);
 };
 $('miniMenu').onclick = (e) => {
   const k = e.target.closest('[data-k]')?.dataset.k;
@@ -379,7 +376,8 @@ function miniAgain() {
     if (!match.host) sendState({ rdy: false });
     showScreen('wait');
     waitDraw();
-  } else startMini(M.kind, M.mode, { ...M.o, seed: undefined, first: M.kind === 'omok' ? (M.first + 1) % M.seats.length : undefined });
+    rerollChar();
+  } else startMini(M.kind, M.mode, { ...M.o, seats: randCh && M.kind === 'run' ? M.o.seats.map((q, i) => (i ? q : { ...q, c: (myChar = rollChar()) })) : M.o.seats, seed: undefined, first: M.kind === 'omok' ? (M.first + 1) % M.seats.length : undefined });
 }
 function quitMini() {
   const M = mini;

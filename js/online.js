@@ -28,7 +28,7 @@ const peerLink = {
   fire() {
     onPeers([...this.P.values()]);
   },
-  seq: 0,
+  seq: Date.now(), // 새로고침한 뒤에 보낸 상태가 '늦게 온 옛 상태'로 버려지지 않게 시각에서 시작한다
   heard: new Map(), // 상대별로 마지막으로 받은 시각
   rtt: new Map(), // 상대별 왕복 지연(ms)
   lastQ: new Map(), // 상대별로 마지막으로 받은 상태 번호(늦게 온 옛 상태는 버린다)
@@ -174,7 +174,7 @@ const peerLink = {
         }),
       ),
       links = new Map();
-    let seq = 0;
+    let seq = Date.now();
     // 여러 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
     this.up = () => ms.filter((x) => x.connected).length + '/' + ms.length;
     const m = (this.mq = {
@@ -245,7 +245,8 @@ const peerLink = {
         if (o.bye) {
           if (c) {
             links.delete(id);
-            if (this.conns.has(c)) this.got(id, {});
+            // 잠깐 나간 사람(aw)은 나간 것으로 치지 않고 기다린다
+            if (this.conns.has(c) && !this.P.get(id)?.presence.aw) this.got(id, {});
             this.drop(c);
           }
           return;
@@ -317,7 +318,7 @@ const peerLink = {
       () => {
         this.code = code;
         rememberRoom(code, true);
-        waitDraw();
+        if (view === 'wait') waitDraw();
       },
       (e) => {
         if (e === 'unavailable-id') {
@@ -326,8 +327,8 @@ const peerLink = {
           // 서버가 예전 접속을 아직 기억하면 잠시 뒤에 같은 코드로 다시 연다
           if (again)
             setTimeout(() => {
-              if (match.host && !peerLink.peer && view === 'wait') {
-                sendState(hostState());
+              if (match.host && !peerLink.peer && (view === 'wait' || game?.mode === 'online')) {
+                sendState(match.keep || hostState());
                 peerLink.host(old, tries + 1);
               }
             }, 2500);
@@ -378,7 +379,11 @@ addEventListener('online', wake);
 // 창을 닫으면 '나갔다'고 알린다. 잠깐 끊긴 것과 구별하기 위해서다
 addEventListener('pagehide', () => {
   if (!peerLink.peer || !(match.host || match.to)) return;
-  sendState(clean);
+  // 1대1 대전 중에는 새로고침이나 앱 전환일 수 있다. 판을 담아 두고 '잠깐 나갔다'고만 알린다
+  if (canResume()) {
+    savePlay(true);
+    sendState({ aw: 1 });
+  } else sendState(clean);
   for (const c of peerLink.conns) if (c.put) {
     c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
     c.bye();
@@ -415,7 +420,9 @@ setInterval(() => {
       : '접속 ' + (p?.open ? '됨' : '안 됨') + ' · 중계 ' + (peerLink.up?.() || '0')) +
     (ms != null ? ` · 지연 ${ms}ms${ms > 400 ? ' (조금 느려요)' : ''}` : '');
 }, 700);
-const GRACE = 20000; // 말없이 끊긴 상대를 기다리는 시간
+addEventListener('pageshow', (e) => e.persisted && peerLink.peer && sendState({ aw: null }));
+const GRACE = 20000, // 말없이 끊긴 상대를 기다리는 시간
+  GRACE_GAME = 60000; // 1대1 대전 중에는 앱을 다시 켜고 돌아올 때까지 더 기다린다
 function graceCheck(now) {
   if (match.host) {
     for (const id in match.lostAt)
@@ -504,6 +511,9 @@ const clean = {
   rv: null,
   c: null,
   pw: null,
+  tg: null,
+  aw: null,
+  who: null,
   g: null,
   s: null,
   b: null,
@@ -529,7 +539,10 @@ function leaveRoom() {
     to: null,
     in: false,
     gone: 0,
+    back: null,
+    keep: null,
   });
+  store.set('suika-play', null);
   showScreen('lobby');
   lobbyDraw();
 }
@@ -557,16 +570,81 @@ function drawRejoin() {
   const r = lastRoom();
   for (const id of ['rejoin', 'rejoin2']) {
     $(id).hidden = !r;
-    if (r) $(id).lastChild.textContent = `하던 방으로 돌아가기 (${r.code})`;
+    if (r) $(id).lastChild.textContent = lastPlay(r.code) ? '하던 게임 이어하기' : `하던 방으로 돌아가기 (${r.code})`;
   }
 }
 $('rejoin').onclick = $('rejoin2').onclick = () => {
   const r = lastRoom();
   if (!r) return drawRejoin();
   if (peerLink.peer) peerLink.close();
-  if (r.host) hostRoom(r.code);
+  if (r.host) resumeHost(r.code) || hostRoom(r.code);
   else enter(r.code);
 };
+/* ---------- 하던 판 이어하기(1대1) ---------- */
+// 대전 중에는 내 판을 0.5초마다 담아 둔다. 새로고침하거나 앱이 꺼졌다가 돌아오면 그 판에서 이어 간다
+const canResume = () => game?.mode === 'online' && !game.party && !game.done && !!game.live;
+let savedAt = 0;
+function savePlay(force) {
+  const now = Date.now();
+  if (!canResume() || (!force && now - savedAt < 500)) return;
+  savedAt = now;
+  const g = game,
+    { q, ts, te, b, aw, ...keep } = peerLink.mine;
+  store.set('suika-play', {
+    code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, round: match.round, at: now, t: g.t,
+    who: match.who, guestWho: match.guestWho, guest: match.guest, keep: match.host ? keep : null, series, wins,
+    o: { seed: g.o.seed, names: g.o.names, chars: series.chars, event: g.me.event },
+    g: { ra: g.ra, rx: g.rx, re: g.re, rs: g.rs, rp: g.rp, xs: g.xs, rc: g.rc, last: g.last },
+    me: g.me.save(),
+  });
+}
+/** 이어 할 수 있는 판. 방 코드가 같고 3분이 안 지났을 때만 */
+function lastPlay(code) {
+  const p = store.get('suika-play', null);
+  return p && p.code === code && p.me && Array.isArray(p.me.fs) && Math.abs(Date.now() - p.at) < 180000 ? p : null;
+}
+function resumeGame(p) {
+  match.round = p.round;
+  match.back = null;
+  series = p.series;
+  wins = p.wins || [0, 0];
+  startGame('online', { ...p.o });
+  Object.assign(game, p.g, { last: null, live: true, t: p.t, t0: Date.now() - p.t * 1000, resumed: true });
+  game.me.load(p.me);
+  game.me.frozen = false;
+  if (p.g.last) game.remote = mergeRemote([], p.g.last);
+  $('cnt').hidden = true;
+  game.holdTo = Date.now() + 3000;
+}
+/** 방장: 같은 코드로 방을 다시 열고 하던 판을 멈춘 채로 보여 준다. 친구가 다시 연결되면 이어진다 */
+function resumeHost(code) {
+  const p = lastPlay(code);
+  if (!p?.host || !p.keep) return false;
+  Object.assign(match, { host: true, guests: p.keep.guests || [p.guest], lostAt: { [p.guest]: Date.now() }, rosterKey: '', gone: Date.now(), guest: p.guest, guestWho: p.guestWho, to: null, keep: p.keep, code, gm: 'suika' });
+  sendState(p.keep);
+  resumeGame(p);
+  peerLink.host(code);
+  return true;
+}
+/** 친구: 방장이 나를 다시 받아 주면(자리에 내 새 주소가 들어가면) 하던 판으로 들어간다 */
+function resumeGuest(p, seats) {
+  const b = match.back;
+  if (!b || game) return;
+  if (!p.pl || p.round !== b.round || p.res?.r === b.round) return void (match.back = null); // 그사이에 끝난 판
+  if (!seats.some((q) => q?.id === peerLink.id)) return;
+  sendState({ g: b.round, s: b.me.score, a: b.me.sent, tg: 1, x: b.g.xs, rdy: false });
+  resumeGame(b);
+}
+/** 상대가 없는 동안과 돌아온 직후 3초는 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
+function holdOnline(now) {
+  const g = game;
+  if (g.party || g.done || !g.live) return false;
+  if (match.gone) g.holdTo = now + 3000;
+  const on = (g.holdTo || 0) > now;
+  if (on) g.t0 = now - g.t * 1000;
+  g.me.held = on ? 0 : g.me.held;
+  return on;
+}
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -600,6 +678,8 @@ const hostRoom = (old) => {
     rosterKey: '',
     gone: 0,
     guest: null,
+    guestWho: null,
+    keep: null,
     to: null,
     round: 0,
   });
@@ -621,9 +701,12 @@ const enter = (c) => {
     guest: null,
     to: null,
     in: false,
+    back: null,
   });
+  const p = lastPlay(c);
+  if (p && !p.host) match.back = p;
   showScreen('wait');
-  waitDraw();
+  waitDraw(match.back ? '하던 게임으로 돌아가고 있어요' : undefined);
   peerLink.join(c);
 };
 $('jn').onclick = () => enter($('code').value);
@@ -673,8 +756,10 @@ function joinRoom(id) {
     base: +h.presence.round || 0,
     gone: 0,
   });
+  match.who = match.back?.who || Math.random().toString(36).slice(2, 12); // 다시 들어왔을 때 같은 사람인지 알아보는 표시
   sendState({
     ...clean,
+    who: match.who,
     nick: myNick(),
     m: 'join',
     bs: getBest('solo'),
@@ -683,7 +768,7 @@ function joinRoom(id) {
     rdy: false,
   });
   showScreen('wait');
-  waitDraw();
+  waitDraw(match.back ? '하던 게임으로 돌아가고 있어요' : undefined);
 }
 function lobbyDraw() {
   $('lState').textContent = '방을 만들고 친구에게 링크를 보내세요';
@@ -805,6 +890,8 @@ function hostStart() {
     ],
     party = seats.length > 2;
   match.guest = party ? null : ids[0];
+  match.guestWho = party ? null : findPeer(ids[0]).presence.who || null;
+  match.keep = null;
   match.gone = 0;
   if (first) newSeries([myChar, 0]);
   sendState({
@@ -829,7 +916,7 @@ function hostStart() {
     s: 0,
     b: '',
     a: 0,
-    pw: 0, // 지난 라운드에 당긴 힘이 남아 있으면 새 라운드가 바로 끝나 버린다
+    tg: 1, // 줄다리기를 점수 차이로 하는 버전이라는 표시
     d: null,
     dq: null,
     f: null,
@@ -849,9 +936,11 @@ function onPeers(ps) {
   roomPeers = ps;
   const myId = peerLink.id;
   if (match.host) {
+    welcomeBack(ps, myId);
     for (const id of match.guests) {
       const o = findPeer(id);
-      if (o && o.presence.to === myId) delete match.lostAt[id];
+      if (o?.presence.aw) match.lostAt[id] ||= Date.now(); // 잠깐 나감: 돌아올 때까지 기다린다
+      else if (o && o.presence.to === myId) delete match.lostAt[id];
       else if (o) removeGuest(id);
       else match.lostAt[id] ||= Date.now();
     }
@@ -863,8 +952,8 @@ function onPeers(ps) {
   } else if (match.to) {
     const h = findPeer(match.to),
       p = h?.presence;
-    if (!h || p.m !== 'host') {
-      if (h) {
+    if (!h || p.aw || p.m !== 'host') {
+      if (h && !p.aw) {
         if (game && !game.done) {
           if (game.party) finishParty(null, '방장이 나가서 게임이 끝났어요');
           else finishGame(0, '상대가 나갔어요', true);
@@ -897,6 +986,7 @@ function onPeers(ps) {
       }
       const r = +p.round || 0,
         seats = Array.isArray(p.seats) ? p.seats.slice(0, PARTY_MAX) : [];
+      if (match.in) resumeGuest(p, seats);
       if (match.in && r > match.base) {
         match.base = r;
         if (seats.some((q) => q?.id === myId)) MINI[p.gm] && p.gm !== 'suika' ? guestStartMini(p, seats, r) : guestStart(h, seats, r);
@@ -917,6 +1007,28 @@ function onPeers(ps) {
   }
   if (game?.mode === 'online' && !game.done && !game.party) readOpp();
 }
+/** 방장: 대전하던 친구가 새로고침하고 다시 들어오면 주소만 바꿔 같은 자리로 받아 준다 */
+function welcomeBack(ps, myId) {
+  const old = match.guest;
+  if (!old || !match.guestWho || !game || game.party) return;
+  const o = ps.find((q) => !q.sameTab && q.peer !== old && q.presence.m === 'join' && q.presence.to === myId && q.presence.who === match.guestWho);
+  if (!o) return;
+  for (const c of [...peerLink.conns])
+    if (c.peer === old) {
+      peerLink.conns.delete(c);
+      try {
+        c.close?.();
+      } catch {}
+    }
+  peerLink.P.delete(old);
+  peerLink.lastQ.delete(old);
+  roomPeers = roomPeers.filter((q) => q.peer !== old);
+  delete match.lostAt[old];
+  match.guests = [...match.guests.filter((id) => id !== old && id !== o.peer), o.peer];
+  match.guest = o.peer;
+  match.gone = 0;
+  sendState({ guests: match.guests, seats: (peerLink.mine.seats || []).map((q) => (q.id === old ? { ...q, id: o.peer } : q)) });
+}
 /** 친구 쪽: 방장이 시작한 라운드에 들어간다 */
 function guestStart(h, seats, r) {
   const p = h.presence,
@@ -933,7 +1045,7 @@ function guestStart(h, seats, r) {
     s: 0,
     b: '',
     a: 0,
-    pw: 0,
+    tg: 1,
     at: null,
     d: null,
     dq: null,
@@ -977,7 +1089,7 @@ function readOpp() {
   if (!p || p.g !== match.round || !game) return null;
   game.rs = Math.max(0, Math.min(999999, p.s | 0));
   if (Array.isArray(p.c)) game.rc = p.c;
-  if (Number.isFinite(p.pw)) game.rp = p.pw; // 예전 버전은 보내지 않으므로 그때는 줄다리기 없이 한다
+  if (p.tg) game.rp = game.rs; // 예전 버전은 보내지 않으므로 그때는 줄다리기 없이 한다
 
   const a = Math.min(9999, p.a | 0);
   if (a > game.ra) {
@@ -1011,7 +1123,7 @@ function readOpp() {
   }
   return p;
 }
-const WHY = ['과일이 선을 넘었어요', '시간이 끝났어요', '줄다리기로 끝까지 끌어왔어요'];
+const WHY = ['과일이 선을 넘었어요', '시간이 끝났어요', '줄다리기로 끝까지 끌어왔어요(400점 차이)'];
 let lastSentAt = 0;
 function tickOnline(now) {
   if (game.party) return tickParty(now);
@@ -1027,7 +1139,7 @@ function tickOnline(now) {
       s: b.score,
       b: b.pack(),
       a: b.sent,
-      pw: +b.pull.toFixed(1), // 줄다리기에서 당긴 힘
+      tg: 1,
       x: game.xs,
       c: [b.merges, b.made[9], b.made[10]], // 함께 미션에 쓰는 내 기록
       v: b.fever > 0 ? 1 : null,
@@ -1037,7 +1149,8 @@ function tickOnline(now) {
     });
   }
   if (game.done) return;
-  if (match.gone && now - match.gone > GRACE)
+  savePlay();
+  if (match.gone && now - match.gone > GRACE_GAME)
     return finishGame(3, '연결이 너무 오래 끊겼어요');
   const p = readOpp();
   if (match.host) {

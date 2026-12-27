@@ -10,7 +10,7 @@ export function duel(A, B, seed, style = true) {
   let tug = 0;
   while (t < 1200 && !P[0].dead && !P[1].dead) {
     t += 1 / 60;
-    const d = P[0].pull - P[1].pull;
+    const d = P[0].score - P[1].score;
     if (G.BALANCE.tug && Math.abs(d) >= G.BALANCE.tug) {
       tug = 1;
       P[d > 0 ? 1 : 0].dead = true;

@@ -194,30 +194,84 @@ let series = { wins: [0, 0], n: 1, chars: [0, 1] };
 const newSeries = (chars) => (series = { wins: [0, 0], n: 1, chars });
 const dots = (n) => '●'.repeat(n) + '○'.repeat(Math.max(0, 2 - n));
 let myChar = store.get('suika-ch', 0);
+let randCh = store.get('suika-rnd', false); // 랜덤을 골랐는지. 켜 두면 새 경기마다 다른 친구가 나온다
+const rollChar = (not = myChar) => (not + 1 + ((Math.random() * (CHARS.length - 1)) | 0)) % CHARS.length;
+const setRandom = (on) => {
+  randCh = on;
+  store.set('suika-rnd', on);
+  for (const b of document.querySelectorAll('.rnd')) b.setAttribute('aria-pressed', on);
+};
+/** 내 과일 친구를 바꾸고 고르는 화면, 대기실, 상대에게 모두 알린다 */
+function setChar(i) {
+  myChar = i;
+  store.set('suika-ch', i);
+  drawPicker();
+  if (view === 'mhome' && !$('mhPick').hidden) drawRunPick();
+  if (peerLink.peer) sendState({ ch: myChar });
+  if (view === 'wait') waitDraw();
+}
+/** 뽑기: 칸을 돌아가며 비추다가 한 친구에서 멈춘다 */
+let rolling = 0;
+function spinPick(box, to, done) {
+  const cs = [...box.children],
+    id = ++rolling;
+  let n = reducedMotion.matches ? 0 : 12;
+  const hop = () => {
+    if (id !== rolling || box.offsetParent === null) return;
+    cs.forEach((b) => b.setAttribute('aria-pressed', false));
+    if (!n) {
+      done(to);
+      bounceElement(box.children[to]);
+      return sfx('item');
+    }
+    cs[(to + n * 3) % cs.length].setAttribute('aria-pressed', true);
+    sfx('tick', { rate: 1.6, vol: 0.5, vary: false });
+    setTimeout(hop, 45 + (12 - n--) * 9);
+  };
+  hop();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.rnd');
+  if (!b) return void (e.target.closest('.pick [data-c]') && (rolling++, setRandom(false)));
+  setRandom(true);
+  if (b.dataset.r !== 'charList') spinPick($(b.dataset.r), rollChar(), setChar);
+}, true);
+/** 랜덤을 켜 뒀으면 새 경기 전에 다른 친구로 바꾼다 */
+const rerollChar = () => randCh && setChar(rollChar());
 
 /** 과일 친구 고르기 화면. then(번호)로 고른 친구를 넘겨준다 */
 function pickChar(title, sub, then, back = 'home') {
   showScreen('chars');
   $('cTitle').textContent = title;
   $('cSub').textContent = sub;
-  let pick = myChar;
+  let pick = randCh ? rollChar() : myChar;
   const list = $('charList');
   list.innerHTML = CHARS.map(
     (c, i) =>
       `<button class="ch" data-c="${i}" aria-pressed="${i === pick}" style="--c:${c.c}"><canvas></canvas><span><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></span></button>`,
   ).join('');
   list.querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === pick ? 1 : 0));
-  list.onclick = (e) => {
-    const b = e.target.closest('[data-c]');
-    if (!b) return;
-    pick = +b.dataset.c;
+  const choose = (i) => {
+    pick = i;
     list.querySelectorAll('.ch').forEach((x, i) => {
       x.setAttribute('aria-pressed', i === pick);
       drawChar(x.querySelector('canvas'), i, i === pick ? 1 : 0);
     });
+  };
+  list.onclick = (e) => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    rolling++;
+    setRandom(false);
+    choose(+b.dataset.c);
     bounceElement(b);
   };
-  $('cGo').onclick = () => then(pick);
+  document.querySelector('.rnd[data-r=charList]').onclick = () => {
+    const to = rollChar(pick);
+    pick = to; // 돌아가는 중에 시작을 눌러도 뽑힌 친구로 시작한다
+    spinPick(list, to, choose);
+  };
+  $('cGo').onclick = () => (rolling++, then(pick));
   $('cBack').onclick = () => showScreen(back);
 }
 
@@ -360,14 +414,14 @@ function drawSpecial(i, b) {
 }
 
 /* ---------- 과일 줄다리기 ---------- */
-// 합치면 당기고, 과일을 떨어뜨리면 조금 밀린다. 끝까지 끌어오면 판이 덜 찼어도 이긴다
+// 점수가 앞선 만큼 밧줄이 온다. 끝까지 끌어오면(BALANCE.tug점 차이) 판이 덜 찼어도 이긴다
 const tugOn = () => !!BALANCE.tug && game && game.mode !== 'solo' && !game.party && !game.noTug;
 /** 지금 밧줄 위치: 1이면 내가 다 끌어옴, -1이면 다 끌려감 */
 function tugNow() {
   if (!tugOn()) return 0;
-  const his = game.op ? game.op.pull : game.rp;
+  const his = game.op ? game.op.score : game.rp;
   if (his == null) return 0;
-  return Math.max(-1, Math.min(1, (game.me.pull - his) / BALANCE.tug));
+  return Math.max(-1, Math.min(1, (game.me.score - his) / BALANCE.tug));
 }
 function drawTug(dt) {
   const on = tugOn(),
@@ -381,6 +435,11 @@ function drawTug(dt) {
   if (game.op) game.op.tugBar = on && game.mode === 'local' ? -game.tugV : null;
   if (!on) return;
   if (perched) $('a1').style.setProperty('--tug', (-game.tugV * game.ropeStep).toFixed(1) + 'px');
+  // 이기기까지(또는 지기까지) 몇 점 남았는지
+  const gap = Math.round(v * BALANCE.tug),
+    txt = !game.live || Math.abs(gap) < 10 ? '점수가 앞서면 당겨요' : gap > 0 ? `${BALANCE.tug - gap}점 더 앞서면 승리` : `${-gap}점 뒤지고 있어요`;
+  if ($('ropeTxt').textContent !== txt) $('ropeTxt').textContent = txt;
+  $('ropeTxt').className = gap >= 10 ? 'win' : gap <= -10 ? 'lose' : '';
   if (!game.live || game.done) return;
   const zone = v > 0.7 ? 1 : v < -0.7 ? -1 : 0;
   if (zone && zone !== game.tugZone) {

@@ -126,7 +126,7 @@ function startGame(mode, o = {}) {
     acc: 0,
     remote: [],
     rs: 0,
-    rp: null, // 온라인 상대가 당긴 힘
+    rp: null, // 온라인 상대의 점수(줄다리기를 아는 버전일 때만)
     ra: 0,
     done: false,
     last: null,
@@ -506,6 +506,7 @@ function finishGame(w, why, final = false) {
   // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
   if (!game || game.done) return;
   game.done = true;
+  store.set('suika-play', null); // 끝난 판은 이어 하지 않는다
   if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
   game.me.frozen = true;
   if (game.op) game.op.frozen = true;
@@ -606,17 +607,20 @@ $('again').onclick = () => {
   if (mini) return miniAgain();
   if (!game) return;
   const g = game;
-  if (g.mode !== 'solo') newSeries(series.chars);
+  if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
+  else if (g.mode !== 'solo') newSeries(series.chars);
   if (g.mode === 'online') {
     // 한 경기가 끝나면 둘 다 대기실로: 친구가 과일을 다시 고르고 준비해야 시작
     // 진 쪽이 누르면 상대 화면에 '복수전 신청!'이 뜬다. 과일 친구를 다시 고르고 준비하는 것은 그대로
     sendState({ rv: g.lost ? 1 : null, ...(match.host ? {} : { rdy: false }) });
     showScreen('wait');
     waitDraw();
+    rerollChar();
   } else
     startGame(g.mode, {
       ...g.o,
       seed: undefined,
+      chars: undefined,
     });
 };
 const quitGame = () => {
@@ -787,8 +791,10 @@ function tickGame(dt) {
     now = Date.now();
   // 세로로 돌리라는 안내가 떠 있으면 혼자 하기와 컴퓨터전은 잠시 멈춘다
   if (sidewaysPhone.matches && (mode === 'solo' || mode === 'ai')) return;
-  if (mode === 'online') game.t = (now - game.t0) / 1000;
-  else if (!game.done) game.t += dt;
+  if (mode === 'online') {
+    if (holdOnline(now)) return tickOnline(now); // 상대를 기다리는 동안은 둘 다 멈춘다
+    game.t = (now - game.t0) / 1000;
+  } else if (!game.done) game.t += dt;
   const c = $('cnt');
   c.hidden = game.t >= 0;
   if (game.t < 0) {
@@ -863,7 +869,7 @@ function tickGame(dt) {
     if ((me.dead || game.t >= game.limit) && !game.done) finishGame(1, '');
   } else if (!game.done) {
     const tug = tugNow();
-    if (Math.abs(tug) >= 1) finishGame(tug > 0 ? 0 : 1, '줄다리기로 끝까지 끌어왔어요');
+    if (Math.abs(tug) >= 1) finishGame(tug > 0 ? 0 : 1, '줄다리기로 끝까지 끌어왔어요(400점 차이)');
     else if (me.dead || op.dead)
       finishGame(me.dead && op.dead ? 2 : me.dead ? 1 : 0, '과일이 선을 넘었어요');
     else if (game.t >= LIMIT)
@@ -885,17 +891,28 @@ function drawNetStatus() {
     dot.className = s;
     dot.setAttribute('aria-label', { direct: '직접 연결됨', relay: '중계로 연결됨', lost: '연결 끊김' }[s]);
   }
-  const lost = !game.done && (offline || (match.gone && s === 'lost'));
-  msg.hidden = !lost;
+  const lost = !game.done && (offline || match.gone),
+    soon = !lost && !game.done && game.live && game.holdTo > Date.now();
+  msg.hidden = !lost && !soon;
+  if (soon) {
+    const n = Math.ceil((game.holdTo - Date.now()) / 1000);
+    if (msg.dataset.k !== 's' + n) {
+      msg.dataset.k = 's' + n;
+      msg.innerHTML = `<b>${n}</b><span>곧 이어서 시작해요</span>`;
+      sfx('tick');
+    }
+  }
   if (lost) {
-    const left = Math.max(0, Math.ceil((GRACE - (Date.now() - (match.gone || Date.now()))) / 1000)),
-      t = offline ? '인터넷이 끊겼어요' : '상대와 연결이 끊겼어요',
+    const left = Math.max(0, Math.ceil(((game.party ? GRACE : GRACE_GAME) - (Date.now() - (match.gone || Date.now()))) / 1000)),
+      t = offline ? '인터넷이 끊겼어요' : game.party ? '방장과 연결이 끊겼어요' : '상대를 기다리고 있어요',
       k = t + left;
     if (msg.dataset.k !== k) {
       msg.dataset.k = k;
       msg.innerHTML = '<b></b><span></span>';
       msg.firstChild.textContent = t;
-      msg.lastChild.textContent = `다시 연결하는 중이에요 · ${left}초 안에 안 되면 무효가 돼요`;
+      msg.lastChild.textContent = game.party
+        ? `다시 연결하는 중이에요 · ${left}초 안에 안 되면 무효가 돼요`
+        : `게임을 멈춰 뒀어요. 돌아오면 이어서 해요 · ${left}초 뒤에는 무효가 돼요`;
     }
   }
 }
@@ -989,7 +1006,7 @@ function onFrame(now) {
 }
 setInterval(() => {
   if (document.hidden && game?.mode === 'online') {
-    game.t = (Date.now() - game.t0) / 1000;
+    if (!holdOnline(Date.now())) game.t = (Date.now() - game.t0) / 1000;
     tickOnline(Date.now());
   }
 }, 500);
@@ -1012,27 +1029,33 @@ function drawPicker() {
   }
 }
 drawPicker();
+setRandom(randCh);
 $('myCh').onclick = $('wCh').onclick = (e) => {
   const b = e.target.closest('[data-c]');
   if (!b) return;
-  myChar = +b.dataset.c;
-  store.set('suika-ch', myChar);
-  drawPicker();
+  setChar(+b.dataset.c);
   sfx('click');
-  if (peerLink.peer) sendState({ ch: myChar });
-  if (view === 'wait') waitDraw();
 };
 for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
 for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
 requestAnimationFrame(onFrame);
 const q = new URLSearchParams(location.search).get('room');
+// 하던 판이 있으면 단추를 누르지 않아도 바로 이어 한다(초대 링크로 다시 열어도 같다)
+const back = lastRoom(),
+  resuming = !!back && !!lastPlay(back.code) && (!q || q.toUpperCase() === back.code);
+if (resuming) {
+  try {
+    history.replaceState(null, '', location.pathname);
+  } catch {}
+  setTimeout(() => $('rejoin').onclick());
+}
 if (new URLSearchParams(location.search).has('daily') && !q) {
   try {
     history.replaceState(null, '', location.pathname);
   } catch {}
   withTutorial(startDaily);
 }
-if (q) {
+if (q && !resuming) {
   try {
     history.replaceState(null, '', location.pathname);
   } catch {}

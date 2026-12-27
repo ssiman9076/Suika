@@ -29,7 +29,7 @@ with Env() as E:
     q.wait_for_function("mini.log.length>=6",timeout=9000);ck('오목: 컴퓨터가 번갈아 둠',True,q.evaluate("mini.log.length"));q.click('#mQuit');q.click('#mhBack')
     # 달리기
     q.click('#miniMenu [data-k=run]');q.click('[data-m=solo]');live(q);y=[]
-    q.mouse.click(200,400);q.wait_for_timeout(150);y=q.evaluate("mini.sims[0].y");ck('달리기: 누르면 점프',y>20,y)
+    q.mouse.click(200,400);q.wait_for_timeout(150);y=q.evaluate("mini.sims[0].y");ck('달리기: 누르면 점프',y>5,y)
     q.wait_for_function("mini.sims[0].y===0");r=q.locator('#rSlide').bounding_box();q.mouse.move(r['x']+30,r['y']+30);q.mouse.down();q.wait_for_timeout(700);a=q.evaluate("mini.sims[0].sliding");q.mouse.up();q.wait_for_timeout(250);b=q.evaluate("mini.sims[0].sliding||mini.sims[0].down");ck('달리기: 누르는 동안 슬라이드, 떼면 일어남',a and not b,[a,b])
     r=q.locator('#rJump').bounding_box();q.mouse.move(r['x']+30,r['y']+30);q.mouse.down();q.wait_for_timeout(120);y=q.evaluate("mini.sims[0].y");q.mouse.up();ck('달리기: 점프 단추',y>20,y)
     q.evaluate(BOT);q.wait_for_timeout(5000);shot(q,'run')

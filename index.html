@@ -72,7 +72,7 @@
   <label for="nick">내 닉네임</label>
   <input id="nick" maxlength="10" autocomplete="off">
   <label>내 과일 친구</label>
-  <div class="pick" id="myCh"></div>
+  <div class="pick" id="myCh"></div><button class="rnd" data-r="myCh"><i>?</i>랜덤으로 고르기</button>
   <div class="stack"><button class="go" id="mk">방 만들기</button></div>
   <label for="code">방 코드로 들어가기</label>
   <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리 코드">
@@ -87,7 +87,7 @@
   <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><em id="r3"></em></div></div>
   <div class="fr" id="duoCard" hidden></div><p class="sub" id="bests" hidden></p>
   <div id="wGame"><label id="wGl">할 게임</label><div class="seg" id="wGs"></div><p class="sub" id="wGn"></p></div>
-  <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div></div>
+  <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div><button class="rnd" data-r="wCh"><i>?</i>랜덤으로 고르기</button></div>
   <div class="wact">
     <button class="go" id="wGo" disabled>시작하기</button>
     <button class="go" id="wRdy" hidden>준비 완료</button>
@@ -104,6 +104,7 @@
   <button class="back" id="cBack">뒤로</button>
   <h1 id="cTitle">과일 친구를 골라요</h1>
   <p class="sub" id="cSub"></p>
+  <button class="rnd" data-r="charList"><i>?</i>랜덤으로 고르기</button>
   <div class="chars" id="charList"></div>
   <div class="stack"><button class="go" id="cGo">이 친구로 시작</button></div>
 </main>
@@ -125,7 +126,7 @@
   <button class="back" id="mhBack">뒤로</button>
   <div class="mhd"><canvas id="mhC"></canvas><div><h1 id="mhT"></h1><p class="sub" id="mhS"></p></div></div>
   <ul class="mhow" id="mhHow"></ul>
-  <div id="mhPick" hidden><label>누구와 달릴까요?</label><div class="pick" id="mhCh"></div><p class="perk" id="mhPerk"></p></div>
+  <div id="mhPick" hidden><label>누구와 달릴까요?</label><div class="pick" id="mhCh"></div><button class="rnd" data-r="mhCh"><i>?</i>랜덤으로 고르기</button><p class="perk" id="mhPerk"></p></div>
   <div class="menu" id="mhM"></div>
 </main>
 
@@ -150,7 +151,7 @@
   <div id="rivals" hidden></div>
   <div class="tb" id="t2"></div>
   <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas></div>
-  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div id="rope" hidden><i class="end"></i><i class="end"></i><s></s><b></b></div><div id="base" hidden></div><canvas id="pe0" class="perch" hidden></canvas><canvas id="pe1" class="perch" hidden></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
+  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div id="rope" hidden><i class="end"></i><i class="end"></i><s></s><b></b><span id="ropeTxt"></span></div><div id="base" hidden></div><canvas id="pe0" class="perch" hidden></canvas><canvas id="pe1" class="perch" hidden></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
   <div class="tb" id="t1"></div>
   <div id="cnt" hidden></div>
 </main>
