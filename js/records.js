@@ -26,10 +26,9 @@ const store = {
   const ch = store.get('suika-ch', 0);
   if (!(Number.isInteger(ch) && ch >= 0 && ch < CHARS.length)) store.set('suika-ch', 0);
 })();
-const BEST_NAMES = { solo: '혼자 하기', ai0: '느긋한 블루베리', ai1: '꾸준한 귤', ai2: '매서운 수박', ai3: '과일 도사', time: '타임어택', online: '온라인 대전', run: '과일 달리기', tower: '과일탑 쌓기' };
-/** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다 */
+/** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다. 'run', 'tower'는 없앤 게임이 쓰던 이름이라 다시 쓰지 않는다 */
 const bestKey = (mode, options) =>
-  options?.sub === 'time' ? 'time' : options?.sub ? null : mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
+  ['time', 'chaos', 'lab'].includes(options?.sub) ? options.sub : options?.sub ? null : mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
 const getBest = (key) => store.get('suika-best', {})[key] || 0;
 /** 점수를 기록하고 예전 최고 점수를 돌려준다 */
 function saveBest(key, score) {
@@ -90,32 +89,7 @@ function withTutorial(then) {
   };
 }
 
-/** 첫 화면의 '내 기록' 칸 */
+/** 첫 화면의 '혼자 하기' 아래 글자 */
 function drawRecords() {
-  const best = store.get('suika-best', {}),
-    rows = Object.keys(BEST_NAMES)
-      .filter((k) => best[k])
-      .map((k) => [BEST_NAMES[k], best[k] + ({ run: 'm', tower: '층' }[k] || '점')]),
-    friends = Object.entries(store.get('suika-rec', {}))
-      .sort((a, b) => b[1].at - a[1].at)
-      .slice(0, 5)
-      .map(([n, e]) => [n, recordText(e.r)]);
-  $('records').hidden = !rows.length && !friends.length;
-  const fill = (el, list) =>
-    el.replaceChildren(
-      ...list.map(([a, b]) => {
-        const d = document.createElement('div'),
-          s = document.createElement('span'),
-          v = document.createElement('b');
-        s.textContent = a;
-        v.textContent = b;
-        d.append(s, v);
-        return d;
-      }),
-    );
-  fill($('bestList'), rows);
-  fill($('friendList'), friends);
-  $('friendHead').hidden = !friends.length;
-  $('bestHead').hidden = !rows.length;
-  $('soloSub').textContent = best.solo ? `최고 ${best.solo}점` : '기록에 도전';
+  $('soloSub').textContent = getBest('solo') ? `최고 ${getBest('solo').toLocaleString()}점` : '기록에 도전';
 }

@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>그림 견본</title>
+<!-- 과일 그림 견본: 큰 그림, 실제 크기, 표정, 캐릭터를 한 장에 그린다. shot.py가 연다 -->
+<style>body{margin:0;background:#fff1e4;font:12px sans-serif;color:#5a3b34;width:1180px}#s{padding:10px}h3{margin:8px 0 2px}canvas{display:block}#x{display:none}.r{display:flex;flex-wrap:wrap}.r canvas{width:96px;height:96px}</style>
+<div id="x"><div id="fatal"></div><div id="ilist"></div><div id="chain"></div></div><div id="s"></div>
+<script>gameReady=true;</script>
+<script src="../../js/core.js"></script>
+<script>T0=performance.now()</script><script src="../../js/fruits.js"></script>
+<script>for(const c of fruitSprites)c.getContext("2d").getImageData(0,0,1,1);BUILD=performance.now()-T0;var store={get:(k,d)=>d,set(){}}</script>
+<script src="../../js/battle.js"></script>
+<script>
+const Q=new URLSearchParams(location.search),part=Q.get('part')||'all',S=document.getElementById('s'),d=devicePixelRatio;
+const has=(l)=>l<14||typeof spriteOf==='function';
+function sec(t,h,fn,bg='#fff1e4'){const H=document.createElement('h3');H.textContent=t;const c=document.createElement('canvas');c.width=1160*d;c.height=h*d;c.style.cssText=`width:1160px;height:${h}px;background:${bg}`;S.append(H,c);const g=c.getContext('2d');g.scale(d,d);fn(g)}
+const on=(p)=>part==='all'||part.split(',').includes(p);
+if(on('big'))sec('큰 그림',620,g=>{for(let l=0;l<24;l++)if(has(l))drawFruit(g,l,74+(l%8)*145,80+(l/8|0)*200,58)});
+if(on('spec'))sec('특별 과일',440,g=>{for(let l=14;l<24;l++)if(has(l))drawFruit(g,l,116+((l-14)%5)*230,110+((l-14)/5|0)*215,82)});
+if(on('close'))sec('확대',460,g=>{(Q.get('l')||'0,1,2,3,4,5,6,9,10,8').split(',').forEach((l,i)=>drawFruit(g,+l,116+(i%5)*230,115+(i/5|0)*225,85))});
+if(on('real'))sec('실제 크기 (1.05px)',290,g=>{let x=14;for(let l=0;l<11;l++){const r=RADIUS[l]*1.05;x+=r;drawFruit(g,l,x,278-r,r);x+=r+(l<9?3:-46)} [[11,11],[12,22],[13,24],[0,14,1],[0,14,2],[0,14,3],[0,14,8],[0,14,9],[1,19,1],[1,19,8],[2,26,8],[2,26,9]].forEach(([l,r,m],i)=>drawFruit(g,l,30+i*50,30,r*1.05,0,{m:m||0}))},'#eaf4e4');
+if(on('mood'))sec('표정 0-9',21*62,g=>{for(let l=0;l<21;l++)for(let m=0;m<10;m++){const L=l<11?l:l+3;if(has(L))drawFruit(g,L,40+m*62,32+l*61,27,0,{m});if(l<11)drawFruit(g,l,680+m*48,32+l*61,Math.min(22,RADIUS[l]*1.05),0,{m})}});
+if(on('char')){for(const m of [0,1]){const D=document.createElement('div');D.className='r';S.append(D);CHARS.forEach((_,i)=>{const c=document.createElement('canvas');D.append(c);drawChar(c,i,m)})}}
+if(on('item')){const D=document.createElement('div');D.className='r';S.append(D);ITEMS.forEach((_,i)=>{const c=document.createElement('canvas');D.append(c);drawItemIcon(c,i)})}
+document.title='ok';
+</script>

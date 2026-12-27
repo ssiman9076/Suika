@@ -84,8 +84,8 @@ function backdrop(W, H, sun) {
     g.arc(W * 0.8 - 11, H * 0.27 - 7, 23, 2.05, -1.32, true);
     g.fill();
   } else if (sun) {
-    o(W * 0.8, H * 0.29, 46, '#fff3c780');
-    o(W * 0.8, H * 0.29, 30, '#ffe69c');
+    o(W * 0.2, H * 0.29, 46, '#fff3c780');
+    o(W * 0.2, H * 0.29, 30, '#ffe69c');
   }
   const cl = (x, y, z) => {
     const f = dark ? '#5a5285' : '#ffffffd9';
@@ -151,6 +151,7 @@ function drawFruits(g, b) {
   const tx = b.dx,
     ty = b.line - 30,
     eager = new Set(), // 곧 합쳐질 것 같아 기대하는 과일
+    twin = new Map(), // 가까이 있는 같은 과일
     touch = []; // 맞닿은 자리(그림자를 그린다)
   for (let i = 0; i < b.fs.length; i++)
     for (let j = i + 1; j < b.fs.length; j++) {
@@ -159,6 +160,11 @@ function drawFruits(g, b) {
         R = p.r + q.r,
         dx = q.x - p.x,
         dy = q.y - p.y;
+      if (p.l === q.l && p.l < SEED && Math.abs(dx) < R + 90 && Math.abs(dy) < R + 90) {
+        const d2 = dx * dx + dy * dy;
+        if (!(twin.get(p)?.d < d2)) twin.set(p, { x: q.x, y: q.y, d: d2 });
+        if (!(twin.get(q)?.d < d2)) twin.set(q, { x: p.x, y: p.y, d: d2 });
+      }
       if (Math.abs(dx) > R + 22 || Math.abs(dy) > R + 22) continue;
       const gap = Math.hypot(dx, dy) - R;
       if (gap < 2) touch.push([p.x + (dx * p.r) / R, p.y + (dy * p.r) / R, Math.min(p.r, q.r), Math.atan2(dy, dx)]);
@@ -173,6 +179,7 @@ function drawFruits(g, b) {
   } else b.match = false;
   for (const f of b.fs) {
     const v = Math.hypot(f.vx, f.vy),
+      top = f.y - f.r,
       m = b.dead
         ? 3
         : f.joy > 0
@@ -181,8 +188,12 @@ function drawFruits(g, b) {
             : 1
           : f.ouch > 0
             ? 5
-          : b.over > 0.3 || (f.age > 1.4 && f.y - f.r < b.line + 26 && !b.demo)
+          : b.over > 0.3 && top < b.line + 70
             ? 3
+            : f.age > 1.2 && !b.demo && v < 200 && top < b.line + 34
+              ? 8 // 선에 가까운 과일은 땀을 흘린다
+            : !f.hit && f.vy > 150
+              ? 9 // 떨어지는 동안에는 눈을 꼭 감는다
             : v > 300
               ? 2
               : eager.has(f)
@@ -199,7 +210,9 @@ function drawFruits(g, b) {
     // 보통은 떨어질 과일을 바라보고, 가끔은 옆에 있는 친구를 본다
     let ex = tx,
       ey = ty;
-    if ((b.t + f.id * 2.37) % 8 < 1.8) {
+    const pal = twin.get(f);
+    if (pal) (ex = pal.x), (ey = pal.y); // 가까이 온 같은 과일을 바라본다
+    else if ((b.t + f.id * 2.37) % 8 < 1.8) {
       let near = 1e9;
       for (const q of b.fs) {
         const w = q === f ? 1e9 : (q.x - f.x) ** 2 + (q.y - f.y) ** 2;
@@ -212,6 +225,8 @@ function drawFruits(g, b) {
       lx = ((ex - f.x) / d) * 5,
       ly = ((ey - f.y) / d) * 5;
     if (sq < 0 && f.hit) sq *= 0.6;
+    // 가만히 있을 때의 숨쉬기. 그림에만 쓰고 충돌 크기는 그대로다
+    if (f.still > 0.6 && Math.abs(sq) < 0.02 && !b.iced) (sq = Math.sin(b.t * 2.1 + f.id * 1.3) * 0.016), (n = -TAU / 4);
     const [x, y, a] = at(b, f);
     drawFruit(g, f.l, x, y, f.r * Math.min(1.06, f.z), a, {
       m,
@@ -247,6 +262,10 @@ function drawFruits(g, b) {
   }
   for (const e of b.fx) {
     if (e.ghost) continue;
+    if (e.made) {
+      drawMade(g, e);
+      continue;
+    }
     if (e.star) {
       if (e.t < 0) continue;
       const q = e.t / e.life,
@@ -294,12 +313,12 @@ function drawFruits(g, b) {
     } else {
       g.globalAlpha = Math.min(1, (1.1 - e.t) * 3);
       g.textAlign = 'center';
-      const x = Math.max(76, Math.min(b.W - 76, e.x)),
-        z = reducedMotion.matches ? 1 : easeBack(e.t * 5);
+      g.font = gameFont(e.big ? 30 : 21);
+      const [x, fit] = clearOfAim(b, e, (e.w ||= g.measureText(e.txt).width)),
+        z = (reducedMotion.matches ? 1 : easeBack(e.t * 5)) * fit;
       g.save();
       g.translate(x, Math.max(120, e.y - e.t * 36));
       g.scale(z, z);
-      g.font = gameFont(e.big ? 34 : 23);
       g.lineWidth = 8;
       g.lineJoin = 'round';
       g.strokeStyle = '#fff';
@@ -325,7 +344,8 @@ function drawBoard(c, b, name) {
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingQuality = 'high';
   g.drawImage(backdrop(b.W, b.H, b.demo), 0, 0, b.W, b.H);
-  drawWeather(g, b);
+  if (b.env?.on) drawEnvBack(g, b);
+  else drawWeather(g, b);
   if (b.shake > 0 && OPT.shake && !reducedMotion.matches)
     g.translate((Math.sin(b.t * 70) * 4 * b.shake) / 0.3, 0);
   const warn = b.over > 0.3;
@@ -372,6 +392,7 @@ function drawBoard(c, b, name) {
     } else drawFruit(g, b.next, b.W - 26, 24, 14);
   }
   if (!b.dead && !b.frozen) {
+    g.globalAlpha = b.dim ? 0.55 : 1; // 협동: 상대 차례에는 옅게
     const r = RADIUS[b.cur],
       y = b.line - r - 8,
       x = b.dx + (b.wobbleX?.() || 0),
@@ -418,6 +439,7 @@ function drawBoard(c, b, name) {
       g.stroke();
     }
   }
+  g.globalAlpha = 1;
   if (b.pend) {
     const n = Math.min(8, b.pend);
     for (let i = 0; i < n; i++)
@@ -480,7 +502,9 @@ function drawBoard(c, b, name) {
     g.fill();
     g.stroke();
   }
+  if (b.incoming.length) drawIncoming(g, b);
   drawFruits(g, b);
+  if (b.env) drawEnvFront(g, b);
   // 자두 방패: 판 위쪽을 덮는 반짝이는 보라색 막
   if (b.shield > 0) {
     const q = Math.min(1, b.shield, 6.3 - b.shield),
@@ -660,6 +684,7 @@ function drawBoard(c, b, name) {
     g.fillStyle = `rgba(255,255,255,${b.flash})`;
     g.fillRect(0, 0, b.W, b.H);
   }
+  drawPicks(g, b);
   if (b.dead) {
     g.globalAlpha = 0.45;
     g.fillStyle = COLORS.box;

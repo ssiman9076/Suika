@@ -1,400 +1,1015 @@
 /**
  * 과일 그림: 캔버스로 과일, 표정, 아이템 아이콘을 그린다
+ * 빛은 언제나 왼쪽 위에서 온다. 왼쪽 위에 광택, 오른쪽 아래에 과육 속에서 번지는 빛과 가는 테두리 빛이 있다
  */
 /* ---------- 과일 그림 ---------- */
-const SPRITE_HALF = 130; // 스프라이트 중심, 반지름 100
-const fruitSprites = FRUITS.map((f, l) => {
-  const c = document.createElement('canvas');
-  c.width = c.height = SPRITE_HALF * 2;
-  const g = c.getContext('2d');
-  g.translate(SPRITE_HALF, SPRITE_HALF);
-  g.lineCap = g.lineJoin = 'round';
+// iOS 15에는 roundRect가 없어서 만들어 준다(장면, 캐릭터, 스킨 그림도 함께 쓴다)
+for (const C of [CanvasRenderingContext2D, window.Path2D])
+  if (C && !C.prototype.roundRect)
+    C.prototype.roundRect = function (x, y, w, h, r = 0) {
+      const m = Math.min(w, h) / 2,
+        [a, b, c, d] = (Array.isArray(r) ? (r.length > 3 ? r : [r[0], r[1] ?? r[0], r[2] ?? r[0], r[3] ?? r[1] ?? r[0]]) : [r, r, r, r]).map((v) => Math.min(v, m));
+      this.moveTo(x + a, y);
+      this.arcTo(x + w, y, x + w, y + h, b);
+      this.arcTo(x + w, y + h, x, y + h, c);
+      this.arcTo(x, y + h, x, y, d);
+      this.arcTo(x, y, x + w, y, a);
+      this.closePath();
+    };
+const SPRITE_HALF = 130; // 그림 가운데에서 가장자리까지의 길이. 과일 반지름이 100이다
+/** 도형: 중심에서 본 각도마다 반지름 비율. 크기와 충돌은 원 그대로이고 겉모양만 조금 다르다 */
+const SHAPE = (() => {
+  const T = -Math.PI / 2,
+    B = Math.PI / 2,
+    bump = (a, c, w) => Math.exp(-((Math.atan2(Math.sin(a - c), Math.cos(a - c)) / w) ** 2)),
+    sides = (a, c, w) => bump(a, B - c, w) + bump(a, B + c, w);
+  return {
+    round: () => 1,
+    cherry: (a) => 1 - 0.09 * bump(a, T, 0.3),
+    berry: (a) => 1 - 0.075 * sides(a, 0.86, 0.56) - 0.03 * bump(a, T, 0.4),
+    plum: (a) => 1 - 0.07 * bump(a, T + 0.08, 0.2) - 0.02 * sides(a, 0.8, 0.4),
+    flat: (a) => 1 - 0.045 * Math.sin(a) ** 2 - 0.025 * bump(a, T, 0.3),
+    square: (a) => 1 - 0.028 * (1 + Math.cos(4 * a)) - 0.02 * bump(a, T, 0.3),
+    apple: (a) => 1 - 0.12 * bump(a, T, 0.3) - 0.04 * bump(a, B, 0.22) - 0.03 * sides(a, 0.95, 0.5),
+    peach: (a) => 1 - 0.09 * bump(a, T + 0.1, 0.17) - 0.022 * sides(a, 0.8, 0.5),
+    pear: (a) => 1 - 0.05 * (bump(a, T - 0.8, 0.5) + bump(a, T + 0.8, 0.5)),
+    heart: (a) => 1 - 0.24 * bump(a, T, 0.3) - 0.15 * sides(a, 0.82, 0.52),
+    gem: (a) => Math.cos(Math.PI / 12) / Math.cos((((a + TAU) % (TAU / 12)) + TAU / 12) % (TAU / 12) - TAU / 24),
+  };
+})();
+const shapePath = (f, s = 1) => {
+  const p = new Path2D();
+  for (let i = 0; i < 120; i++) {
+    const a = (i * TAU) / 120,
+      r = 100 * s * f(a);
+    p.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  p.closePath();
+  return p;
+};
+/** 그림 도구: 캔버스 하나에 쓸 붓 모음 */
+const brushes = (g) => {
   const ell = (x, y, a, b, col, rot = 0) => {
-    g.fillStyle = col;
-    g.beginPath();
-    g.ellipse(x, y, a, b, rot, 0, TAU);
-    g.fill();
-  };
-  const ln = (w, col, ...p) => {
-    g.lineWidth = w;
-    g.strokeStyle = col;
-    g.beginPath();
-    g.moveTo(p[0], p[1]);
-    g.quadraticCurveTo(p[2], p[3], p[4], p[5]);
-    g.stroke();
-  };
-  const gr = g.createRadialGradient(-35, -45, 10, 0, 0, 112);
-  gr.addColorStop(0, f[2]);
-  gr.addColorStop(1, f[3]);
-  if (l === SEED) {
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(0, 0, 100, 0, TAU);
-    g.fill();
-    ell(-34, -44, 24, 12, '#ffffff40', -0.6);
-    ell(-30, 6, 13, 17, '#fff');
-    ell(30, 6, 13, 17, '#fff');
-    ell(-27, 10, 7, 9, '#111');
-    ell(27, 10, 7, 9, '#111');
-    ln(9, '#fff', -48, -22, -30, -16, -16, -10);
-    ln(9, '#fff', 48, -22, 30, -16, 16, -10);
-    return c;
-  }
-  if (l === BOMB) {
-    ln(12, '#c98b4a', 10, -80, 20, -118, 52, -112);
-    for (let i = 0; i < 8; i++) {
-      const a = (i * TAU) / 8;
-      ln(
-        6,
-        '#ffb52e',
-        58 + Math.cos(a) * 8,
-        -110 + Math.sin(a) * 8,
-        58 + Math.cos(a) * 14,
-        -110 + Math.sin(a) * 14,
-        58 + Math.cos(a) * 20,
-        -110 + Math.sin(a) * 20,
-      );
-    }
-    g.fillStyle = gr;
-    g.beginPath();
-    g.arc(0, 6, 94, 0, TAU);
-    g.fill();
-    ell(0, -84, 28, 13, '#4b4866');
-    ell(-40, -36, 22, 12, '#ffffff55', -0.6);
-    ell(-28, 12, 14, 18, '#fff');
-    ell(28, 12, 14, 18, '#fff');
-    ell(-25, 16, 7, 9, '#111');
-    ell(25, 16, 7, 9, '#111');
-    ln(9, '#fff', -48, -18, -30, -12, -14, -4);
-    ln(9, '#fff', 48, -18, 30, -12, 14, -4);
-    ln(8, '#fff', -16, 52, 0, 42, 16, 52);
-    return c;
-  }
-  g.save();
-  g.beginPath();
-  g.arc(0, 0, 100, 0, TAU);
-  g.clip();
-  if (l === RAIN) {
-    const q = g.createLinearGradient(-80, -80, 80, 80);
-    ['#ff6b81', '#ffa94a', '#ffe05c', '#6fd98a', '#67b7ff', '#b28bff'].forEach((k, i) =>
-      q.addColorStop(i / 5, k),
-    );
-    g.fillStyle = q;
-  } else g.fillStyle = gr;
-  g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
-  if (l === 2)
-    for (let y = -50; y < 95; y += 34)
-      for (let x = -85; x < 95; x += 40)
-        ell(x + (Math.round(y / 34) % 2 ? 20 : 0), y, 5, 8, '#ffe69a');
-  if (l === 4)
-    for (let i = 0; i < 34; i++) {
-      const a = i * 2.4,
-        r = 16 * Math.sqrt(i);
-      ell(Math.cos(a) * r, Math.sin(a) * r, 3, 3, '#e9780955');
-    }
-  if (l === 3 || l === 7) ln(7, l === 3 ? '#5a218a66' : '#f0607a88', 0, -100, 34, -55, 16, -22);
-  if (l === 8)
-    for (let i = 0; i < 46; i++) {
-      const a = i * 2.4,
-        r = 14.5 * Math.sqrt(i);
-      ell(Math.cos(a) * r, Math.sin(a) * r, 3, 3, '#9c701f66');
-    }
-  if (l === 9) {
-    for (let i = -3; i < 4; i++) {
-      ln(4, '#f4fbd9', i * 34 - 14, -110, i * 48, 0, i * 34 + 16, 110);
-      ln(4, '#f4fbd9', -110, i * 34 + 12, 0, i * 48, 110, i * 34 - 12);
-    }
-  }
-  if (l === 10)
-    for (let i = -2; i < 3; i++) {
-      g.strokeStyle = '#0f5e2b';
-      g.lineWidth = 19;
+      g.fillStyle = col;
       g.beginPath();
-      for (let y = -105; y <= 105; y += 15) {
-        const w = Math.sqrt(Math.max(0, 1 - (y / 108) ** 2)),
-          x = i * 43 * w + (Math.round(y / 15) % 2 ? 7 : -7) * w;
-        y < -100 ? g.moveTo(x, y) : g.lineTo(x, y);
-      }
-      g.stroke();
-    }
-  // 과일마다 다른 겉면
-  if (l === 1) ell(22, -10, 10, 30, '#ffffff22', 0.3); // 체리: 반질반질한 줄
-  if (l === 3) for (const [x, y, r] of [[-40, 30, 34], [30, 50, 26], [45, -20, 22]]) ell(x, y, r, r * 0.8, '#ffffff14'); // 자두: 하얀 분
-  if (l === 5) for (const a of [-0.9, -0.3, 0.3, 0.9]) ln(4, '#c2430855', 0, -100, Math.sin(a) * 90, -20, Math.sin(a) * 60, 100); // 감: 세로 골
-  if (l === 6) for (let i = -3; i < 4; i++) ln(5, '#ffb3a822', i * 26, -100, i * 30, 0, i * 24, 100); // 사과: 은은한 줄무늬
-  if (l === 7) {
-    const blush = g.createRadialGradient(46, 40, 4, 46, 40, 80); // 복숭아: 한쪽이 발그레
-    blush.addColorStop(0, '#ff5f8a77');
-    blush.addColorStop(1, '#ff5f8a00');
-    g.fillStyle = blush;
-    g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
-  }
-  g.fillStyle = '#00000014';
-  g.beginPath();
-  g.arc(0, 0, 130, 0, TAU);
-  g.arc(-16, -20, 108, 0, TAU, true);
-  g.fill('evenodd');
-  g.restore();
-  g.save();
-  g.beginPath();
-  g.arc(0, 0, 100, 0, TAU);
-  g.clip();
-  const rim = g.createRadialGradient(0, -26, 84, 0, -10, 116);
-  rim.addColorStop(0, '#fff0');
-  rim.addColorStop(1, '#ffffff66');
-  g.fillStyle = rim;
-  g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
-  g.restore();
-  g.lineWidth = 15;
-  g.strokeStyle = '#ffffff8c';
-  g.beginPath();
-  g.arc(0, 0, 76, -2.75, -2.1);
-  g.stroke();
-  ell(-18, -76, 8, 7, '#ffffff8c');
-  // 바탕이 밝아도 과일끼리 구별되도록 진한 테두리
-  g.lineWidth = 5;
-  g.strokeStyle = l === RAIN ? '#ffffffcc' : f[3] + 'b0';
-  g.beginPath();
-  g.arc(0, 0, 97.5, 0, TAU);
-  g.stroke();
-  // 큰 과일(배, 멜론, 수박)은 반짝인다
-  if (l >= 8 && l <= 10)
-    for (const [x, y, s] of [[58, -58, 13], [74, -30, 7], [40, -80, 6]]) {
-      g.fillStyle = '#fffbe6';
-      g.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * TAU) / 8,
-          r = i % 2 ? s * 0.28 : s;
-        g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      }
-      g.fill();
-    }
-  const leaf = (x, y, r, s = 1) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate(r);
-    g.scale(s, s);
-    g.fillStyle = '#35a853';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.quadraticCurveTo(22, -24, 52, 0);
-    g.quadraticCurveTo(22, 20, 0, 0);
-    g.fill();
-    g.restore();
-  };
-  if (l === 0) {
-    g.fillStyle = '#2c3a9e';
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i * TAU) / 10 - TAU / 4,
-        r = i % 2 ? 14 : 32;
-      g.lineTo(Math.cos(a) * r, -72 + Math.sin(a) * r * 0.6);
-    }
-    g.fill();
-  }
-  if (l === 1) {
-    ln(9, '#4c8a3a', 0, -88, 6, -112, 30, -122);
-    leaf(16, -110, 0.25, 0.9);
-  }
-  if (l === 2) for (let i = -2; i < 3; i++) leaf(0, -98, Math.PI / 2 + i * 0.62, 1.05);
-  if (l === 3 || l === 6 || l === 7 || l === 8) {
-    ln(10, '#7a4b25', 0, -88, 2, -108, 10, -122);
-    if (l !== 8) leaf(6, -104, -0.1, l === 7 ? 1.2 : 1);
-  }
-  if (l === 4) for (let i = 0; i < 5; i++) leaf(0, -88, (i * TAU) / 5, 0.5);
-  if (l === 5) for (const r of [0.35, 1.1, 2.04, 2.79]) leaf(0, -94, r, 1.15);
-  if (l === 9)
-    (ln(12, '#5b8a35', -22, -120, 0, -116, 22, -120), ln(12, '#5b8a35', 0, -94, 0, -104, 0, -116));
-  if (l === 10) {
-    ln(11, '#2f7a35', 0, -94, 0, -124, 26, -116);
-  }
-  // 얼굴
-  if (l === 10 || l === 9) {
-    ell(0, 20, 62, 40, l === 10 ? '#4fc168' : '#c3e38a');
-  }
-  return c;
-});
-/** 평소 얼굴에 붙는 과일마다의 특징 */
-function quirk(g, l, line, e, lx, ly) {
-  if (l === 0) {
-    // 블루베리: 졸린 눈꺼풀
-    g.fillStyle = '#6172e6';
-    for (const x of [-31, 31]) g.fillRect(x + lx - 13, ly - 6, 26, 11);
-    line(5, -43 + lx, 5 + ly, -19 + lx, 5 + ly, 19 + lx, 5 + ly, 43 + lx, 5 + ly);
-  } else if (l === 1 || l === 7) line(4.5, -43, 3, -51, -3, -40, -4, -46, -12, 43, 3, 51, -3, 40, -4, 46, -12); // 체리, 복숭아: 속눈썹
-  else if (l === 2) for (const [x, y] of [[-60, 26], [-52, 22], [-45, 27], [60, 26], [52, 22], [45, 27]]) e(x, y, 2.6, 2.6, '#c2263fb0'); // 딸기: 주근깨
-  else if (l === 3) line(6, -44, -12, -22, -15, 22, -20, 44, -13); // 자두: 한쪽만 치켜올린 눈썹
-  else if (l === 4) e(5, 40, 7, 7, '#ff6d83'); // 귤: 메롱
-  else if (l === 5) line(8, -44, -14, -20, -14, 20, -14, 44, -14); // 감: 진한 일자 눈썹
-  else if (l === 6) {
-    // 사과: 덧니
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.moveTo(3, 35);
-    g.lineTo(11, 34);
-    g.lineTo(8, 43);
-    g.fill();
-  } else if (l === 8) {
-    // 배: 동그란 안경
-    g.lineWidth = 4.5;
-    g.strokeStyle = '#6b4a2b';
-    for (const x of [-31, 31]) {
-      g.beginPath();
-      g.arc(x, 11, 23, 0, TAU);
-      g.stroke();
-    }
-    line(4.5, -8, 9, 8, 9);
-  } else if (l === 10) line(9, -46, -16, -20, -20, 20, -20, 46, -16); // 수박: 늠름한 눈썹
-}
-// 표정: 0 기본, 1 기쁨, 2 놀람, 3 걱정, 4 잠, 5 찡그림, 6 기대, 7 별눈(수박 완성)
-const drawFace = (g, l, o) => {
-  const m = o?.m || 0,
-    z = l < 2 ? 1.3 : l < 4 ? 1.12 : 1,
-    ink = l === 0 || l === 3 ? '#1d1440' : '#3f1d1a';
-  g.scale(z, z);
-  g.lineCap = g.lineJoin = 'round';
-  const e = (x, y, a, b, c) => {
-      g.fillStyle = c;
-      g.beginPath();
-      g.ellipse(x, y, a, b, 0, 0, TAU);
+      g.ellipse(x, y, a, b, rot, 0, TAU);
       g.fill();
     },
-    arc = (x, y, q, a, b, w = 7) => {
+    curve = (w, col, x0, y0, x1, y1, x2, y2) => {
+      g.lineWidth = w;
+      g.strokeStyle = col;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.quadraticCurveTo(x1, y1, x2, y2);
+      g.stroke();
+    },
+    /** 가운데에서 바깥으로 옅어지는 색 번짐 */
+    glow = (x, y, r, col, a0 = 'cc', a1 = '00') => {
+      const q = g.createRadialGradient(x, y, 0, x, y, r);
+      q.addColorStop(0, col + a0);
+      q.addColorStop(1, col + a1);
+      g.fillStyle = q;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    },
+    lin = (x0, y0, x1, y1, ...cs) => {
+      const q = g.createLinearGradient(x0, y0, x1, y1);
+      cs.forEach((c, i) => q.addColorStop(i / (cs.length - 1), c));
+      return q;
+    },
+    /** 꼭지: 어두운 테두리, 몸, 왼쪽 빛 */
+    stem = (w, col, dark, ...p) => {
+      curve(w + 5, dark, ...p);
+      curve(w, col, ...p);
+      curve(w * 0.28, '#ffffff66', ...p.map((v, i) => v - (i % 2 ? 0 : w * 0.2)));
+    },
+    /** 잎: 밝은 위쪽, 어두운 아래쪽, 잎맥 */
+    leaf = (x, y, rot, len, wid, c = ['#8ee06c', '#36a853', '#1d7340']) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.bezierCurveTo(len * 0.2, -wid * 1.15, len * 0.7, -wid, len, 0);
+      g.bezierCurveTo(len * 0.7, wid, len * 0.2, wid * 1.15, 0, 0);
+      g.closePath();
+      g.lineWidth = 5;
+      g.strokeStyle = c[2];
+      g.stroke();
+      const up = Math.cos(rot) >= 0 ? 1 : -1;
+      g.fillStyle = lin(0, -wid * up, 0, wid * up, c[0], c[1]);
+      g.fill();
+      curve(2.4, c[2] + '88', len * 0.1, 0, len * 0.45, -wid * 0.12, len * 0.82, 0);
+      curve(3, '#ffffff70', len * 0.22, -wid * 0.45 * up, len * 0.45, -wid * 0.7 * up, len * 0.68, -wid * 0.42 * up);
+      g.restore();
+    },
+    /** n각 별. q는 안쪽 반지름 비율 */
+    star = (x, y, r, n, q, fill, line, w = 3, rot = -TAU / 4, sy = 1) => {
+      g.beginPath();
+      for (let i = 0; i < n * 2; i++) {
+        const a = (i * TAU) / (n * 2) + rot,
+          k = i % 2 ? r * q : r;
+        g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k * sy);
+      }
+      g.closePath();
+      if (line) {
+        g.lineWidth = w;
+        g.strokeStyle = line;
+        g.stroke();
+      }
+      g.fillStyle = fill;
+      g.fill();
+    },
+    spark = (x, y, r, col = '#fffdf0') => star(x, y, r, 4, 0.26, col),
+    heart = (x, y, s, fill, line, w = 3) => {
+      g.beginPath();
+      g.moveTo(x, y + s);
+      g.bezierCurveTo(x - s * 1.7, y - s * 0.1, x - s * 0.9, y - s * 1.35, x, y - s * 0.45);
+      g.bezierCurveTo(x + s * 0.9, y - s * 1.35, x + s * 1.7, y - s * 0.1, x, y + s);
+      g.closePath();
+      if (line) {
+        g.lineWidth = w;
+        g.strokeStyle = line;
+        g.stroke();
+      }
+      g.fillStyle = fill;
+      g.fill();
+    },
+    /** 점들을 이은 도형 */
+    poly = (p, fill, line, w = 4) => {
+      g.beginPath();
+      for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.closePath();
+      if (line) {
+        g.lineWidth = w;
+        g.strokeStyle = line;
+        g.stroke();
+      }
+      g.fillStyle = fill;
+      g.fill();
+    },
+    /** 과육에 고르게 뿌린 점 */
+    dots = (n, k, fn) => {
+      for (let i = 0; i < n; i++) fn(Math.cos(i * 2.4) * k * Math.sqrt(i + 0.6), Math.sin(i * 2.4) * k * Math.sqrt(i + 0.6), i);
+    },
+    /** 수박 줄무늬: 지그재그이고 위아래 끝에서 가늘어진다 */
+    stripes = (cols, wid = 24, n = 2, zig = 7) => {
+      for (let i = -n; i <= n; i++) {
+        g.fillStyle = cols[(i + n) % cols.length];
+        g.beginPath();
+        const side = [];
+        for (let y = -108; y <= 108; y += 18) {
+          const w = Math.sqrt(Math.max(0, 1 - (y / 112) ** 2)),
+            j = Math.round(y / 18) % 2 ? 1 : -1,
+            x = i * (92 / n) * w * (1 - Math.abs(i) * 0.02) + j * zig * w,
+            h = (wid / 2) * (0.35 + 0.75 * w) * (j > 0 ? 1.12 : 0.88);
+          g.lineTo(x - h, y);
+          side.push([x + h, y]);
+        }
+        for (const [x, y] of side.reverse()) g.lineTo(x, y);
+        g.closePath();
+        g.fill();
+      }
+    },
+    /** 멜론 그물: 어두운 골 위에 밝은 줄 */
+    net = (hi, lo) => {
+      for (const [w, col, o] of [[6, lo, 1.6], [3.6, hi, 0]])
+        for (let i = -3; i < 4; i++) {
+          const q = i % 2 ? 5 : -5;
+          curve(w, col, i * 24 - 12 + o, -110 + o, i * 50 + q + o, -10 + o, i * 30 + 12 + o, 110 + o);
+          curve(w, col, -110 + o, i * 27 + 12 + o, q + o, i * 47 + q + o, 110 + o, i * 31 - 12 + o);
+        }
+    };
+  return { g, ell, curve, glow, lin, stem, leaf, star, spark, heart, poly, dots, stripes, net };
+};
+const CORAL = '#ff7d7a',
+  GOLD = ['#fff0a0', '#ffc928', '#b87700'],
+  RAINBOW = ['#ff7f8f', '#ffb05e', '#ffe46b', '#7fdc93', '#74c0ff', '#b79bff'];
+/**
+ * 과일마다의 그림. c: [밝은 곳, 가운데, 그늘, 테두리, 속에서 번지는 빛]
+ * under: 몸 뒤, skin: 겉면 무늬(몸 안에만), over: 몸 앞(잎, 꼭지, 장식)
+ */
+const ART = {
+  0: {
+    c: ['#c6d3ff', '#7a92ff', '#4a62e6', '#2c3aa6', '#5c8cff'],
+    skin: (b) => (b.glow(-30, 44, 62, '#dfe7ff', '66'), b.glow(62, -20, 46, '#dfe7ff', '55')), // 하얀 분
+    over: (b) => {
+      b.star(0, -85, 40, 5, 0.6, '#4a5bd8', '#26328f', 6, TAU / 4, 0.5);
+      b.star(0, -87, 33, 5, 0.6, '#8b9dfb', 0, 0, TAU / 4, 0.44);
+      b.ell(0, -86, 15, 7, '#2a368f');
+    },
+  },
+  1: {
+    sh: SHAPE.cherry,
+    c: ['#ffa3a8', '#f73a55', '#cf123c', '#8a0a2a', '#ff5040'],
+    gloss: 1.25,
+    over: (b) => {
+      b.ell(0, -86, 20, 7, '#7c0a2680');
+      b.stem(7, '#6cb24a', '#2f6b34', 0, -86, 2, -116, 34, -122);
+      b.leaf(20, -117, 0.42, 62, 16);
+    },
+  },
+  2: {
+    sh: SHAPE.berry,
+    c: ['#ffd0cc', '#ff7d8e', '#fb4668', '#bd1f46', '#ff7a50'],
+    skin: (b) => {
+      for (let y = -58, r = 0; y < 96; y += 31, r++)
+        for (let x = -100 + (r % 2 ? 19 : 0); x < 100; x += 38) {
+          if (y > -20 && y < 62 && Math.abs(x) < 58) continue; // 얼굴 자리는 비운다
+          b.ell(x, y + 1.5, 6.5, 8.8, '#c4244a88');
+          b.ell(x, y, 4.4, 6.6, '#ffe79a');
+          b.ell(x - 1.2, y - 2, 1.5, 2.2, '#ffffffcc');
+        }
+    },
+    over: (b) => {
+      for (const [r, n] of [[0.22, 58], [2.92, 58], [0.82, 48], [2.32, 48], [1.57, 42]]) b.leaf(0, -94, r, n, 15);
+      b.stem(8, '#7cc25a', '#1d7340', 0, -92, 0, -106, 7, -116);
+    },
+  },
+  3: {
+    sh: SHAPE.plum,
+    c: ['#ebc6ff', '#b574ee', '#8340cc', '#502088', '#b04ce0'],
+    skin: (b) => {
+      b.glow(-48, 34, 50, '#f3e4ff', '4d');
+      b.glow(52, -34, 48, '#f3e4ff', '55');
+      b.curve(9, '#5b249455', 4, -100, 44, -62, 26, -24);
+      b.curve(3, '#ecd0ff88', 0, -98, 38, -62, 21, -26);
+    },
+    over: (b) => {
+      b.stem(8, '#a0703f', '#5d3719', 2, -86, 2, -106, -8, -118);
+      b.leaf(4, -100, -0.12, 44, 13);
+    },
+  },
+  4: {
+    sh: SHAPE.flat,
+    c: ['#ffe9a4', '#ffbb3e', '#ff9518', '#c9610a', '#ffa020'],
+    skin: (b) => {
+      b.dots(46, 14.5, (x, y) => (b.ell(x + 0.8, y + 0.9, 2.7, 2.7, '#d8690077'), b.ell(x - 0.6, y - 0.6, 1.5, 1.5, '#fff2c088')));
+      for (const a of [-0.7, -0.25, 0.25, 0.7]) b.curve(5, '#e2780a44', 0, -92, Math.sin(a) * 34, -86, Math.sin(a) * 78, -62 + Math.abs(a) * 12);
+    },
+    over: (b) => {
+      b.leaf(4, -96, -0.32, 56, 17);
+      b.star(0, -92, 20, 5, 0.5, '#6cc25a', '#1d7340', 5, TAU / 4, 0.62);
+      b.ell(0, -93, 5, 3.4, '#d9efb0');
+    },
+  },
+  5: {
+    sh: SHAPE.square,
+    c: ['#ffd09c', '#ff8a40', '#ea5c18', '#9e3508', '#ff8020'],
+    skin: (b) => {
+      for (const a of [-1, 1]) b.curve(9, '#b63c0644', a * 6, -100, a * 74, -52, a * 66, 24), b.curve(3, '#ffd6a866', a * 2, -100, a * 68, -52, a * 60, 24);
+      b.curve(8, '#b63c0633', 0, 100, 2, 86, 0, 70);
+    },
+    over: (b) => {
+      const c = ['#a9c96a', '#6f9440', '#40601f'];
+      for (const r of [-0.02, Math.PI + 0.02, 0.72, 2.42]) b.leaf(0, -90, r, r > 0.5 && r < 3 ? 50 : 62, 22, c);
+      b.ell(0, -91, 15, 7.5, '#40601f');
+      b.ell(-1, -93, 11, 5, '#c79a5e');
+    },
+  },
+  6: {
+    sh: SHAPE.apple,
+    c: ['#ffbba4', '#fb4b45', '#dc2033', '#8d0f22', '#ff6030'],
+    gloss: 1.15,
+    skin: (b) => {
+      b.glow(0, -84, 62, '#ffd86a', 'aa'); // 꼭지 둘레는 노르스름
+      for (let i = -4; i < 5; i++) b.curve(i % 2 ? 3 : 5, '#ffd9a022', i * 9, -92, i * 34, -20, i * 22, 90);
+      for (const [x, y] of [[-72, 14], [70, -30], [58, 66], [-50, 70], [80, 16], [-22, 84]]) b.ell(x, y, 2.4, 2.4, '#ffe6bb99');
+    },
+    over: (b) => {
+      b.ell(0, -84, 24, 8, '#8d0f2277');
+      b.stem(9, '#a0703f', '#5d3719', 0, -82, 0, -104, 12, -120);
+      b.leaf(5, -98, -0.22, 58, 17);
+    },
+  },
+  7: {
+    sh: SHAPE.peach,
+    c: ['#fff6ea', '#ffcfbe', '#ffa0a8', '#d95c78', '#ffb080'],
+    gloss: 0.8,
+    skin: (b) => {
+      b.glow(54, 34, 84, '#ff5f86', '88');
+      b.glow(-70, 40, 46, '#ff7f96', '55');
+      b.curve(10, '#ea5f7c55', 8, -100, 52, -58, 30, -14);
+      b.curve(3.5, '#fff4ec99', 3, -98, 45, -58, 24, -16);
+    },
+    over: (b) => {
+      b.leaf(4, -96, Math.PI + 0.3, 50, 16);
+      b.leaf(6, -97, -0.3, 60, 19);
+      b.stem(8, '#a0703f', '#5d3719', 5, -86, 5, -102, 10, -112);
+    },
+  },
+  8: {
+    sh: SHAPE.pear,
+    c: ['#fff8cf', '#ffdc78', '#eeb03c', '#a8701a', '#ffd060'],
+    skin: (b) => b.dots(58, 13.4, (x, y, i) => b.ell(x, y, i % 3 ? 2 : 3, i % 3 ? 2 : 3, '#b9802a88')),
+    over: (b) => {
+      b.ell(0, -90, 24, 7, '#8a5c1a66');
+      b.stem(12, '#9a6a3c', '#54331a', 0, -88, -2, -108, 14, -122);
+      b.ell(15, -122, 8, 5, '#c79a66', 0.5);
+      b.spark(62, -52, 12);
+      b.spark(79, -28, 6);
+    },
+  },
+  9: {
+    c: ['#f8ffd8', '#cdee8c', '#93d05a', '#4b9440', '#b8e860'],
+    skin: (b) => (b.net('#f8fde0', '#7cab4a88'), faceGlow(b, '#dcf4a4')),
+    over: (b) => {
+      b.stem(11, '#8cbf5a', '#43722c', 0, -94, 1, -106, 0, -116);
+      b.stem(10, '#8cbf5a', '#43722c', -25, -121, 0, -114, 25, -121);
+      b.spark(62, -56, 12);
+      b.spark(80, -32, 6);
+    },
+  },
+  10: {
+    c: ['#d2f9a8', '#74de74', '#35bd5f', '#0c6638', '#7ade58'],
+    gloss: 1.1,
+    skin: (b) => (b.stripes(['#138048']), faceGlow(b, '#86e684')),
+    over: (b) => {
+      b.leaf(4, -100, 0.02, 46, 15);
+      b.stem(9, '#6cb24a', '#1f6334', 0, -92, -2, -110, -16, -116);
+      b.curve(4.5, '#1f6334', -14, -115, -34, -126, -38, -112);
+      b.spark(60, -58, 13);
+      b.spark(80, -34, 6.5);
+    },
+  },
+  // 수박씨: 물방울처럼 위가 살짝 뾰족한 반들반들한 씨앗. 못마땅한 눈
+  11: {
+    c: ['#a48a7a', '#5d4638', '#36261e', '#1c110c', '#8a6450'],
+    gloss: 1.2,
+    skin: (b) => {
+      b.curve(7, '#d9bda444', -78, 44, 0, 100, 78, 44);
+      b.curve(4, '#d9bda433', -66, 62, 0, 108, 66, 62);
+    },
+    over: (b) => {
+      b.poly([-17, -91, 0, -114, 17, -91], '#7a5d4c', '#1c110c', 6);
+      grumpy(b, 6);
+    },
+  },
+  // 폭탄: 심지에 불꽃
+  12: {
+    c: ['#a9a4d6', '#5b5785', '#34304f', '#1b1830', '#ff8a7a'],
+    gloss: 1.2,
+    over: (b) => {
+      b.g.fillStyle = b.lin(-28, 0, 28, 0, '#8e89b8', '#454165');
+      b.g.strokeStyle = '#1b1830';
+      b.g.lineWidth = 5;
+      b.g.beginPath();
+      b.g.roundRect(-27, -105, 54, 22, 8);
+      b.g.stroke();
+      b.g.fill();
+      b.curve(12, '#8a5a30', 4, -106, 14, -124, 44, -116);
+      b.curve(7, '#e0b27a', 4, -106, 14, -124, 44, -116);
+      b.glow(62, -104, 26, '#ffcf4a', 'aa');
+      b.star(62, -104, 22, 7, 0.55, '#ff9a2e', '#e8541e', 3, 0.2);
+      b.star(62, -104, 13, 7, 0.55, '#fff3a8', 0, 0, 0.6);
+      grumpy(b, 10);
+      b.curve(9, '#fff', -15, 56, 0, 44, 15, 56);
+    },
+  },
+  // 무지개: 비눗방울처럼 맑은 구슬
+  13: {
+    c: ['#ffffff', '#fff5f8', '#ffe9ff', '#a57fd6', '#ffffff'],
+    gloss: 1.2,
+    skin: (b) => {
+      b.g.save();
+      b.g.rotate(-0.6);
+      RAINBOW.forEach((k, i) => {
+        b.g.fillStyle = k;
+        b.g.beginPath();
+        b.g.ellipse(0, 130, 230 - i * 34, 236 - i * 36, 0, 0, TAU);
+        b.g.fill();
+      });
+      b.g.restore();
+      b.glow(0, 24, 74, '#ffffff', 'b0');
+    },
+    over: (b) => (b.spark(60, -56, 14), b.spark(80, -30, 7)),
+  },
+  // 러브베리(딸기 + 체리): 하트 모양, 하트 씨, 체리 꼭지 두 줄
+  14: {
+    sh: SHAPE.heart,
+    c: ['#ffc2cf', '#ff5f86', '#dd2458', '#9c1040', '#ff9c9c'],
+    gloss: 1.1,
+    skin: (b) => {
+      for (const [x, y] of [[-78, -8], [78, -8], [-62, 34], [62, 34], [-26, 66], [26, 66], [0, 88], [-20, -56], [22, -56], [58, -58]]) b.heart(x, y, 6.5, '#fff0b8', '#b51a4c77', 3);
+    },
+    over: (b) => {
+      b.stem(6, '#6cb24a', '#2f6b34', -4, -74, -22, -104, 6, -122);
+      b.stem(6, '#6cb24a', '#2f6b34', 6, -74, 30, -100, 6, -122);
+      b.leaf(8, -120, 0.35, 44, 13);
+      for (const r of [0.5, 1.57, 2.64]) b.leaf(0, -80, r, 32, 11);
+    },
+  },
+  // 번개베리(블루베리 + 귤): 번개 모양으로 갈라진 두 색
+  15: {
+    c: ['#c6d3ff', '#7088fb', '#4158de', '#26328f', '#5070ff'],
+    skin: (b) => {
+      const z = [-110, 46, -66, 30, -72, 60, -26, 56, -34, 86, 20, 62, 14, 84, 62, 40, 56, 62, 110, 8];
+      b.poly([...z, 110, 120, -110, 120], '#ffa526', '#fff3a0', 9);
+      b.dots(20, 14, (x, y) => b.ell(x * 1.1, 92 + y * 0.35, 2, 2, '#d8690077'));
+    },
+    over: (b) => {
+      b.star(0, -84, 38, 5, 0.6, '#4a5bd8', '#26328f', 6, TAU / 4, 0.46);
+      b.poly([6, -124, -22, -94, -5, -94, -13, -66, 23, -102, 6, -102, 21, -124], '#ffe04a', '#c97a00', 6);
+      b.poly([7, -118, -10, -99, 1, -99], '#fff8c8');
+      b.spark(74, -44, 10, '#fff3a0');
+      b.spark(-86, -6, 7, '#fff3a0');
+    },
+  },
+  // 핑크애플(사과 + 복숭아): 분홍 사과에 꽃 한 송이
+  16: {
+    sh: SHAPE.apple,
+    c: ['#fff0ec', '#ff9fb4', '#f0608c', '#b0325f', '#ffd0a0'],
+    skin: (b) => {
+      b.glow(0, -80, 66, '#fff0b0', 'cc');
+      b.glow(56, 40, 74, '#ff4f86', '66');
+      b.curve(10, '#d94a7a44', 0, -90, 46, -56, 30, -14);
+      b.curve(3.5, '#ffffff88', -4, -88, 40, -56, 25, -16);
+    },
+    over: (b) => {
+      b.leaf(0, -94, Math.PI + 0.25, 54, 16);
+      b.leaf(2, -94, -0.28, 58, 17);
+      for (let i = 0; i < 5; i++) b.ell(2 + Math.cos((i * TAU) / 5 - 1.57) * 15, -98 + Math.sin((i * TAU) / 5 - 1.57) * 14, 13, 13, '#d9688f');
+      for (let i = 0; i < 5; i++) b.ell(2 + Math.cos((i * TAU) / 5 - 1.57) * 15, -98 + Math.sin((i * TAU) / 5 - 1.57) * 14, 10.5, 10.5, '#fff4f6');
+      b.ell(2, -98, 8, 8, '#ffcf3a');
+    },
+  },
+  // 마법자두(자두 + 감): 소용돌이와 별
+  17: {
+    sh: SHAPE.square,
+    c: ['#ecc8ff', '#a862ea', '#7032be', '#3f1575', '#8040c0'],
+    skin: (b) => {
+      for (let k = 0; k < 4; k++) {
+        const pt = [];
+        for (let i = 0; i <= 16; i++) pt.push([i, 0]);
+        b.g.beginPath();
+        for (const [i] of pt) {
+          const a = k * (TAU / 4) + i * 0.13,
+            r = i * 7.4;
+          b.g.lineTo(Math.cos(a) * r, 14 + Math.sin(a) * r);
+        }
+        for (const [i] of pt.reverse()) {
+          const a = k * (TAU / 4) + i * 0.13 + 0.62,
+            r = i * 7.4;
+          b.g.lineTo(Math.cos(a) * r, 14 + Math.sin(a) * r);
+        }
+        b.g.fillStyle = '#ff9a4c';
+        b.g.fill();
+      }
+      b.glow(0, 16, 74, '#c78af5', 'ff');
+      for (const [x, y, r] of [[-78, 4, 6], [74, -36, 8], [78, 42, 5], [-52, 68, 7], [30, 80, 5]]) b.spark(x, y, r, '#fff3b0');
+    },
+    over: (b) => {
+      const c = ['#ffe58a', '#e0a020', '#8a5600'];
+      for (const r of [0.02, Math.PI - 0.02, 0.8, 2.34]) b.leaf(0, -88, r, 48, 17, c);
+      b.star(0, -100, 27, 5, 0.5, '#ffd83d', '#b87700', 6);
+      b.star(-2, -102, 14, 5, 0.5, '#fff6b8');
+    },
+  },
+  // 요정멜론(복숭아 + 멜론): 작은 요정 날개
+  18: {
+    c: ['#fffaec', '#ffdcbc', '#ffaf9e', '#c0626c', '#a0c060'],
+    under: (b) => {
+      for (const s of [-1, 1])
+        for (const [x, y, rx, ry, r] of [[98, 24, 22, 15, 0.5], [94, -34, 38, 21, -0.95]]) {
+          b.g.fillStyle = b.lin(s * 70, y - 20, s * 128, y + 20, '#f4fffb', '#a9e6e0');
+          b.g.strokeStyle = '#5fb7b4';
+          b.g.lineWidth = 4;
+          b.g.beginPath();
+          b.g.ellipse(s * x, y, rx, ry, s * r, 0, TAU);
+          b.g.fill();
+          b.g.stroke();
+          b.ell(s * (x + 4), y - 4, rx * 0.5, ry * 0.4, '#ffffffcc', s * r);
+        }
+    },
+    skin: (b) => ((b.g.fillStyle = b.lin(-20, -10, 24, 96, '#a6dc7200', '#a6dc72', '#6fc05a')), b.g.fillRect(-100, -100, 200, 200), b.net('#fffbe8', '#b0764a55'), faceGlow(b, '#ffe2cc')),
+    over: (b) => {
+      b.stem(7, '#8cbf5a', '#43722c', 0, -92, 0, -104, 0, -110);
+      b.leaf(0, -106, -0.55, 34, 11);
+      b.leaf(0, -106, Math.PI + 0.55, 34, 11);
+      b.ell(0, -112, 9, 9, '#c94f74');
+      b.ell(0, -112, 6.5, 6.5, '#ff9fba');
+      b.spark(60, -58, 12);
+    },
+  },
+  // 황금수박(실험실, 멜론 + 수박): 황금 껍질
+  19: {
+    c: ['#fffcd8', '#ffde52', '#f9b41c', '#9a620a', '#ffb830'],
+    gloss: 1.25,
+    skin: (b) => (b.stripes(['#e8940e']), faceGlow(b, '#ffe88a')),
+    over: (b) => {
+      b.leaf(4, -100, 0.02, 46, 15);
+      b.stem(9, '#ffd84a', '#96600a', 0, -92, -2, -110, -16, -116);
+      b.curve(5, '#96600a', -14, -115, -34, -126, -38, -112);
+      for (const [x, y, r] of [[62, -58, 18], [84, -26, 9], [-84, -30, 8], [-66, 60, 11], [72, 56, 8]]) b.spark(x, y, r, '#fffef2');
+    },
+  },
+  // 황금수박(같이하기): 월계관을 두르고 메달을 건 우승 수박
+  20: {
+    c: ['#fffdea', '#ffe69a', '#f5bd4c', '#96621a', '#e8a840'],
+    skin: (b) => {
+      for (const i of [-2, -1, 0, 1, 2]) b.curve(15 - Math.abs(i) * 2, '#d08c1c99', i * 10, -108, i * 78, 0, i * 10, 108); // 곧고 매끈한 줄
+      faceGlow(b, '#ffefb8');
+    },
+    over: (b) => {
+      const c = ['#a8e27a', '#3da457', '#1b6b3c'];
+      for (const s of [-1, 1])
+        for (let i = 0; i < 6; i++) {
+          const a = Math.PI / 2 - s * (0.55 + i * 0.38);
+          b.leaf(Math.cos(a) * 92, Math.sin(a) * 92, a - s * 1.05, 34, 10, c);
+        }
+      b.poly([-30, 64, -8, 64, 10, 92, -8, 98], CORAL, '#b03a4a', 5);
+      b.poly([30, 64, 8, 64, -10, 92, 8, 98], '#ff9d94', '#b03a4a', 5);
+      b.ell(0, 101, 24, 24, '#96600a');
+      b.ell(0, 101, 20, 20, '#ffc928');
+      b.ell(-2, 99, 15, 15, '#ffe27a');
+      b.star(0, 101, 13, 5, 0.5, '#fff', '#d08c10', 3);
+      b.stem(9, '#e0b050', '#8f6222', 0, -92, 0, -108, 10, -116);
+      b.spark(56, -62, 13);
+    },
+  },
+  // 무지개수박
+  21: {
+    c: ['#ffffff', '#fff2f6', '#ffdcee', '#8a5fc0', '#ffffff'],
+    gloss: 1.15,
+    skin: (b) => (b.stripes(['#ff6f86', '#ff9f45', '#ffd43b', '#55cc7c', '#4fb0ff', '#9a7bff', '#ff7fc0'], 27, 3, 6), faceGlow(b, '#fff6fa', 'f2')),
+    over: (b) => {
+      b.stem(9, '#6cb24a', '#1f6334', 0, -92, -2, -108, 8, -116);
+      for (const [f, o] of [['#b9a5e6', 3.5], ['#ffffff', 0]]) for (const [x, y, r] of [[-40, -92, 13], [-22, -100, 16], [-2, -94, 14], [20, -100, 16], [40, -92, 13]]) b.ell(x, y, r + o, r + o, f);
+      b.star(0, -112, 16, 5, 0.5, '#ffd83d', '#c98700', 5);
+      b.spark(70, -46, 11);
+      b.spark(-84, 34, 8);
+    },
+  },
+  // 크리스탈수박: 각지고 투명한 보석
+  22: {
+    sh: SHAPE.gem,
+    c: ['#f4fffd', '#a4ecdf', '#53bfc0', '#1d7f8a', '#d9fff0'],
+    gloss: 0.9,
+    skin: (b) => {
+      const p = (i, r) => [Math.cos((i * TAU) / 12) * r, Math.sin((i * TAU) / 12) * r],
+        light = (a) => Math.cos(a + 2.36); // 왼쪽 위를 보는 면이 밝다
+      for (let i = 0; i < 12; i++) {
+        const v = light(((i + 0.5) * TAU) / 12),
+          tint = i % 2 ? '#1fa56c' : '#c2ffe6';
+        b.poly([...p(i, 100), ...p(i + 1, 100), ...p(i + 0.5, 72)], v > 0 ? `rgba(255,255,255,${0.2 + v * 0.55})` : `rgba(16,110,130,${0.12 - v * 0.34})`);
+        b.poly([...p(i + 0.5, 72), ...p(i + 1, 100), ...p(i + 1.5, 72)], tint + '66');
+        b.poly([...p(i + 0.5, 72), ...p(i + 1.5, 72), 0, 4], v > 0 ? `rgba(255,255,255,${v * 0.4})` : `rgba(20,130,140,${-v * 0.26})`);
+        b.g.strokeStyle = '#ffffff99';
+        b.g.lineWidth = 2;
+        b.g.beginPath();
+        b.g.moveTo(...p(i, 100));
+        b.g.lineTo(...p(i + 0.5, 72));
+        b.g.lineTo(...p(i + 1, 100));
+        b.g.moveTo(...p(i + 0.5, 72));
+        b.g.lineTo(...p(i + 1.5, 72));
+        b.g.stroke();
+      }
+      b.glow(0, 18, 66, '#e4fff8', 'cc');
+    },
+    over: (b) => {
+      const c = ['#e2fff2', '#6fd8b4', '#1d7f6a'];
+      b.poly([0, -92, 12, -108, 0, -126, -12, -108], '#8ff0d4', '#1d7f6a', 5);
+      b.poly([0, -92, 0, -126, -12, -108], '#e2fff6');
+      b.leaf(8, -98, -0.1, 34, 11, c);
+      b.leaf(-8, -98, Math.PI + 0.1, 34, 11, c);
+      b.spark(64, -54, 17);
+      b.spark(-80, 40, 10);
+      b.spark(82, 26, 8);
+    },
+  },
+  // 왕수박: 왕관, 흰 털 깃, 붉은 망토
+  23: {
+    c: ['#b6f29a', '#4cc766', '#1f9850', '#0a4d2b', '#5fc050'],
+    gloss: 1.1,
+    under: (b) => {
+      b.g.beginPath();
+      b.g.moveTo(-88, 4);
+      b.g.bezierCurveTo(-112, 40, -122, 74, -120, 104);
+      b.g.quadraticCurveTo(-92, 122, -62, 108);
+      b.g.quadraticCurveTo(0, 126, 62, 108);
+      b.g.quadraticCurveTo(92, 122, 120, 104);
+      b.g.bezierCurveTo(122, 74, 112, 40, 88, 4);
+      b.g.closePath();
+      b.g.lineWidth = 6;
+      b.g.strokeStyle = '#8a1230';
+      b.g.stroke();
+      b.g.fillStyle = b.lin(-110, 0, 110, 60, '#ff7f7c', '#c41f45');
+      b.g.fill();
+    },
+    skin: (b) => (b.stripes(['#0b5a30']), faceGlow(b, '#70da7c')),
+    over: (b) => {
+      const a = [];
+      for (let i = -5; i <= 5; i++) a.push([Math.sin(i * 0.2) * 98, 34 + Math.cos(i * 0.2) * 58 - (i % 2 ? 0 : 3)]);
+      for (const [x, y] of a) b.ell(x, y, 16.5, 16.5, '#a89a9e');
+      for (const [x, y] of a) b.ell(x, y, 13.5, 13.5, '#fffaf4');
+      for (const [x, y] of a.filter((_, i) => i % 2)) b.ell(x, y + 2, 2.6, 5, '#3a2a35');
+      b.ell(0, 97, 15, 13, '#96600a');
+      b.ell(0, 97, 11, 9.5, '#ff5f7a');
+      b.ell(-3, 94, 4, 3, '#ffffffcc');
+      b.poly([-46, -68, -57, -108, -26, -90, 0, -114, 26, -90, 57, -108, 46, -68], b.lin(-50, 0, 50, 0, '#fff0a0', '#ffc928', '#e89a10'), '#96600a', 7);
+      b.curve(9, '#e89a10', -44, -71, 0, -63, 44, -71);
+      for (const [x, y, k] of [[-57, -110, CORAL], [0, -118, '#5fc8ff'], [57, -110, CORAL]]) b.ell(x, y, 8, 8, '#96600a'), b.ell(x, y, 5.6, 5.6, k);
+      b.heart(0, -85, 9, '#ff5f7a', '#b03a4a', 3);
+      b.curve(4, '#ffffffaa', -46, -96, -44, -84, -41, -76);
+    },
+  },
+};
+/** 무늬가 있는 과일은 얼굴 자리를 부드럽게 비운다 */
+function faceGlow(b, col, a = 'e6') {
+  b.g.save();
+  b.g.translate(0, 20);
+  b.g.scale(1, 0.68);
+  const q = b.g.createRadialGradient(0, 0, 0, 0, 0, 84);
+  q.addColorStop(0, col + a);
+  q.addColorStop(0.62, col + a);
+  q.addColorStop(1, col + '00');
+  b.g.fillStyle = q;
+  b.g.fillRect(-90, -90, 180, 180);
+  b.g.restore();
+}
+/** 수박씨와 폭탄의 못마땅한 눈 */
+function grumpy(b, y) {
+  for (const s of [-1, 1]) {
+    b.ell(s * 31, y, 19, 21, '#fff');
+    b.ell(s * 27, y + 4, 10.5, 12.5, '#17101a');
+    b.ell(s * 27 - 4, y - 1, 4, 4.4, '#fff');
+    b.poly([s * 60, y - 34, s * 6, y - 14, s * 6, y - 26, s * 60, y - 46], '#fff');
+  }
+}
+/** 과일 그림 한 장을 그린다. k: 과일 반지름 100을 몇 배로 그릴지(또렷함) */
+function paintSprite(l, k = 1) {
+  const A = ART[l],
+    [hi, mid, deep, rim, glow] = A.c,
+    c = document.createElement('canvas');
+  c.width = c.height = Math.round(SPRITE_HALF * 2 * k);
+  const g = c.getContext('2d'),
+    b = brushes(g),
+    P = shapePath(A.sh || SHAPE.round),
+    N = shapePath(A.sh || SHAPE.round, 0.915),
+    full = () => g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
+  g.scale(c.width / (SPRITE_HALF * 2), c.width / (SPRITE_HALF * 2));
+  g.translate(SPRITE_HALF, SPRITE_HALF);
+  g.lineCap = g.lineJoin = 'round';
+  A.under?.(b);
+  // 바닥이나 이웃 과일에 닿는 옅은 그늘
+  g.strokeStyle = '#4a1e1809';
+  for (const w of [16, 11, 6]) (g.lineWidth = w), g.stroke(P);
+  g.save();
+  g.clip(P);
+  let q = g.createRadialGradient(-34, -44, 4, -6, -8, 118);
+  q.addColorStop(0, hi);
+  q.addColorStop(0.42, mid);
+  q.addColorStop(1, deep);
+  g.fillStyle = q;
+  full();
+  A.skin?.(b);
+  // 가장자리로 갈수록 어두워지는 두께
+  q = g.createRadialGradient(-7, -9, 58, -3, -4, 107);
+  q.addColorStop(0, rim + '00');
+  q.addColorStop(0.55, rim + '1f');
+  q.addColorStop(1, rim + 'a0');
+  g.fillStyle = q;
+  full();
+  g.strokeStyle = rim + '24';
+  for (const w of [22, 15, 9]) (g.lineWidth = w), g.stroke(P);
+  // 과육을 지나 오른쪽 아래로 번진 빛
+  g.globalCompositeOperation = 'screen';
+  b.glow(40, 48, 62, glow, 'a8');
+  g.globalCompositeOperation = 'source-over';
+  // 테두리 빛: 오른쪽 아래는 또렷하게, 왼쪽 위는 은은하게
+  g.lineWidth = 6;
+  g.strokeStyle = b.lin(-70, -70, 72, 72, '#ffffff60', '#ffffff00', '#ffffff00', '#ffffff10', '#ffffffe0');
+  g.stroke(N);
+  // 젤리 광택
+  const s = A.gloss || 1;
+  g.save();
+  g.translate(-41, -57);
+  g.rotate(-0.66);
+  g.fillStyle = b.lin(0, -17, 0, 17, '#fffffff5', '#ffffff48');
+  g.globalAlpha = Math.min(1, 0.86 * s);
+  g.beginPath();
+  g.ellipse(0, 0, 32, 14.5, 0, 0, TAU);
+  g.fill();
+  g.restore();
+  b.ell(-73, -22, 6, 9, `rgba(255,255,255,${0.75 * Math.min(1.2, s)})`, 0.35);
+  b.ell(52, 72, 9, 4.5, '#ffffff66', -0.7);
+  g.restore();
+  g.lineWidth = 5;
+  g.strokeStyle = b.lin(-70, -70, 70, 70, rim + 'b0', rim);
+  g.stroke(shapePath(A.sh || SHAPE.round, 0.975));
+  A.over?.(b);
+  return c;
+}
+/** 화면에 그려질 크기에 맞춘 또렷함. 판은 2배, 아이콘은 3배 화면까지 맞춘다 */
+const spriteScale = (l) => {
+  const d = Math.max(1, devicePixelRatio || 1);
+  return Math.max(1, ((RADIUS[l] || 60) * 1.05 * Math.min(2, d)) / 100, 0.45 * Math.min(3, d));
+};
+const fruitSprites = FRUITS.slice(0, 14).map((f, l) => {
+  const c = paintSprite(l, spriteScale(l)),
+    g = c.getContext('2d'),
+    k = c.width / (SPRITE_HALF * 2),
+    move = g.translate;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  // 스킨(extra.js)은 가운데로 옮긴 뒤 반지름 100 단위로 덧그린다. 그림이 더 촘촘해도 그대로 맞게 배율을 넣어 준다
+  g.translate = (x, y) => {
+    move.call(g, x * k, y * k);
+    if (x === SPRITE_HALF && y === SPRITE_HALF) g.scale(k, k);
+  };
+  return c;
+});
+const specialSprites = new Map(); // 14번부터의 특별 과일은 처음 쓸 때 그린다
+const spriteOf = (l) => {
+  if (fruitSprites[l]) return fruitSprites[l];
+  if (!ART[l]) l = 0;
+  if (!specialSprites.has(l)) specialSprites.set(l, paintSprite(l, spriteScale(l)));
+  return specialSprites.get(l);
+};
+
+/* ---------- 표정 ---------- */
+/**
+ * 얼굴 생김새. z 크기(작은 과일일수록 크게), gap 눈 사이, rx·ry 눈 크기, w 흰자가 있는 눈, ink 선 색
+ * q 특징(성격), mouth 평소 입
+ */
+const FACE = {
+  0: { cheek: '#ff7fa8c8', z: 1.52, gap: 27, rx: 14.5, ry: 16, w: 1, ink: '#1a1450', q: 'sleepy', lid: '#6a80f4' },
+  1: { z: 1.42, gap: 27, rx: 12.5, ry: 15, w: 1, ink: '#3d0518', q: 'lash' },
+  2: { z: 1.3, gap: 28, rx: 12, ry: 15, ink: '#4a0a22', q: 'freckle', mouth: 'open' },
+  3: { z: 1.22, gap: 28, rx: 13, ry: 14, w: 1, ink: '#260c48', q: 'cocky', mouth: 'smirk' },
+  4: { z: 1.16, gap: 32, rx: 11, ry: 14, ink: '#4a1d0a', q: 'tongue' },
+  5: { z: 1.08, gap: 34, rx: 10.5, ry: 12, ink: '#451405', q: 'thick', mouth: 'flat' },
+  6: { z: 1.04, gap: 32, rx: 11.5, ry: 15, ink: '#43060f', q: 'fang' },
+  7: { z: 1, gap: 32, rx: 11, ry: 15, ink: '#5a1f30', q: 'lash', blush: 1.4, mouth: 'small' },
+  8: { z: 1, gap: 31, rx: 9.5, ry: 12, ink: '#452a0d', q: 'glasses' },
+  9: { cheek: '#ff908cd8', z: 1, gap: 34, rx: 10.5, ry: 15, ink: '#24401a', q: 'cat', mouth: 'cat' },
+  10: { cheek: '#ff908cd8', z: 1, gap: 32, rx: 11.5, ry: 14.5, ink: '#122f1c', q: 'brave', mouth: 'open' },
+  13: { z: 1.2, gap: 30, rx: 11.5, ry: 15, ink: '#43306b', mouth: 'open' },
+  14: { z: 1.08, gap: 30, rx: 12.5, ry: 15, ink: '#4a0620', q: 'lash', hl: 'heart', mouth: 'open' },
+  15: { cheek: '#ff7fa8c8', z: 1.14, gap: 29, rx: 13, ry: 14.5, w: 1, ink: '#181248', q: 'bolt', mouth: 'grin' },
+  16: { z: 1.04, gap: 32, rx: 11.5, ry: 15, ink: '#5a1234', q: 'fanglash', blush: 1.4 },
+  17: { z: 1.08, gap: 30, rx: 13, ry: 14.5, w: 1, ink: '#230a42', q: 'cocky', hl: 'star', mouth: 'smirk' },
+  18: { z: 1, gap: 32, rx: 11, ry: 15, ink: '#5a2a30', q: 'lash', blush: 1.3, mouth: 'cat' },
+  19: { z: 1, gap: 32, rx: 11.5, ry: 14.5, ink: '#5a3000', q: 'brave', hl: 'star', mouth: 'open' },
+  20: { z: 0.96, gap: 32, rx: 11, ry: 14.5, ink: '#54330c', blush: 1.2, mouth: 'open' },
+  21: { z: 1, gap: 32, rx: 12, ry: 15.5, ink: '#3f2c66', q: 'tongue', hl: 'star' },
+  22: { cheek: '#ff908cd8', z: 1, gap: 32, rx: 11, ry: 14, ink: '#0d4550', q: 'cool', mouth: 'smirk' },
+  23: { cheek: '#ff908cd8', z: 0.94, gap: 32, rx: 11, ry: 13, ink: '#0a2a18', q: 'king', mouth: 'open' },
+};
+/** 평소 얼굴에 붙는 과일마다의 특징 */
+function quirk(F, b, line, lx, ly) {
+  const { g, ell } = b,
+    q = F.q,
+    e = F.gap,
+    both = (fn) => (fn(-1), fn(1));
+  if (q === 'sleepy' || q === 'cool')
+    both((s) => {
+      // 졸린(도도한) 눈꺼풀
+      g.save();
+      g.beginPath();
+      g.ellipse(s * e, 11, F.rx + 4, F.ry + 3, 0, 0, TAU);
+      g.clip();
+      g.fillStyle = F.lid || '#7ddcd2';
+      g.fillRect(s * e - 24, -14, 48, q === 'cool' ? 15 : 18);
+      g.restore();
+      const y = q === 'cool' ? 1 : 4;
+      line(5, s * e - F.rx - 4, y, s * e + F.rx + 4, y);
+      if (q === 'cool') line(4, s * (e + F.rx + 3), y, s * (e + F.rx + 10), y - 7);
+    });
+  if (q === 'lash' || q === 'fanglash') both((s) => line(4.5, s * (e + 11), 2, s * (e + 20), -5, s * (e + 7), -4, s * (e + 13), -13)); // 속눈썹
+  if (q === 'freckle') both((s) => [[-15, 28], [-7, 23], [0, 28]].forEach(([x, y]) => ell(s * (e + 20 + x) + s * 3, y + 1, 2.8, 2.8, '#b3183fcc'))); // 주근깨
+  if (q === 'cocky') line(6.5, -44, -9, -20, -9, 18, -17, 42, -13); // 한쪽만 치켜올린 눈썹
+  if (q === 'thick') line(9, -48, -14, -22, -13, 22, -13, 48, -14); // 진한 일자 눈썹
+  if (q === 'brave') line(9, -48, -16, -21, -20 + 6, 21, -14, 48, -16); // 늠름한 눈썹
+  if (q === 'bolt') line(7, -46, -20, -20, -11, 20, -11, 46, -20);
+  if (q === 'king') {
+    line(9, -48, -14, -22, -16, 22, -16, 48, -14);
+    // 멋진 콧수염
+    both((s) => {
+      g.fillStyle = F.ink;
+      g.beginPath();
+      g.moveTo(0, 25);
+      g.quadraticCurveTo(s * 14, 18, s * 24, 29);
+      g.quadraticCurveTo(s * 31, 33, s * 35, 24);
+      g.quadraticCurveTo(s * 34, 41, s * 18, 38);
+      g.quadraticCurveTo(s * 6, 36, 0, 29);
+      g.fill();
+    });
+  }
+  if (q === 'glasses') {
+    // 동그란 안경
+    g.lineWidth = 4.5;
+    both((s) => {
+      ell(s * e, 11, 22, 22, '#ffffff3d');
+      g.strokeStyle = '#6b431d';
+      g.beginPath();
+      g.arc(s * e, 11, 22, 0, TAU);
+      g.stroke();
+      line(3, s * e - 13, 2, s * e - 7, -4);
+    });
+    line(4.5, -9, 9, 9, 9, -53, 8, -62, 4, 53, 8, 62, 4);
+  }
+  if (q === 'cat') both((s) => line(3.6, s * 52, 22, s * 69, 18, s * 52, 30, s * 69, 32)); // 고양이 수염
+}
+// 표정: 0 기본, 1 기쁨, 2 놀람, 3 걱정, 4 잠, 5 찡그림, 6 기대, 7 별눈(수박 완성), 8 땀(위험선 근처), 9 읏(떨어지는 중)
+const drawFace = (g, l, o) => {
+  const m = o?.m || 0,
+    F = FACE[l] || FACE[4],
+    ink = F.ink,
+    e = F.gap,
+    b = brushes(g),
+    { ell, curve } = b,
+    lx = o?.lx || 0,
+    ly = o?.ly || 0,
+    both = (fn) => (fn(-1), fn(1)),
+    line = (w, ...p) => {
       g.lineWidth = w;
       g.strokeStyle = ink;
       g.beginPath();
-      g.arc(x, y, q, a, b);
+      for (let i = 0; i < p.length; i += 4) g.moveTo(p[i], p[i + 1]), g.lineTo(p[i + 2], p[i + 3]);
       g.stroke();
-    };
-  // 과일마다 다른 얼굴
-  const line = (w, ...p) => {
-    g.lineWidth = w;
-    g.strokeStyle = ink;
-    g.beginPath();
-    for (let i = 0; i < p.length; i += 4) g.moveTo(p[i], p[i + 1]), g.lineTo(p[i + 2], p[i + 3]);
-    g.stroke();
-  };
-  if (m === 5) {
-    // 부딪혀서 질끈 감은 눈
-    line(7, -42, 2, -24, 11, -42, 20, -24, 11, 42, 2, 24, 11, 42, 20, 24, 11);
-    g.beginPath();
-    g.moveTo(-13, 36);
-    g.quadraticCurveTo(-6, 28, 0, 35);
-    g.quadraticCurveTo(6, 42, 13, 33);
-    g.lineWidth = 6;
-    g.stroke();
-    e(-52, 33, 14, 9, '#ff4f7180');
-    e(52, 33, 14, 9, '#ff4f7180');
-    return;
-  }
-  if (m === 7) {
-    // 수박 완성: 별이 된 눈과 함박웃음
-    for (const x of [-32, 32]) {
-      g.fillStyle = '#ffd43b';
-      g.strokeStyle = '#d98a00';
-      g.lineWidth = 3;
-      g.beginPath();
-      for (let i = 0; i < 10; i++) {
-        const a = (i * TAU) / 10 - TAU / 4,
-          r = i % 2 ? 9 : 21;
-        g.lineTo(x + Math.cos(a) * r, 8 + Math.sin(a) * r);
-      }
-      g.closePath();
-      g.fill();
-      g.stroke();
-    }
-    g.fillStyle = ink;
-    g.beginPath();
-    g.arc(0, 24, 24, 0, Math.PI);
-    g.closePath();
-    g.fill();
-    g.save();
-    g.clip();
-    e(0, 46, 15, 11, '#ff6d83');
-    g.restore();
-    e(-56, 33, 14, 9, '#ff4f7199');
-    e(56, 33, 14, 9, '#ff4f7199');
-    return;
-  }
-  e(-52, 33, 14, 9, '#ff4f7180');
-  e(52, 33, 14, 9, '#ff4f7180');
-  const lx = o?.lx || 0,
-    ly = o?.ly || 0;
-  if (m === 1) {
-    arc(-31, 17, 12, Math.PI * 1.1, Math.PI * 1.9);
-    arc(31, 17, 12, Math.PI * 1.1, Math.PI * 1.9);
-  } else if (m === 4 || o?.b) {
-    arc(-31, 8, 11, 0.3, Math.PI - 0.3, 6);
-    arc(31, 8, 11, 0.3, Math.PI - 0.3, 6);
-  } else {
-    const k = m === 2 ? 1.2 : m === 6 ? 1.15 : 1;
-    for (const x of [-31, 31]) {
-      e(x + lx, 11 + ly, 11 * k, 14 * k, ink);
-      e(x + 4 + lx * 1.2, 5 + ly, 4.5 * k, 5 * k, '#fff');
-      e(x - 4 + lx, 17 + ly, 2.4, 2.4, '#ffffffb0');
-      if (m === 6) e(x - 3 + lx, 15 + ly, 4.5, 4.5, '#fff'); // 기대: 눈이 반짝
-    }
-    if (m === 0 || m === 6) quirk(g, l, line, e, lx, ly);
-    if (m === 3) {
-      g.lineWidth = 6;
+    },
+    arc = (x, y, q, a0, a1, w = 6.5) => {
+      g.lineWidth = w;
       g.strokeStyle = ink;
       g.beginPath();
-      g.moveTo(-44, -14);
-      g.lineTo(-24, -21);
-      g.moveTo(44, -14);
-      g.lineTo(24, -21);
+      g.arc(x, y, q, a0, a1);
       g.stroke();
-    }
+    },
+    /** 활짝 벌린 입과 혀 */
+    openMouth = (y, r) => {
+      g.save();
+      g.fillStyle = ink;
+      g.beginPath();
+      g.moveTo(-r, y);
+      g.quadraticCurveTo(0, y + 3, r, y);
+      g.bezierCurveTo(r, y + r * 1.25, -r, y + r * 1.25, -r, y);
+      g.closePath();
+      g.lineWidth = 3.5;
+      g.strokeStyle = ink;
+      g.stroke();
+      g.fill();
+      g.clip();
+      ell(0, y + r * 0.95, r * 0.72, r * 0.5, '#ff7a88');
+      g.restore();
+    };
+  g.translate(0, F.z > 1.15 ? -5 : 0);
+  g.scale(F.z, F.z);
+  g.lineCap = g.lineJoin = 'round';
+  const cheek = e + 21 - (F.z > 1.35 ? 5 : 0),
+    cw = 11.5 * (F.blush || 1);
+  both((s) => (ell(s * cheek, 32, cw, cw * 0.62, F.cheek || (m === 9 || m === 1 ? '#ff4f71a6' : '#ff4f717a')), ell(s * cheek - 3, 29.5, 3, 1.8, '#ffffff77')));
+  // ---- 눈
+  if (o?.shade && m !== 7) {
+    // 선글라스 스킨을 쓰면 눈은 안 보인다
+  } else if (m === 5) both((s) => line(7.5, s * (e + 11), 1, s * (e - 8), 11, s * (e - 8), 11, s * (e + 11), 20));
+  else if (m === 9)
+    both((s) => {
+      // 질끈 감은 눈: 위로 눌린 굵은 선, 바깥쪽 주름, 처진 눈썹
+      curve(8, ink, s * (e + 14), 17, s * (e + 2), 3, s * (e - 12), 13);
+      line(4.5, s * (e + 15), 9, s * (e + 22), 5);
+      line(5.5, s * (e + 11), -13, s * (e - 7), -19);
+    });
+  else if (m === 7) both((s) => b.star(s * e, 8, 22, 5, 0.46, '#ffdb45', '#c97a00', 5));
+  else if (m === 1) both((s) => arc(s * e, 18, 12.5, Math.PI * 1.08, Math.PI * 1.92, 7.5));
+  else if (m === 4 || o?.b) both((s) => arc(s * e, 6, 12, 0.35, Math.PI - 0.35, 6.5));
+  else if (m === 8) {
+    both((s) => {
+      if (!o?.tiny) ell(s * e, 11, 17, 18, ink);
+      ell(s * e, 11, o?.tiny ? 16 : 13.5, o?.tiny ? 17 : 14.5, '#fff');
+      ell(s * e + lx, 12 + ly, 6.5, 7.5, ink);
+      ell(s * e - 2 + lx, 9.5 + ly, 2.4, 2.4, '#fff');
+      line(6, s * (e + 13), -13, s * (e - 9), -21);
+    });
+  } else {
+    const k = m === 2 ? 1.2 : m === 6 ? 1.14 : 1;
+    both((s) => {
+      const x = s * e,
+        rx = F.rx * k,
+        ry = F.ry * k;
+      if (F.w) {
+        // 짙은 과일은 흰자를 두어 작아도 또렷하다
+        // 아주 작게 그릴 때는 테두리를 빼서 흰자와 눈동자만 남긴다(테두리가 섞이면 회색으로 뭉갠다)
+        if (!o?.tiny) ell(x, 11, rx + 3.5, ry + 3, ink);
+        ell(x, 11, rx + (o?.tiny ? 2 : 0.5), ry + (o?.tiny ? 1 : 0), '#fff');
+        ell(x + lx, 12 + ly * 0.7, rx * (o?.tiny ? 0.64 : 0.74), ry * (o?.tiny ? 0.72 : 0.78), ink);
+      } else ell(x + lx, 11 + ly, rx, ry, ink);
+      const hx = x - rx * 0.26 + lx * 1.15,
+        hy = 11 - ry * 0.34 + ly;
+      if (F.hl === 'heart') b.heart(hx + 1, hy + 2, rx * 0.42, '#fff');
+      else if (F.hl === 'star') b.star(hx + 1, hy + 1, rx * 0.58, 5, 0.5, '#fff6b0');
+      else ell(hx, hy, rx * 0.4, ry * 0.36, '#fff');
+      if (!o?.tiny) ell(x + rx * 0.3 + lx, 11 + ry * 0.42 + ly, rx * 0.22, rx * 0.22, '#ffffffc0');
+      if (m === 6) ell(x + rx * 0.2 + lx, 11 + ry * 0.3 + ly, rx * 0.34, rx * 0.34, '#fff'); // 기대: 눈이 반짝
+    });
+    if (m === 0 || m === 6) quirk(F, b, line, lx, ly);
+    if (m === 3) both((s) => line(6.5, s * (e + 13), -12, s * (e - 9), -20));
   }
-  if (m === 6) {
-    e(0, 33, 9, 7, ink);
-    e(0, 36, 5, 3, '#ff6d83');
-  } else if (m === 1 || (m === 0 && (l === 10 || l === 2))) {
-    g.fillStyle = ink;
+  // ---- 입
+  if (m === 5) {
     g.beginPath();
-    g.arc(0, 25, m ? 18 : 14, 0, Math.PI);
-    g.closePath();
+    g.moveTo(-14, 37);
+    g.quadraticCurveTo(-7, 28, 0, 35);
+    g.quadraticCurveTo(7, 42, 14, 33);
+    g.lineWidth = 6.5;
+    g.strokeStyle = ink;
+    g.stroke();
+  } else if (m === 9) {
+    // 앙다문 입: 읏!
+    g.fillStyle = '#fff';
+    g.strokeStyle = ink;
+    g.lineWidth = 5.5;
+    g.beginPath();
+    g.roundRect(-18, 28, 36, 14, 7);
+    g.stroke();
     g.fill();
-    g.save();
-    g.clip();
-    e(0, 42, 12, 9, '#ff6d83');
-    g.restore();
-  } else if (m === 2) e(0, 36, 8, 11, ink);
-  else if (m === 3) arc(0, 46, 12, Math.PI * 1.15, Math.PI * 1.85, 6);
-  else if (m === 4) e(0, 30, 5, 4, ink);
-  else if (l === 9) {
-    // 멜론: 고양이 입
-    arc(-7, 25, 7, 0.1, Math.PI - 0.1, 5);
-    arc(7, 25, 7, 0.1, Math.PI - 0.1, 5);
-  } else if (l === 3) {
-    // 자두: 씩 웃는 입
+    if (o?.tiny) line(3, -14, 35, 14, 35);
+    else line(2.6, -16, 35, 16, 35, -6, 30, -6, 40, 6, 30, 6, 40);
+  } else if (m === 8) {
+    g.beginPath();
+    g.moveTo(-16, 40);
+    g.quadraticCurveTo(-11, 31, -5, 37);
+    g.quadraticCurveTo(0, 43, 5, 37);
+    g.quadraticCurveTo(11, 31, 16, 40);
     g.lineWidth = 6;
     g.strokeStyle = ink;
-    g.beginPath();
-    g.moveTo(-10, 32);
-    g.quadraticCurveTo(6, 38, 14, 26);
     g.stroke();
+    // 땀방울
+    const x = Math.min(54, 75 / F.z),
+      y = -26;
+    g.beginPath();
+    g.moveTo(x + 3, y - 19);
+    g.bezierCurveTo(x + 16, y, x + 14, y + 13, x, y + 13);
+    g.bezierCurveTo(x - 14, y + 13, x - 11, y, x + 3, y - 19);
+    g.closePath();
+    g.lineWidth = 5;
+    g.strokeStyle = '#1f7fc4';
+    g.stroke();
+    g.fillStyle = b.lin(x - 8, y - 12, x + 8, y + 12, '#e2f7ff', '#6cc8ff');
+    g.fill();
+    ell(x - 4, y + 2, 2.8, 4.4, '#fff', 0.3);
+  } else if (m === 7) openMouth(25, 23);
+  else if (m === 1) openMouth(26, 17);
+  else if (m === 6) ell(0, 34, 9.5, 8, ink), ell(0, 37.5, 5.5, 3.5, '#ff7a88');
+  else if (m === 2) ell(0, 37, 8.5, 11.5, ink), ell(0, 42.5, 5, 4, '#ff7a88');
+  else if (m === 3) arc(0, 46, 12, Math.PI * 1.15, Math.PI * 1.85);
+  else if (m === 4) ell(0, 31, 5.5, 4.5, ink);
+  else if (F.q === 'king') ell(0, 42, 7, 4.5, ink);
+  else if (F.mouth === 'open') openMouth(26, 13);
+  else if (F.mouth === 'cat') arc(-7.5, 25, 7.5, 0.1, Math.PI - 0.1, 5.5), arc(7.5, 25, 7.5, 0.1, Math.PI - 0.1, 5.5);
+  else if (F.mouth === 'smirk') curve(6.5, ink, -11, 32, 6, 39, 15, 26);
+  else if (F.mouth === 'small') arc(0, 26, 7.5, 0.2, Math.PI - 0.2, 5.5);
+  else if (F.mouth === 'flat') curve(7, ink, -10, 33, 0, 36, 10, 33);
+  else if (F.mouth === 'grin') {
+    b.poly([-19, 27, 19, 27, 12, 41, -12, 41], '#fff', ink, 7);
+    line(3, -6, 28, -6, 40, 6, 28, 6, 40);
+  } else {
+    if (F.q === 'tongue') {
+      // 메롱
+      ell(5, 40, 9.5, 10.5, ink);
+      ell(5, 40, 7, 8, '#ff7a88');
+      line(2.4, 5, 38, 5, 43);
+    }
+    if (F.q === 'fang' || F.q === 'fanglash') b.poly([2, 36, 13, 33, 9, 45], '#fff', ink, 3); // 덧니
+    arc(0, 24, 12.5, 0.2, Math.PI - 0.2, 6.5);
   }
-  else arc(0, 25, 11, 0.25, Math.PI - 0.25, 6);
 };
 /* 얼굴은 선을 여러 번 그려야 해서 비싸다. 표정·눈 방향·화면 크기별로 한 번 그린 그림을 저장해 두고 찍어 쓴다 */
-const faceCache = new Map();
+const faceCache = new Map(),
+  FACE_SIZES = [32, 48, 64, 96, 128, 192, 256, 384];
+let faceBytes = 0;
+const faceSize = (px) => {
+  for (const s of FACE_SIZES) if (s >= px) return s;
+  return 384;
+};
+const wearsShades = (l) => {
+  try {
+    return l <= 10 && prog.skin === 3;
+  } catch {
+    return false; // 아직 기록을 읽기 전
+  }
+};
 function faceImage(l, o, px) {
   const m = o?.m || 0,
     b = o?.b ? 1 : 0,
     lx = Math.round((o?.lx || 0) / 2.5) * 2.5,
     ly = Math.round((o?.ly || 0) / 2.5) * 2.5,
-    size = Math.min(256, Math.max(16, 2 ** Math.ceil(Math.log2(px)))),
-    key = `${l}|${m}|${b}|${lx}|${ly}|${size}`;
+    size = faceSize(px * 0.9),
+    shade = wearsShades(l),
+    key = ((((l * 10 + m) * 2 + b) * 2 + (shade ? 1 : 0)) * 1024 + size) * 256 + (lx / 2.5 + 8) * 16 + ly / 2.5 + 8;
   let c = faceCache.get(key);
   if (!c) {
-    if (faceCache.size > 800) faceCache.clear();
+    // 24MB까지만 담고, 넘치면 먼저 담은 것부터 버린다
+    for (const [k, v] of faceCache) {
+      if (faceBytes < 24e6) break;
+      faceBytes -= v.width * v.height * 4;
+      faceCache.delete(k);
+    }
     c = document.createElement('canvas');
     c.width = c.height = size;
+    faceBytes += size * size * 4;
     const g = c.getContext('2d');
     g.scale(size / 200, size / 200);
     g.translate(100, 100);
-    drawFace(g, l, { m, b, lx, ly });
+    drawFace(g, l, { m, b, lx, ly, shade, tiny: size <= 64 });
     faceCache.set(key, c);
   }
   return c;
@@ -410,12 +1025,27 @@ const drawFruit = (g, l, x, y, r, a = 0, o) => {
     g.rotate(-o.n);
   }
   g.rotate(a);
-  g.drawImage(fruitSprites[l], -k, -k, k * 2, k * 2);
-  if (l < SEED || l === RAIN) {
+  g.drawImage(spriteOf(l), -k, -k, k * 2, k * 2);
+  if (l < SEED || l >= RAIN) {
     const t = g.getTransform(),
       px = 2 * r * Math.hypot(t.a, t.b); // 화면에서 과일 지름(픽셀)
-    g.drawImage(faceImage(l, o, px), -r, -r, r * 2, r * 2);
+    // 얼굴이 있는 가운데만 찍는다(빈 곳까지 찍으면 그만큼 느리다)
+    const f = faceImage(l, o, px),
+      n = f.width;
+    g.drawImage(f, n * 0.05, n * 0.125, n * 0.9, n * 0.75, -r * 0.9, -r * 0.75, r * 1.8, r * 1.5);
   }
+  g.restore();
+};
+/** 아이콘 아래에 깔리는 부드러운 그림자 */
+const iconShadow = (g, w, y = 0.89, rx = 0.27) => {
+  g.save();
+  g.translate(w / 2, w * y);
+  g.scale(1, 0.2);
+  const q = g.createRadialGradient(0, 0, 0, 0, 0, w * rx);
+  q.addColorStop(0, '#4a1e1855');
+  q.addColorStop(1, '#4a1e1800');
+  g.fillStyle = q;
+  g.fillRect(-w / 2, -w / 2, w, w);
   g.restore();
 };
 const drawIcon = (c, l, o) => {
@@ -424,7 +1054,10 @@ const drawIcon = (c, l, o) => {
   c.width = c.height = n * d;
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  if (l != null) drawFruit(g, l, c.width / 2, c.width / 2, c.width / 2.65, 0, o);
+  if (l != null) {
+    iconShadow(g, c.width);
+    drawFruit(g, l, c.width / 2, c.width / 2, c.width / 2.65, 0, o);
+  }
 };
 // 아이템: 앞의 셋은 나에게, 뒤의 셋은 상대에게
 const ITEMS = [
@@ -441,132 +1074,121 @@ const ITEMS = [
 ];
 const drawItemIcon = (c, t) => {
   if (t < 2) return drawIcon(c, t ? RAIN : BOMB);
-  if (t === 5)
-    return drawIcon(c, 6, {
-      m: 2,
-    });
+  if (t === 5) return drawIcon(c, 6, { m: 2 });
   drawIcon(c);
   const g = c.getContext('2d'),
-    k = c.width / 100;
+    k = c.width / 100,
+    b = brushes(g),
+    { lin, ell, curve } = b;
+  iconShadow(g, c.width, 0.9, 0.32);
   g.scale(k, k);
   g.lineCap = g.lineJoin = 'round';
+  /** 진한 테두리 위에 색을 채운다 */
+  const shape = (fill, line, draw, w = 6) => {
+    g.beginPath();
+    draw();
+    g.lineWidth = w;
+    g.strokeStyle = line;
+    g.stroke();
+    g.fillStyle = fill;
+    g.fill();
+  };
   if (t === 2) {
-    g.lineWidth = 9;
-    g.strokeStyle = '#ffb52e';
-    for (const x of [-1, 1]) {
-      g.beginPath();
-      g.arc(50, 50, 38, x < 0 ? 2.5 : -0.65, x < 0 ? 3.8 : 0.65);
-      g.stroke();
-    }
-    drawFruit(g, 4, 50, 50, 25, 0.3, {
-      m: 2,
-    });
+    // 흔들리는 귤
+    for (const [w, col] of [[11, '#c9610a'], [6, '#ffc24a']])
+      for (const s of [-1, 1])
+        for (const [r, a] of [[35, 0.5], [45, 0.36]]) {
+          g.lineWidth = w;
+          g.strokeStyle = col;
+          g.beginPath();
+          g.arc(50, 50, r, s < 0 ? Math.PI - a : -a, s < 0 ? Math.PI + a : a);
+          g.stroke();
+        }
+    drawFruit(g, 4, 50, 50, 25, 0.25, { m: 2 });
+  }
+  if (t === 3) {
+    // 뭉게구름 안개
+    const puffs = [[28, 57, 17], [47, 41, 22], [70, 54, 19], [50, 62, 19]];
+    for (const [x, y, r] of puffs) ell(x, y, r + 3, r + 3, '#8b93bd');
+    for (const [x, y, r] of puffs) ell(x, y, r, r, '#dfe4f8');
+    for (const [x, y, r] of puffs) ell(x - r * 0.18, y - r * 0.2, r * 0.74, r * 0.7, '#ffffff');
+    curve(5, '#aab2d6', 24, 82, 50, 77, 78, 82);
+  }
+  if (t === 4) {
+    // 얼음
+    shape(lin(18, 16, 82, 84, '#effcff', '#9fe0ff', '#5cb8f2'), '#2f86c4', () => g.roundRect(17, 15, 66, 66, 16));
+    g.lineWidth = 3;
+    g.strokeStyle = '#ffffffaa';
+    g.beginPath();
+    g.roundRect(23, 21, 54, 54, 11);
+    g.stroke();
+    curve(8, '#ffffffe6', 31, 45, 34, 33, 46, 29);
+    ell(33, 56, 4, 4, '#ffffffcc');
+    b.spark(63, 58, 13, '#ffffff');
   }
   if (t === 6) {
-    // 빨간 U자 자석
-    g.lineWidth = 16;
-    g.strokeStyle = '#ff4d5e';
-    g.beginPath();
-    g.arc(50, 46, 22, Math.PI, 0, true);
-    g.moveTo(28, 46);
-    g.lineTo(28, 24);
-    g.moveTo(72, 46);
-    g.lineTo(72, 24);
-    g.stroke();
-    g.strokeStyle = '#dfe4ee';
-    g.beginPath();
-    g.moveTo(28, 30);
-    g.lineTo(28, 20);
-    g.moveTo(72, 30);
-    g.lineTo(72, 20);
-    g.stroke();
+    // U자 자석
+    for (const [w, col] of [[24, '#9c1638'], [17, '#ff4f64']]) {
+      g.lineWidth = w;
+      g.strokeStyle = col;
+      g.lineCap = 'butt';
+      g.beginPath();
+      g.moveTo(28, w > 20 ? 15 : 18);
+      g.lineTo(28, 50);
+      g.arc(50, 50, 22, Math.PI, 0, true);
+      g.lineTo(72, w > 20 ? 15 : 18);
+      g.stroke();
+    }
+    g.lineCap = 'round';
+    for (const x of [28, 72]) {
+      g.fillStyle = lin(x - 9, 0, x + 9, 0, '#ffffff', '#c9d0e2');
+      g.fillRect(x - 8.5, 18, 17, 14);
+      g.fillStyle = '#9c1638';
+      g.fillRect(x - 8.5, 32, 17, 3);
+    }
+    curve(4.5, '#ffffffb8', 25, 42, 25, 60, 37, 69);
   }
   if (t === 7) {
     // 별 마법봉
-    g.lineWidth = 8;
-    g.strokeStyle = '#7a4fd6';
-    g.beginPath();
-    g.moveTo(26, 78);
-    g.lineTo(56, 44);
-    g.stroke();
-    g.fillStyle = '#ffd84a';
-    g.strokeStyle = '#e0a400';
-    g.lineWidth = 3;
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI * 2) / 10 - Math.PI / 2,
-        q = i % 2 ? 9 : 22;
-      g.lineTo(64 + Math.cos(a) * q, 36 + Math.sin(a) * q);
-    }
-    g.closePath();
-    g.fill();
-    g.stroke();
+    curve(13, '#4a2a99', 22, 82, 38, 64, 54, 46);
+    curve(7.5, '#a77bff', 22, 82, 38, 64, 54, 46);
+    curve(2.5, '#ffffff99', 21, 79, 36, 62, 50, 46);
+    b.star(61, 37, 27, 5, 0.5, lin(40, 14, 80, 62, '#fff6b0', '#ffd23a', '#ffab1f'), '#b87700', 7);
+    ell(54, 32, 5, 3, '#ffffffcc', -0.6);
+    b.spark(27, 32, 9, '#ff9fc0');
+    b.spark(82, 72, 8, '#8fd4ff');
   }
-  if (t === 8) {
+  if (t === 8)
     // 서로 엇갈린 화살표
-    g.lineWidth = 9;
-    g.strokeStyle = '#ff8f12';
-    for (const [y, d] of [[36, 1], [64, -1]]) {
-      const a = 50 - d * 26,
-        b = 50 + d * 26;
-      g.beginPath();
-      g.moveTo(a, y);
-      g.lineTo(b, y);
-      g.moveTo(b - d * 12, y - 11);
-      g.lineTo(b, y);
-      g.lineTo(b - d * 12, y + 11);
-      g.stroke();
+    for (const [y, d, hi, lo, edge] of [[33, 1, '#ffd06a', '#ff9518', '#b85a00'], [67, -1, '#a5ecb0', '#35b562', '#146b3a']]) {
+      const X = (v) => 50 + d * v;
+      shape(
+        lin(0, y - 16, 0, y + 16, hi, lo),
+        edge,
+        () => {
+          for (const [x, q] of [[-34, -6], [8, -6], [8, -16], [36, 0], [8, 16], [8, 6], [-34, 6]]) g.lineTo(X(x), y + q);
+          g.closePath();
+        },
+        7,
+      );
+      curve(2.6, '#ffffffaa', X(-30), y - 3, X(-12), y - 3.5, X(6), y - 3);
     }
-  }
   if (t === 9) {
     // 대포와 날아가는 수박씨
-    g.fillStyle = '#4a4f63';
     g.save();
-    g.translate(42, 58);
-    g.rotate(-0.5);
-    g.beginPath();
-    g.roundRect ? g.roundRect(-18, -12, 44, 24, 10) : g.rect(-18, -12, 44, 24);
-    g.fill();
+    g.translate(42, 57);
+    g.rotate(-0.62);
+    shape(lin(0, -16, 0, 16, '#8e8fc0', '#4b4a75', '#312f52'), '#1b1830', () => g.roundRect(-24, -15, 46, 30, 13));
+    shape(lin(0, -18, 0, 18, '#a9abd6', '#57567f'), '#1b1830', () => g.roundRect(17, -18, 11, 36, 5), 5);
+    curve(3.5, '#ffffff77', -13, -8, 0, -9, 12, -8);
     g.restore();
-    g.fillStyle = '#7a5a43';
-    g.beginPath();
-    g.arc(34, 74, 10, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#3b2a20';
-    for (const [x, y] of [[70, 30], [82, 44], [62, 18]]) {
-      g.beginPath();
-      g.ellipse(x, y, 5, 8, 0.6, 0, Math.PI * 2);
-      g.fill();
+    ell(35, 76, 14.5, 14.5, '#5d3719');
+    ell(35, 76, 11, 11, '#c98d55');
+    ell(35, 76, 4, 4, '#5d3719');
+    for (const [x, y] of [[74, 34], [87, 47], [70, 15]]) {
+      ell(x, y, 6, 8.5, '#2a1a12', 0.8);
+      ell(x - 1.5, y - 2, 1.8, 2.8, '#ffffff99', 0.8);
     }
-  }
-  if (t === 3) {
-    g.fillStyle = '#e9ecf8';
-    g.strokeStyle = '#9aa3c4';
-    g.lineWidth = 5;
-    g.beginPath();
-    g.arc(32, 58, 19, 1.6, 4.6);
-    g.arc(52, 42, 23, 3.6, 5.9);
-    g.arc(72, 58, 18, 4.9, 1.57);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  }
-  if (t === 4) {
-    g.fillStyle = '#a8e4ff';
-    g.strokeStyle = '#4aa8dd';
-    g.lineWidth = 5;
-    g.beginPath();
-    g.roundRect ? g.roundRect(16, 16, 68, 68, 14) : g.rect(16, 16, 68, 68);
-    g.fill();
-    g.stroke();
-    g.strokeStyle = '#fff';
-    g.lineWidth = 8;
-    g.beginPath();
-    g.moveTo(30, 46);
-    g.lineTo(46, 30);
-    g.moveTo(32, 66);
-    g.lineTo(66, 32);
-    g.stroke();
   }
 };
 $('ilist').innerHTML = ITEMS.map(

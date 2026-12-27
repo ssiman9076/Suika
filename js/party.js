@@ -78,7 +78,9 @@ function setupParty(me) {
 }
 $('rivals').onclick = (e) => {
   const b = e.target.closest('button');
-  if (b && game?.party && game.me.dead && !isOut(b.dataset.id)) game.watch = b.dataset.id;
+  if (!b || !game?.party) return;
+  if (game.me.dead && !game.done) isOut(b.dataset.id) || (game.watch = b.dataset.id);
+  else togglePeek(b.dataset.id); // 살아 있을 때는 눌러서 크게 본다. 다른 칸을 누르면 그 사람으로 바뀐다
 };
 
 /** 다른 사람들의 점수, 판, 나를 향한 공격을 읽는다 */
@@ -264,9 +266,7 @@ function finishParty(rank, why = '') {
     e.children[3].textContent = o.s + '점';
   });
   fillStats(g.me);
-  const canGo = match.host || findPeer(match.to)?.presence.m === 'host';
-  $('again').disabled = !canGo;
-  $('again').textContent = canGo ? '대기실로 가서 다시 하기' : '방장이 나갔어요';
+  drawRematch('online');
   jingle(!rank ? 'draw' : pos === 1 ? 'win' : 'lose');
   showTip(pos > 1);
   setTimeout(() => {

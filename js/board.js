@@ -95,6 +95,7 @@ class Board {
         trail: false, // 지고 있는지(아이템이 빨리 생김)
         ch: -1, // 고른 과일 친구(-1이면 필살기 없음)
         event: null, // 이번 라운드 판 이벤트
+        rule: 'classic', // 규칙 묶음(rules.js)
         sp: 0, // 필살 게이지(0~100)
         shield: 0, // 자두 방패 남은 시간
         reflectLeft: 0, // 방패가 되돌려 보낼 수 있는 남은 수박씨
@@ -129,16 +130,14 @@ class Board {
       velocityIterations: 8,
     });
     const wall = (x, y, w, h) => Bodies.rectangle(x, y, w, h, { isStatic: true, friction: FRUIT.wall ?? 0.2 });
-    Composite.add(this.engine.world, [
-      wall(-30, H / 2, 60, H * 4),
-      wall(W + 30, H / 2, 60, H * 4),
-      wall(W / 2, H + 30, W + 120, 60),
-    ]);
+    this.walls = [wall(-30, H / 2, 60, H * 4), wall(W + 30, H / 2, 60, H * 4), wall(W / 2, H + 30, W + 120, 60)];
+    Composite.add(this.engine.world, this.walls);
     const collect = (e) => {
       for (const p of e.pairs) this.hits.push([p.bodyA.plugin.fruit, p.bodyB.plugin.fruit]);
     };
     Events.on(this.engine, 'collisionStart', collect);
     Events.on(this.engine, 'collisionActive', collect);
+    this.setupRule();
   }
   pick() {
     this.picks = (this.picks || 0) + 1;
@@ -156,13 +155,7 @@ class Board {
   }
   add(l, x, y, grow = 1) {
     const r = RADIUS[l] * grow;
-    const body = Bodies.circle(x, y, r, {
-      restitution: l === SEED ? 0.3 : 0.16,
-      friction: this.event === 'slip' ? 0.01 : FRUIT.friction,
-      frictionStatic: this.event === 'slip' ? 0.05 : FRUIT.frictionStatic,
-      frictionAir: 0.012,
-      slop: 0.03,
-    });
+    const body = Bodies.circle(x, y, r, this.bodyOf(l));
     const f = {
       l,
       x,
@@ -258,6 +251,7 @@ class Board {
   use(i) {
     const t = this.items[i];
     if (t == null || this.dead || this.frozen || (t < 2 && this.cur >= SEED)) return false;
+    if (t >= 10) return this.beginSkill(i);
     this.items.splice(i, 1);
     if (t === 0) this.cur = BOMB;
     else if (t === 1) this.cur = RAIN;
@@ -553,7 +547,7 @@ class Board {
     this.fx.push({ ghost: 1, l, a: [a.x, a.y, a.a], b: [b.x, b.y, b.a], x, y, r: a.r, t: 0, life: 0.09 });
     const L = l + 1;
     // 대전에서 만든 수박은 그 자리에서 터지며 자리를 비워 준다. 혼자 하기에서는 판에 남는다
-    if (l < 9 || (l === 9 && this.solo)) {
+    if (l < 9 || (l === 9 && (this.solo || this.keepMelon))) {
       const f = this.add(L, x, y, 0.72);
       this.push(f, (a.vx + b.vx) / 4, (a.vy + b.vy) / 4);
       f.age = 0.5;
@@ -567,6 +561,8 @@ class Board {
         q.still = 0;
         q.sv += 2.2;
       }
+    if (this.skills) this.giftCounter(a, b, x, y);
+    this.chargeLab(L);
     this.combo = this.ct > 0 ? this.combo + 1 : 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.topL = Math.max(this.topL, Math.min(L, 10));
@@ -586,10 +582,10 @@ class Board {
         this.snd && sfx('fever');
       }
     }
-    if (++this.mg >= this.need && this.items.length < 3) {
+    if (!(a.tame && b.tame) && !this.noItems && ++this.mg >= this.need && this.items.length < 3) {
       this.mg = 0;
       // 혼자 하기는 나에게 쓰는 아이템만(폭탄, 무지개, 흔들기, 자석, 마법봉)
-      const pool = this.solo ? [0, 1, 2, 6, 7] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      const pool = this.solo ? [0, 1, 2, 6, 7] : this.skills ? PANG_POOL : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
       this.items.push(pool[(this.luckOf() * pool.length) | 0]);
       this.snd &&
         setTimeout(() => sfx('item'), 160);
@@ -615,16 +611,18 @@ class Board {
     if (n) n += BALANCE.comboBonus[Math.min(this.combo, 5)];
     if (this.fever > 0) n = Math.ceil(n * BALANCE.feverAttack);
     n = l === 10 ? 8 : Math.min(BALANCE.maxPerMerge, n);
-    if (this.solo) n = 0;
+    if (this.solo || this.peace) n = 0;
     if (this.ch >= 0 && !this.solo)
       this.sp = Math.min(100, this.sp + (BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3)) * BALANCE.spRate[this.ch]);
     // 대전 특혜: 멜론과 수박은 만들기 어려운 만큼 크게 보상한다
     if (!this.solo && L === 9) {
       n = this.fever > 0 ? BALANCE.melonFever : BALANCE.melonAttack;
+      if (this.peace) n = 0;
       if (this.ch >= 0) this.sp = 100;
       this.label(x, y - rr * 0.4 - 32, this.ch >= 0 ? '멜론 보너스! 필살기 준비' : '멜론 보너스!');
     }
-    if (!this.solo && L >= 10) {
+    if (!this.solo && L >= 10 && this.keepMelon) n = this.peace ? 0 : l === 10 ? 8 : 6;
+    else if (!this.solo && L >= 10) {
       n = BALANCE.watermelonAttack;
       this.bigClean(x, y);
       if (this.ch >= 0) this.sp = 100;
@@ -712,7 +710,7 @@ class Board {
       if (a.l === RAIN && b.l < SEED) a.l = b.l;
       else if (b.l === RAIN && a.l < SEED) b.l = a.l;
       // 얼음: 꽁꽁 언 동안은 같은 과일끼리 닿아도 합쳐지지 않는다(녹으면 바로 합쳐짐)
-      if (a.l === b.l && a.l < SEED && !(this.ice > 0)) this.merge(a, b);
+      if (a.l === b.l && a.l < SEED && !(this.ice > 0) && !(a.wait > 0) && !(b.wait > 0)) this.merge(a, b);
     }
     this.hits.length = 0;
     if (this.fs.some((f) => f.gone)) this.fs = this.fs.filter((f) => !f.gone);
@@ -760,7 +758,7 @@ class Board {
     this.dx += (this.x - this.dx) * Math.min(1, dt * 40);
     if (this.queued && this.cool <= 0) this.drop();
     // 대전에서는 너무 오래 들고 있으면 저절로 떨어진다(가만히 버티는 쪽이 유리해지지 않게)
-    if (this.holdLimit && this.cool <= 0 && !this.frozen && !this.dead) {
+    if (this.holdLimit && this.cool <= 0 && !this.frozen && !this.dead && !this.sel && !this.labSel) {
       this.held += dt;
       if (this.held >= this.holdLimit) this.drop();
     }
@@ -797,8 +795,11 @@ class Board {
 
       }
     }
+    if (this.env) this.stepEnv(dt);
+    if (this.skills || this.incoming.length || this.out.size) this.stepSkills(dt);
+    if (this.isLab) this.stepLab(dt);
     // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다
-    if (this.magnet > 0)
+    if (this.magnet > 0 || (this.env?.on && this.env.k === 'magnet'))
       for (let i = 0; i < this.fs.length; i++)
         for (let j = i + 1; j < this.fs.length; j++) {
           const a = this.fs[i],
@@ -885,6 +886,8 @@ class Board {
     for (const k in this) if (typeof this[k] === 'number' || typeof this[k] === 'boolean') o[k] = Number.isFinite(this[k]) || typeof this[k] === 'boolean' ? this[k] : 0;
     delete o.frozen;
     delete o.alpha;
+    // 주고받던 과일과 이미 처리한 행동 번호까지 담아야 돌아온 뒤에도 한 번만 처리된다
+    o.trade = { in: this.incoming, out: [...this.out.values()], seen: [...this.seen.values()], owed: this.owed };
     o.fs = this.fs.map((f) => [f.l, f.x, f.y, f.a, f.vx, f.vy, f.r, f.age, f.puff || 0].map((v) => +(+v || 0).toFixed(3)));
     return o;
   }
@@ -894,12 +897,18 @@ class Board {
     this.fs = [];
     // 과일 순서가 상대와 어긋나지 않게 그때까지 꺼낸 만큼 넘긴다
     for (let i = this.picks; i < o.picks; i++) this.rand();
-    for (const k in o) if (k !== 'fs' && k !== 'iced' && k !== 'snd') this[k] = o[k];
+    for (const k in o) if (k !== 'fs' && k !== 'iced' && k !== 'snd' && k !== 'trade') this[k] = o[k];
     for (const [l, x, y, a, vx, vy, r, age, puff] of o.fs) {
       const f = this.add(l, x, y, r / RADIUS[l]);
       Body.setAngle(f.body, a);
       Object.assign(f, { a, pa: a, age, puff });
       this.push(f, vx, vy);
+    }
+    if (o.trade) {
+      this.incoming = o.trade.in || [];
+      this.out = new Map((o.trade.out || []).map((q) => [q.id, q]));
+      this.seen = new Map((o.trade.seen || []).map((q) => [q.id, q]));
+      this.owed = o.trade.owed || [];
     }
     if (this.tilt) this.engine.gravity.x = this.tilt * 0.22;
     if (this.ice > 0) this.freeze(true);
@@ -1087,6 +1096,11 @@ function aiPickItem(b, foe, smart) {
   let best = -1,
     top = b.items.length === 3 ? -1 : 0.5; // 세 칸이 다 차면 아무거나라도 쓴다
   b.items.forEach((t, i) => {
+    if (t >= 10) {
+      // 팡팡 스킬: 마땅한 대상이 있을 때만
+      if (!(b.coolOf[t] > 0) && !(foe.guardT > 0 && t <= 12) && aiTargets(b, foe, t) && 0.95 > top) (top = 0.95), (best = i);
+      return;
+    }
     const v = [fill > 0.6 ? 1 + fill : 0, fill > 0.35 ? 0.9 : 0.4, fill > 0.7 ? 0.7 : 0, foeFill > 0.4 ? 0.9 : 0.3, foeFill > 0.45 ? 1.2 : 0.3, 0.8, b.fs.length > 12 ? 1 : 0.2, b.fs.length > 6 ? 0.9 : 0.2, foeFill > 0.4 ? 1 : 0.4, b.pend ? 0.4 : 0.9][t];
     if (v > top) (top = v), (best = i);
   });

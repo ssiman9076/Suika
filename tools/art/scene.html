@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>배경 견본</title>
+<!-- 배경 견본: ?theme=summer&dark=1. scene.py가 연다 -->
+<style>body{margin:0}#scene{position:fixed;inset:0;width:100%;height:100%}</style><canvas id="scene"></canvas><div id="fatal"></div><div id="ilist"></div><div id="chain"></div>
+<script>gameReady=true;const Q=new URLSearchParams(location.search),COLORS={bg:Q.get('dark')?'#1b1a2b':'#fff1e4'},themeNow=()=>Q.get('theme');</script>
+<script src="../../js/core.js"></script><script src="../../js/fruits.js"></script><script src="../../js/scene.js"></script><script>T0=performance.now();drawScene();$('scene').getContext('2d').getImageData(0,0,1,1);MS=performance.now()-T0;document.querySelectorAll('div').forEach(e=>e.remove())</script>

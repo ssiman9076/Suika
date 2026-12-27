@@ -212,8 +212,6 @@ const TRACKS = {
   heat: { file: 'heat1', len: 56.47059, vol: 0 }, // battle과 똑같은 길이의 타악기 층. 팽팽해질수록 커진다
   final: { file: 'final1', key: 0, ch: '1|1|4|1|1|6m|57|5|1|1|4|1|1|6m|5|1|6m|6m|3m|3m|4|1|5|5|1|1|4|1|1|6m|5|1', len: 46.82927, vol: 0.56 }, // 빨리빨리
   omok: { file: 'omok1', key: 10, ch: '1|3m|4|5|1|6m|2m|5|1|3m|4|5|1|6m|57|1|4|3m|2m|1|4|3m|2m|5|1|3m|4|5|1|6m|57|1', len: 87.27272, vol: 0.4 }, // 조용한 한 수
-  run: { file: 'run1', key: 2, ch: '1|5|6m|4|1|5|4|1|1|5|6m|4|1|5|4|1|4|1|5|6m|4|1|57|5|1|5|6m|4|1|5|4|1', len: 51.2, vol: 0.52 }, // 달려라 과일
-  tower: { file: 'tower1', key: 7, ch: '1|2m|3m|4|5|6m|57|5|1|2m|3m|4|5|6m|57|1|4|1|4|1|2m|6m|2|5|1|2m|3m|4|5|6m|57|1', len: 65.08474, vol: 0.5 }, // 한 층 더
 };
 const music = { name: null, src: null, gain: null, loading: {} };
 async function trackBuffer(name) {
@@ -297,9 +295,7 @@ setInterval(() => {
           ? 'final'
           : 'battle'
         : small
-          ? small.kind !== 'omok' && small.mode !== 'solo' && (small.kind === 'tower' ? small.t > TOWER.time - 20 : small.seats.length > 2 && small.seats.filter((_, i) => !miniState(i)?.x).length <= 2)
-            ? 'final'
-            : small.kind
+          ? small.kind
           : !game && !mini
             ? 'title'
           : null;

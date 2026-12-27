@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>앱 아이콘</title>
+<!-- 앱 아이콘: 게임의 수박 그림으로 만든다. icon.py가 연다. ?mask=1은 가장자리가 잘려도 되는 안드로이드용 -->
+<style>body{margin:0}canvas{display:block}</style><div id="x" hidden><div id="fatal"></div><div id="ilist"></div><div id="chain"></div></div><canvas id="c"></canvas>
+<script>gameReady=true</script><script src="../../js/core.js"></script><script src="../../js/fruits.js"></script>
+<script>
+const Q=new URLSearchParams(location.search),S=+Q.get('s')||512,mask=!!Q.get('mask'),c=$('c');c.width=c.height=S;
+const g=c.getContext('2d'),b=brushes(g),z=mask?.8:1;g.imageSmoothingQuality='high';g.scale(S/512,S/512);g.lineJoin=g.lineCap='round';
+// 산호색 바탕: 왼쪽 위가 밝다
+let q=g.createRadialGradient(130,90,20,256,256,430);q.addColorStop(0,'#ffc0ae');q.addColorStop(.45,'#ff8a86');q.addColorStop(1,'#f2546f');g.fillStyle=q;g.fillRect(0,0,512,512);
+g.translate(256,256);g.scale(z,z);
+// 팡! 터지는 크림색 과즙
+const splash=(r,q1,n,rot)=>{const p=[];for(let i=0;i<n*2;i++){const a=i*TAU/(n*2)+rot,k=i%2?r*q1:r*[1,.86,1.02,.84,.97,.9,1.03,.85,.98,.88,1][i/2];p.push([Math.cos(a)*k,Math.sin(a)*k])}
+ g.beginPath();p.forEach((v,i)=>{const w=p[(i+1)%p.length],mx=(v[0]+w[0])/2,my=(v[1]+w[1])/2;i?g.quadraticCurveTo(v[0],v[1],mx,my):g.moveTo(mx,my)});const v=p[0],w=p[1];g.quadraticCurveTo(v[0],v[1],(v[0]+w[0])/2,(v[1]+w[1])/2);g.closePath()};
+g.save();g.translate(6,12);splash(300,.66,11,.16);g.fillStyle='#b8264a55';g.fill();g.restore();
+splash(300,.66,11,.16);g.fillStyle=b.lin(-160,-200,160,200,'#fffdf4','#ffe9cf');g.fill();
+for(const [x,y,r] of [[-206,-212,20],[-234,-168,9],[222,-196,15],[196,-232,8],[226,206,20],[-222,200,14],[-190,232,8]]){b.ell(x+3,y+5,r,r,'#b8264a44');b.ell(x,y,r,r,'#fff6e6')}
+// 수박
+g.translate(0,14);b.glow(8,158,150,'#a8404a','66');
+g.rotate(-.1);const R=184,k=R*1.3,im=paintSprite(10,S/512*R/100*z*1.0);g.drawImage(im,-k,-k,k*2,k*2);
+FACE[10]={z:1.32,gap:31,rx:13.5,ry:18,cheek:'#ff908ce6',ink:'#0f2a1a',mouth:'open',blush:1.15};
+g.scale(R/100,R/100);drawFace(g,10,{m:0});
+</script>

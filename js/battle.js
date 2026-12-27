@@ -206,7 +206,6 @@ function setChar(i) {
   myChar = i;
   store.set('suika-ch', i);
   drawPicker();
-  if (view === 'mhome' && !$('mhPick').hidden) drawRunPick();
   if (peerLink.peer) sendState({ ch: myChar });
   if (view === 'wait') waitDraw();
 }
@@ -240,8 +239,9 @@ document.addEventListener('click', (e) => {
 const rerollChar = () => randCh && setChar(rollChar());
 
 /** 과일 친구 고르기 화면. then(번호)로 고른 친구를 넘겨준다 */
-function pickChar(title, sub, then, back = 'home') {
+function pickChar(title, sub, then, back = 'home', rules = false) {
   showScreen('chars');
+  $('cRule').hidden = !rules;
   $('cTitle').textContent = title;
   $('cSub').textContent = sub;
   let pick = randCh ? rollChar() : myChar;
@@ -281,6 +281,7 @@ function showIntro() {
     n = game.names,
     ch = series.chars,
     ev = game.me.event;
+  const rule = game.o.rule && game.o.rule !== 'classic' ? RULES[game.o.rule] : null;
   el.className = game.party ? 'vs many' : series.n === 1 ? 'vs' : 'ev';
   if (game.party) {
     const all = [{ n: n[0], c: ch[0] }, ...game.party];
@@ -289,7 +290,7 @@ function showIntro() {
       drawChar(el.children[i].firstChild, q.c, 1);
       el.children[i].lastChild.textContent = q.n;
     });
-    el.lastChild.textContent = `${all.length}명 대전 · 최후의 1인이 이겨요`;
+    el.lastChild.textContent = `${rule ? rule.name + ' · ' : ''}${all.length}명 대전 · 최후의 1인이 이겨요`;
   } else if (series.n === 1) {
     el.innerHTML = `<div class="side"><canvas></canvas><b></b></div><strong>VS</strong><div class="side"><canvas></canvas><b></b></div><p></p>`;
     const [a, b] = el.querySelectorAll('.side');
@@ -297,7 +298,7 @@ function showIntro() {
     drawChar(b.firstChild, ch[1], 1);
     a.lastChild.textContent = n[0];
     b.lastChild.textContent = n[1];
-    el.querySelector('p').textContent = '3판 2선승 · 1라운드';
+    el.querySelector('p').textContent = rule ? `${rule.name} 규칙 · ${rule.sub}` : '3판 2선승 · 1라운드';
   } else {
     el.innerHTML = `<p class="rn"></p><b></b><span></span>`;
     el.firstChild.textContent = `${series.n}라운드 · ${dots(series.wins[0])} : ${dots(series.wins[1])}`;
@@ -395,6 +396,7 @@ function drawFaces() {
 }
 /** 필살 버튼: 게이지가 원을 따라 차고, 다 차면 빛난다 */
 function drawSpecial(i, b) {
+  if (b.isLab) return drawLabButton(i, b);
   const btn = $('t' + i).querySelector('.sp');
   if (!btn || b.ch < 0) return;
   const p = Math.floor(b.sp),
@@ -415,7 +417,7 @@ function drawSpecial(i, b) {
 
 /* ---------- 과일 줄다리기 ---------- */
 // 점수가 앞선 만큼 밧줄이 온다. 끝까지 끌어오면(BALANCE.tug점 차이) 판이 덜 찼어도 이긴다
-const tugOn = () => !!BALANCE.tug && game && game.mode !== 'solo' && !game.party && !game.noTug;
+const tugOn = () => !!BALANCE.tug && game && game.mode !== 'solo' && !game.co && !game.party && !game.noTug;
 /** 지금 밧줄 위치: 1이면 내가 다 끌어옴, -1이면 다 끌려감 */
 function tugNow() {
   if (!tugOn()) return 0;

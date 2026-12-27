@@ -2,7 +2,7 @@
  * 쌓이는 재미: 오늘의 도전, 타임어택, 도감, 업적, 캐릭터 숙련도, 꾸미기(스킨과 배경), 친구와의 기록
  * 모두 이 기기(localStorage)에만 저장하고, 광고나 결제는 없다. 예전 기록(suika-best, suika-rec)은 그대로 쓴다
  */
-const PROG0 = { games: 0, wins: 0, merges: 0, melons: 0, combo: 0, sent: 0, made: [], ch: {}, ach: {}, daily: {}, days: 0, lastDay: '', skin: 0, theme: 'auto' };
+const PROG0 = { games: 0, wins: 0, losses: 0, streak: 0, bestStreak: 0, merges: 0, melons: 0, combo: 0, sent: 0, made: [], ch: {}, ach: {}, daily: {}, days: 0, lastDay: '', skin: 0, theme: 'auto' };
 const prog = JSON.parse(JSON.stringify(PROG0));
 {
   // 예전 버전이나 망가진 저장값에서도 종류가 맞는 것만 가져온다
@@ -92,7 +92,8 @@ function addBoard(b) {
 /** 한 경기가 끝났을 때. win: 이겼는지(혼자 하기는 null) */
 function addGame(win, ch = -1, lv = -1) {
   prog.games++;
-  if (win) prog.wins++;
+  if (win) prog.wins++, (prog.bestStreak = Math.max(prog.bestStreak, ++prog.streak));
+  else if (win === false) prog.losses++, (prog.streak = 0);
   if (win && lv >= 0) prog['ai' + lv] = (prog['ai' + lv] || 0) + 1;
   if (ch >= 0) {
     const before = masterOf(ch).l,
@@ -216,7 +217,7 @@ function applySkin(k) {
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
   });
-  charPics.clear();
+  stonePics.clear();
 }
 /* ---------- 꾸미기: 계절 배경 ---------- */
 const THEMES = { auto: '계절 따라', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', love: '하트' };
@@ -239,9 +240,11 @@ function openDex(tab = dexTab) {
     el.className = 'dxf';
     el.innerHTML = FRUITS.slice(0, 11).map(([n], l) => { const seen = l < 5 || prog.made[l] > 0; return `<div${seen ? '' : ' class="no"'}><canvas></canvas><div><b>${seen ? n : '???'}</b><small>${seen ? DEX[l] : '아직 만들지 못했어요'}</small><i>${l ? `만든 수 ${prog.made[l]}개` : ''}</i></div></div>`; }).join('');
     el.querySelectorAll('canvas').forEach((c, l) => drawIcon(c, l, { m: 0 }));
+  } else if (tab === 'found') {
+    drawFoundDex(el);
   } else if (tab === 'ach') {
     el.className = 'dxa';
-    el.innerHTML = `<p class="sub">${Object.keys(prog.ach).length} / ${ACH.length}개 달성</p>` + ACH.map(([id, n, d, , , gift]) => `<div${prog.ach[id] ? '' : ' class="no"'}><canvas></canvas><div><b>${n}</b><small>${d}</small>${gift ? `<i>선물: ${gift}</i>` : ''}</div></div>`).join('');
+    el.innerHTML = `<p class="sub">${ACH.filter((a) => prog.ach[a[0]]).length} / ${ACH.length}개 달성</p>` + ACH.map(([id, n, d, , , gift]) => `<div${prog.ach[id] ? '' : ' class="no"'}><canvas></canvas><div><b>${n}</b><small>${d}</small>${gift ? `<i>선물: ${gift}</i>` : ''}</div></div>`).join('');
     el.querySelectorAll('canvas').forEach((c, i) => drawIcon(c, ACH[i][3], { m: prog.ach[ACH[i][0]] ? 1 : 0 }));
   } else if (tab === 'char') {
     el.className = 'dxa';
@@ -276,6 +279,7 @@ $('dxBack').onclick = () => showScreen('home');
 $('dxBody').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.ff) return (foundFilter = b.dataset.ff), drawFoundDex($('dxBody'));
   if (b.dataset.s) applySkin((prog.skin = +b.dataset.s));
   if (b.dataset.b) (prog.theme = b.dataset.b), backdropCache.clear(), (document.documentElement.dataset.season = themeNow()), readColors(), drawScene();
   if (b.dataset.s || b.dataset.b) saveProg(), openDex('deco');
@@ -329,12 +333,12 @@ function drawQuick() {
     d = prog.daily[k];
   $('qDay').querySelector('small').textContent = d ? `오늘 ${d}점` : prog.lastDay && prog.days > 1 ? `${prog.days}일 연속 중` : '모두 같은 순서';
   $('qTime').querySelector('small').textContent = getBest('time') ? `최고 ${getBest('time')}점` : '2분 동안 점수 내기';
-  $('qDex').querySelector('small').textContent = `업적 ${Object.keys(prog.ach).length}/${ACH.length}`;
+  $('qDex').querySelector('small').textContent = `업적 ${ACH.filter((a) => prog.ach[a[0]]).length}/${ACH.length}`;
 }
 $('qDay').onclick = () => withTutorial(startDaily);
 $('qTime').onclick = () => withTutorial(startTime);
 $('qDex').onclick = () => openDex('fruit');
-$('share').onclick = () => game && shareText(`수박 만들기 오늘의 도전(${game.o.day}) ${game.me.score}점! 같은 과일 순서로 겨뤄 봐요\n${location.origin + location.pathname}?daily=1`, $('share'));
+$('share').onclick = () => game && shareText(`후르츠팡팡 오늘의 도전(${game.o.day}) ${game.me.score}점! 같은 과일 순서로 겨뤄 봐요\n${location.origin + location.pathname}?daily=1`, $('share'));
 if (!SKINS[prog.skin] || !skinOpen(prog.skin)) prog.skin = 0;
 if (!THEMES[prog.theme] || !themeOpen(prog.theme)) prog.theme = 'auto';
 checkAch();

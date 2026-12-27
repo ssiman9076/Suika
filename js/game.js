@@ -6,16 +6,18 @@ let view = 'home',
   game = null;
 const showScreen = (v) => {
   view = v;
-  for (const i of ['home', 'lobby', 'wait', 'level', 'chars', 'dex', 'mhome', 'mplay', 'game']) $(i).hidden = i !== v;
+  for (const i of ['home', 'profile', 'help', 'lobby', 'wait', 'level', 'chars', 'dex', 'mhome', 'mplay', 'game']) $(i).hidden = i !== v;
   $('roundBox').hidden = $('intro').hidden = true;
-  $('end').hidden = true;
+  $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('want').hidden = true;
+  document.querySelector('.found')?.remove();
+  if (v !== 'game' && v !== 'mplay') match.again = false;
   scrollTo(0, 0);
   if (v !== 'game') game = null;
   if (v !== 'mplay') mini = null;
-  if (v === 'home') match.gm = 'suika';
+  if (v === 'home') match.gm = ruleKey === 'classic' ? 'suika' : 'pang';
   document.documentElement.dataset.season = themeNow();
   drawScene();
-  if (v === 'home') $('home').classList.toggle('novice', novice()), drawRecords(), drawQuick(), drawRejoin();
+  if (v === 'home') drawRecords(), drawQuick(), drawRejoin(), drawChip();
   document.body.classList.toggle('playing', v === 'game' || v === 'mplay');
   if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
@@ -24,12 +26,6 @@ const formatTime = (s) => {
   s = Math.max(0, Math.ceil(s));
   return ((s / 60) | 0) + ':' + String(s % 60).padStart(2, '0');
 };
-/** 처음 온 사람에게는 기본 대전 네 가지만 보여 준다. 한 판이라도 했거나 '더 보기'를 누르면 모두 보인다 */
-const novice = () => !prog.games && !prog.merges && !getBest('solo') && !store.get('suika-all', false);
-$('more').onclick = () => {
-  store.set('suika-all', true);
-  $('home').classList.remove('novice');
-};
 const isLandscape = () => innerWidth > innerHeight;
 /** 판 위에 빈자리가 있으면 두 과일 친구가 판 위에 올라앉아 구경한다 */
 function placePerch(area, w, h) {
@@ -37,7 +33,7 @@ function placePerch(area, w, h) {
   const gap = (area.clientHeight - h) / 2,
     side = (area.clientWidth - w) / 2,
     size = Math.min(76, gap + 8),
-    on = game.mode !== 'local' && gap >= 48;
+    on = game.mode !== 'local' && !game.two && gap >= 48;
   $('a1').classList.toggle('perched', on);
   $('a1').classList.toggle('tugging', tugOn());
   // 판을 받치는 나무 받침
@@ -61,7 +57,16 @@ function placePerch(area, w, h) {
 }
 function layout() {
   if (!game) return;
-  const two = game.mode === 'local';
+  const two = game.mode === 'local' || !!game.two,
+    G = $('game').classList;
+  G.toggle('co', !!game.co);
+  G.toggle('co1', !!game.co?.turn);
+  G.toggle('help', game.kind === 'help');
+  G.toggle('lab', game.me.isLab);
+  $('coTop').hidden = !game.co;
+  $('coTurn').hidden = !game.co?.turn;
+  $('h1').hidden = game.kind !== 'help';
+  $('h2').hidden = game.kind !== 'help' || !two;
   $('game').classList.toggle('two', two);
   $('game').classList.toggle('wide', two && isLandscape());
   $('game').classList.toggle('solo', game.mode === 'solo');
@@ -96,21 +101,28 @@ function startGame(mode, o = {}) {
   const solo = mode === 'solo';
   if (!solo) series.chars = o.chars || series.chars;
   const chars = series.chars,
-    event = solo ? null : (o.event ?? eventFor(series.n, seed));
+    R = RULES[o.rule] ? o.rule : 'classic',
+    lab = R === 'lab',
+    // 카오스와 연구소는 그 자체로 정신없으니 라운드 이벤트를 겹치지 않는다
+    event = solo || lab || R === 'chaos' ? null : (o.event ?? eventFor(series.n, seed)),
+    // 온라인은 방장이 a, 친구가 b: 행동 번호가 서로 겹치지 않게 한다
+    rule = (side) => ({ rule: R, envSeed: seed, side: mode === 'online' ? (match.host ? 'a' : 'b') : side, round: mode === 'online' ? match.round : series.n });
   const me = new Board(W, H, seed, {
       snd: true,
       solo,
       fair: o.sub === 'daily',
-      ch: solo ? -1 : chars[0],
+      ch: solo || lab ? -1 : chars[0],
       event,
+      ...rule('a'),
     }),
     op =
       mode === 'online' || mode === 'solo'
         ? null
         : new Board(W, H, seed, {
             snd: mode === 'local',
-            ch: chars[1],
+            ch: lab ? -1 : chars[1],
             event,
+            ...rule('b'),
           });
   me.frozen = true;
   if (op) op.frozen = true;
@@ -213,6 +225,14 @@ function startGame(mode, o = {}) {
     };
   } else me.onAtk = go;
   if (game.party) setupParty(me);
+  for (const b of [me, op]) {
+    if (!b) continue;
+    if (lab) (b.onDiscover = (r) => (b === me || mode === 'local') && onDiscover(b, r)), b === me || (b.lab = 0);
+    // 팡팡 규칙은 첫 라운드부터 바로 배달해 볼 수 있게 하나씩 주고 시작한다
+    if (b.skills) b.items = [10];
+  }
+  if (op && me.skills) for (const [p, q] of [[me, op], [op, me]]) p.onTx = (tx) => p.handleAck(q.handleTx(tx));
+  if (me.env) me.onEnv = (k) => k && (sfx('round'), k === 'volcano' && sfx('bomb', { vol: 0.5 }));
   $('rivals').hidden = !game.party;
   $('watch').hidden = $('ranks').hidden = true;
   document.querySelector('#sheet .sc').hidden = false;
@@ -401,7 +421,7 @@ for (const i of [1, 2]) {
       return;
     }
     const b0 = i === 1 ? game.me : game.op;
-    if (b.classList.contains('sp')) b0.useSpecial();
+    if (b.classList.contains('sp')) b0.isLab ? b0.labSel ? b0.labCancel() : b0.labStart() || b0.label(b0.W / 2, b0.line + 60, '게이지가 다 차면 조합할 수 있어요') : b0.useSpecial();
     else b0.use([...b.parentNode.children].indexOf(b) - 1);
     $('c1').focus({
       preventScroll: true,
@@ -420,11 +440,11 @@ function drawItemBar(i, b) {
     if (q.dataset.t !== String(t)) {
       q.dataset.t = t;
       q.disabled = t == null;
-      q.className = t == null ? '' : [0, 1, 2, 6, 7].includes(t) ? 'own' : 'atk';
+      q.className = t == null ? '' : [0, 1, 2, 6, 7, 13, 14].includes(t) ? 'own' : t >= 10 ? 'atk give' : 'atk';
       q.innerHTML =
         t == null ? '<span>아이템</span><i></i>' : `<canvas></canvas><span>${ITEMS[t][0]}</span>`;
       if (t != null) {
-        drawItemIcon(q.firstChild, t);
+        drawAnyItem(q.firstChild, t);
         bounceElement(q);
       }
     }
@@ -489,8 +509,7 @@ function finishSolo(score, oldBest, newBest) {
   $('en1').textContent = '최고 기록';
   $('es0').textContent = score;
   $('es1').textContent = Math.max(score, oldBest);
-  $('again').disabled = false;
-  $('again').textContent = '한 판 더';
+  drawRematch('solo');
   jingle(newBest ? 'record' : 'lose');
   showTip(!newBest);
   const g = game;
@@ -505,11 +524,12 @@ function finishSolo(score, oldBest, newBest) {
 function finishGame(w, why, final = false) {
   // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
   if (!game || game.done) return;
+  if (game.co) return finishCoop('void', final ? '친구가 나갔어요' : why);
   game.done = true;
   store.set('suika-play', null); // 끝난 판은 이어 하지 않는다
   if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
-  game.me.frozen = true;
-  if (game.op) game.op.frozen = true;
+  game.me.frozen = game.me.closed = true;
+  if (game.op) game.op.frozen = game.op.closed = true;
   const m = game.mode,
     n = game.names,
     score = game.me.score,
@@ -573,12 +593,7 @@ function finishGame(w, why, final = false) {
   n.forEach((x, i) => ($('en' + i).textContent = x));
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
-  $('again').disabled = false;
-  $('again').textContent = m === 'online' ? (w === 1 ? '복수전 신청하기' : '대기실로 가서 다시 하기') : '한 판 더';
-  if (m === 'online' && !match.host && findPeer(match.to)?.presence.m !== 'host') {
-    $('again').disabled = true;
-    $('again').textContent = w === 3 ? '상대와 연결이 끊겼어요' : '상대가 나갔어요';
-  }
+  drawRematch(m);
   jingle(w === 2 || w === 3 ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
   showTip(m !== 'local' && w !== 0);
   const g = game;
@@ -607,17 +622,11 @@ $('again').onclick = () => {
   if (mini) return miniAgain();
   if (!game) return;
   const g = game;
+  if (g.co) return g.net === 'online' ? askRematch() : startCoop(g.kind, g.net, { mission: g.co.mission.id });
+  if (g.mode === 'online') return askRematch();
   if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
   else if (g.mode !== 'solo') newSeries(series.chars);
-  if (g.mode === 'online') {
-    // 한 경기가 끝나면 둘 다 대기실로: 친구가 과일을 다시 고르고 준비해야 시작
-    // 진 쪽이 누르면 상대 화면에 '복수전 신청!'이 뜬다. 과일 친구를 다시 고르고 준비하는 것은 그대로
-    sendState({ rv: g.lost ? 1 : null, ...(match.host ? {} : { rdy: false }) });
-    showScreen('wait');
-    waitDraw();
-    rerollChar();
-  } else
-    startGame(g.mode, {
+  startGame(g.mode, {
       ...g.o,
       seed: undefined,
       chars: undefined,
@@ -625,8 +634,10 @@ $('again').onclick = () => {
 };
 const quitGame = () => {
   if (mini) return quitMini();
-  const m = game?.mode;
-  if (m === 'online') leaveRoom();
+  const m = game?.mode,
+    kind = game?.kind || (['chaos', 'lab'].includes(game?.o.rule) ? game.o.rule : null);
+  if (m === 'online' || game?.net === 'online') leaveRoom();
+  else if (kind) openMode(kind);
   else showScreen('home');
 };
 $('leave').onclick = quitGame;
@@ -637,7 +648,7 @@ $('quit').onclick = quitGame;
 for (const i of [1, 2]) {
   const area = $('a' + i),
     c = $('c' + i),
-    bd = () => (i === 1 ? game?.me : game?.mode === 'local' ? game.op : null);
+    bd = () => (i === 1 ? game?.me : game?.mode === 'local' || game?.two ? game.op : null);
   let id = null;
   const mv = (e) => {
     const b = bd();
@@ -649,8 +660,18 @@ for (const i of [1, 2]) {
     if (id !== null) b.dx = b.x; // 손가락을 대고 있으면 지연 없이 바로 따라온다
   };
   area.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, #ebox') || (e.button && e.pointerType === 'mouse')) return;
+    if (e.target.closest('button, #ebox, #peek, #labBox, #want') || (e.button && e.pointerType === 'mouse')) return;
     $('ebox').hidden = true;
+    const b = bd();
+    if (b && game.live && !game.done) {
+      const r = c.getBoundingClientRect(),
+        turn = i === 2 && !isLandscape();
+      let X = (e.clientX - r.left) / r.width,
+        Y = (e.clientY - r.top) / r.height;
+      if (turn) (X = 1 - X), (Y = 1 - Y);
+      if (touchPick(b, X * b.W, Y * b.H)) return e.preventDefault();
+      if (game.co && !coopMine()) return e.preventDefault(); // 협동: 상대 차례
+    }
     id = e.pointerId;
     try {
       area.setPointerCapture(id);
@@ -665,10 +686,20 @@ for (const i of [1, 2]) {
     if (id !== e.pointerId) return;
     mv(e);
     id = null;
-    bd()?.drop();
+    dropNow(bd());
   });
   area.addEventListener('pointercancel', () => (id = null));
   area.addEventListener('lostpointercapture', () => (id = null));
+}
+/** 손을 뗐을 때: 협동 한 판은 차례를 거쳐서, 나머지는 바로 떨어뜨린다 */
+function dropNow(b) {
+  if (!b) return;
+  const c = game.co;
+  if (!c?.turn) return void b.drop();
+  if (!coopMine() || game.done || !game.live) return;
+  if (game.net === 'online' && c.my === 1) {
+    if (b.cool <= 0) c.sent = { n: c.turn.n, a: Math.round(b.x), d: +b.x.toFixed(1) }; // 방장이 받아 줄 때까지 같은 번호로 계속 보낸다
+  } else coopDrop(c.turn.who, c.turn.n, b.x);
 }
 const heldKeys = new Set();
 addEventListener('keydown', (e) => {
@@ -677,7 +708,8 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!e.repeat) {
       const l = game.mode === 'local';
-      if (e.code === 'Space' || e.code === 'KeyS' || (!l && e.code === 'ArrowDown')) game.me.drop();
+      if (game.me.sel || game.me.labSel) return;
+      if (e.code === 'Space' || e.code === 'KeyS' || (!l && e.code === 'ArrowDown')) dropNow(game.me);
       else if (l && e.code === 'ArrowDown') game.op.drop();
       else if (e.code === 'Digit4' || e.code === 'KeyE') game.me.useSpecial();
       else if (e.code[0] === 'D') game.me.use(e.code[5] - 1);
@@ -689,27 +721,37 @@ addEventListener('keyup', (e) => heldKeys.delete(e.code));
 addEventListener('blur', () => heldKeys.clear());
 
 /* ---------- 메뉴 ---------- */
-$('mLocal').onclick = () => withTutorial(startLocal);
-const startLocal = () =>
+$('mLocal').onclick = () => withTutorial(() => startLocal());
+/** rule을 안 주면 고르는 화면에서 팡팡/클래식을 고른다 */
+const startLocal = (rule, back = 'home') =>
   pickChar('아래쪽 친구를 골라요', '아래쪽에 앉은 사람이 골라요', (a) =>
     pickChar('위쪽 친구를 골라요', '이제 위쪽에 앉은 사람이 골라요', (b) => {
       newSeries([a, b]);
-      startLocal2();
-    }),
+      startLocal2(rule || ruleKey);
+    }, back, !rule),
+    back, !rule,
   );
-const startLocal2 = () => {
+const startLocal2 = (rule) => {
   wins = [0, 0];
   startGame('local', {
+    rule,
     names: isLandscape() ? ['왼쪽', '오른쪽'] : ['아래쪽', '위쪽'],
   });
 };
-$('mAi').onclick = () => showScreen('level');
+let levelRule = null,
+  levelBack = 'home';
+const openLevels = (rule = null, back = 'home') => {
+  levelRule = rule;
+  levelBack = back;
+  showScreen('level');
+};
+$('mAi').onclick = () => openLevels();
 $('mSolo').onclick = () => withTutorial(() => startGame('solo', { names: ['나', '최고 기록'] }));
 $('howBtn').onclick = () => {
   store.set('suika-tut', false);
   withTutorial();
 };
-$('vBack').onclick = () => showScreen('home');
+$('vBack').onclick = () => showScreen(levelBack);
 $('lvs').onclick = (e) => {
   const b = e.target.closest('[data-lv]');
   if (b) {
@@ -723,9 +765,10 @@ $('lvs').onclick = (e) => {
           myChar = ch;
           store.set('suika-ch', ch);
           newSeries([ch, (Math.random() * CHARS.length) | 0]);
-          startGame('ai', { names: ['나', v[0]], lv: v });
+          startGame('ai', { names: ['나', v[0]], lv: v, rule: levelRule || ruleKey });
         },
         'level',
+        !levelRule,
       ),
     );
   }
@@ -789,6 +832,7 @@ const sidewaysPhone = matchMedia('(orientation:landscape) and (max-height:500px)
 function tickGame(dt) {
   const { me, op, mode } = game,
     now = Date.now();
+  if (game.paused || (mode === 'solo' && me.labSel && !me.labSel.got.some((f) => f.gone))) return; // 혼자 하는 연구소: 고르는 동안 멈춘다
   // 세로로 돌리라는 안내가 떠 있으면 혼자 하기와 컴퓨터전은 잠시 멈춘다
   if (sidewaysPhone.matches && (mode === 'solo' || mode === 'ai')) return;
   if (mode === 'online') {
@@ -847,7 +891,8 @@ function tickGame(dt) {
     if (game.ai <= 0) {
       const st = AI_STYLE[op.ch] || { gap: 1, noise: 1 },
         it = aiPickItem(op, me, v[5] > 0);
-      if (it >= 0) op.use(it);
+      if (it >= 0) op.items[it] >= 10 ? aiUseSkill(op, me, it) : op.use(it);
+      if (op.isLab) aiLab(op);
       if (aiWantsSpecial(op, me, v[5] > 0)) op.useSpecial();
       // 안개와 거꾸로는 사람처럼 컴퓨터도 헷갈리게 한다
       const hard = (op.fog > 0 ? 3 : 1) * (op.flip > 0 ? 2 : 1);
@@ -856,6 +901,8 @@ function tickGame(dt) {
       game.ai = v[3] * st.gap * (0.8 + Math.random() * 0.4) * (op.ice > 0 ? 1.6 : 1) * (v[5] && boardFill(op) > 0.8 ? 1.25 : 1);
     }
   }
+  me.clock = game.t; // 카오스 환경은 모두가 같은 경기 시계를 본다
+  if (op) op.clock = game.t;
   game.acc = Math.min(0.07, game.acc + dt);
   while (game.acc >= 1 / 60) {
     game.acc -= 1 / 60;
@@ -946,8 +993,12 @@ function onFrame(now) {
   }
   if (view === 'home') drawHero(dt);
   else if (mini) miniFrame(dt);
-  else if (game) {
+  else if (game?.co) {
+    tickCoop(dt);
+    if (game?.co) drawCoop(dt), drawPickBar();
+  } else if (game) {
     tickGame(dt);
+    if (!game) return void requestAnimationFrame(onFrame);
     const { me, op, mode } = game,
       untimed = !isFinite(game.limit),
       left = untimed ? 999 : game.limit - Math.max(0, game.t);
@@ -968,6 +1019,8 @@ function onFrame(now) {
     if (two) drawSpecial(2, op);
     drawFaces();
     drawTug(dt);
+    drawPickBar();
+    if (me.isLab) drawLabBox();
     drawBoard($('c1'), (game.party && spectate(dt)) || me, two && game.names[0]);
     if (two) {
       drawBoard($('c2'), op, game.names[1]);
@@ -993,6 +1046,7 @@ function onFrame(now) {
         } else drawIcon($('next'), shownNext);
         bounceElement($('next'));
       }
+      drawPeek();
       if (mode === 'online') drawNetStatus();
       if (op) drawMiniBoard(op.fs, op.W, op.H, op.line);
       else if (game.party) drawRivals(dt);
@@ -1005,6 +1059,7 @@ function onFrame(now) {
   requestAnimationFrame(onFrame);
 }
 setInterval(() => {
+  if (document.hidden && game?.net === 'online') tickCoop(0);
   if (document.hidden && game?.mode === 'online') {
     if (!holdOnline(Date.now())) game.t = (Date.now() - game.t0) / 1000;
     tickOnline(Date.now());
@@ -1016,7 +1071,6 @@ document.documentElement.dataset.season = themeNow();
 readColors();
 drawScene();
 drawRejoin();
-$('home').classList.toggle('novice', novice());
 if (prog.skin) applySkin(prog.skin);
 drawSteps($('homeSteps'));
 // 첫 화면 과일 친구 소개와 로비의 과일 친구 고르기
@@ -1037,7 +1091,10 @@ $('myCh').onclick = $('wCh').onclick = (e) => {
   sfx('click');
 };
 for (const c of document.querySelectorAll('#home canvas[data-f]')) drawIcon(c, +c.dataset.f);
-for (const c of document.querySelectorAll('canvas[data-i]')) drawItemIcon(c, +c.dataset.i);
+for (const c of document.querySelectorAll('canvas[data-i]')) drawAnyItem(c, +c.dataset.i);
+drawChip();
+setRule(ruleKey);
+match.gm = ruleKey === 'classic' ? 'suika' : 'pang';
 requestAnimationFrame(onFrame);
 const q = new URLSearchParams(location.search).get('room');
 // 하던 판이 있으면 단추를 누르지 않아도 바로 이어 한다(초대 링크로 다시 열어도 같다)
