@@ -65,6 +65,26 @@ const topStage = (stars) => [...STAGES].reverse().find((s) => stars >= s.need) |
 /* ---------- 서로 돕기: 과일 보내기와 부탁 ---------- */
 const HELP = { max: 9, cool: 3, ask: 12 }; // 멜론까지 보낼 수 있다. 부탁은 12초 뒤 저절로 없어진다
 Object.assign(Board.prototype, {
+  /** 협동은 한 판에 한 번 봐준다: 선을 넘으면 작은 과일을 치우고 이어 간다 */
+  useRescue() {
+    this.rescue--;
+    this.over = 0;
+    for (const f of this.fs)
+      if (f.l <= 3) this.remove(f), this.burst(f.x, f.y, 14, FRUITS[f.l][3], 5, '#ffffff');
+    this.fs = this.fs.filter((f) => !f.gone);
+    this.say('한 번 봐줄게요!');
+    this.snd && sfx('shield');
+  },
+  /** 협동 판을 준비한다. 수박 미션은 큰 과일 몇 개를 깔고 시작한다(둘이 해도 시간 안에 될 만하게) */
+  setupCoop(mission, shared) {
+    this.rescue = 1;
+    if (mission.id !== 'melon') return;
+    for (const l of shared ? [9, 7] : [8]) {
+      const f = this.add(l, l === 7 ? this.W - RADIUS[l] - 4 : RADIUS[l] + 4, this.H - RADIUS[l]);
+      f.age = 3;
+      f.hit = true;
+    }
+  },
   /** 친구에게 과일 f를 보낸다. 아이템은 쓰지 않는다 */
   sendHelp(f) {
     if (this.dead || this.frozen || this.coolOf.help > 0 || !this.canPick(f, { key: 'help', min: 0, max: HELP.max })) return false;

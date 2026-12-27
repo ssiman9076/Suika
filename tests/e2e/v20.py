@@ -15,9 +15,7 @@ def start(A,B):
     B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=9000);A.click('#wGo');live(A);live(B)
 with Env() as E:
     N=E.page(init='/*tut*/');N.goto(U)
-    ck('처음에는 대전 네 가지만 보임',N.is_visible('#mAi') and not N.is_visible('#qDex') and not N.is_visible('#miniMenu'))
-    N.click('#more');ck('더 보기를 누르면 모두 보임',N.is_visible('#qDex') and N.is_visible('#miniMenu'))
-    N.reload();ck('다음에도 모두 보임',N.is_visible('#qDex'))
+    ck('첫 화면에 온라인·혼자·한 폰·컴퓨터·오목이 한눈에 보임',all(N.locator(x).bounding_box()['y']+20<844 for x in('#mOnline','#mSolo','#mLocal','#mAi','#mOmok')))
     N.click('#mSolo');ck('첫 놀이 방법은 4장',N.locator('#tutSteps>div').count()==4)
     # 컴퓨터전 줄다리기
     N.click('#tutOk');N.evaluate("showScreen('home');newSeries([3,1]);startGame('ai',{names:['나','컴'],lv:LEVELS[1]});0");live(N)
@@ -42,12 +40,12 @@ with Env() as E:
         v=[X.evaluate("tugNow()") for X in(P,Q)];ck(who+': 밧줄과 점수가 양쪽에서 맞음',abs(v[0]+v[1])<.1 and (v[0]>0)==(P.evaluate("game.me.score>game.rs")),v)
     # 끝까지 진행되고 두 폰의 결과가 같은지
     B.evaluate("game.me.score+=900;0");A.wait_for_selector('#end:not([hidden])',timeout=9000);B.wait_for_selector('#end:not([hidden])',timeout=9000);ck('이어한 판의 결과가 양쪽에서 같음','이겼' in B.inner_text('#eT') and '졌' in A.inner_text('#eT'))
-    A.click('#again');B.click('#again');start(A,B)
+    A.click('#toRoom');B.click('#toRoom');start(A,B)
     # 둘 다 새로고침
     fill(A,50);A.wait_for_timeout(900);A.reload();B.wait_for_timeout(300);B.reload();A.wait_for_function(GO,timeout=60000);B.wait_for_function(GO,timeout=60000);ck('둘 다 새로고침해도 이어짐',A.evaluate("match.round")==B.evaluate("match.round"))
     # 스스로 나가면 바로 끝난다
     B.click('#quit');A.wait_for_selector('#end:not([hidden])',timeout=9000);ck('나가기를 누르면 바로 끝나고 이어하기는 안 나옴','나갔' in A.inner_text('#eS') and B.evaluate("lastPlay(lastRoom()?.code)")is None)
-    B.context.close();A.click('#again');A.click('#wBack');A.click('#lBack');ck('스스로 나간 방은 다시 권하지 않음',not A.is_visible('#rejoin'))
+    B.context.close();A.wait_for_timeout(900);A.click('#toRoom');A.click('#wBack');A.click('#lBack');ck('스스로 나간 방은 다시 권하지 않음',not A.is_visible('#rejoin'))
     # 랜덤으로 고르기
     A.click('#mAi');A.click('[data-lv="0"]');A.click('.rnd[data-r=charList]');A.wait_for_timeout(1900);c=A.evaluate("[...$('charList').children].findIndex(b=>b.getAttribute('aria-pressed')==='true')");A.click('#cGo');live(A);ck('랜덤: 뽑힌 친구로 시작',A.evaluate("game.me.ch")==c>=0,c)
     A.evaluate("showScreen('lobby')");A.click('.rnd[data-r=myCh]');A.wait_for_timeout(1900);r=A.evaluate("[randCh,myChar,[...$('myCh').children].findIndex(b=>b.getAttribute('aria-pressed')==='true')]");A.click('#myCh [data-c="2"]');ck('랜덤: 로비에서 뽑고, 직접 고르면 꺼짐',r[0] and r[1]==r[2] and A.evaluate("!randCh&&myChar===2"),r)

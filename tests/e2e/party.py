@@ -30,7 +30,7 @@ with Env() as E:
         live(A);live(B);B.evaluate("game.me.dead=true");A.wait_for_timeout(1300)
         if A.is_visible('#end'):break
         A.wait_for_timeout(3600)
-    A.wait_for_selector('#end',state='visible');B.wait_for_selector('#end',state='visible');A.click('#again');B.click('#again')
+    A.wait_for_selector('#end',state='visible');B.wait_for_selector('#end',state='visible');A.click('#toRoom');B.click('#toRoom')
     # 4명으로 시작
     for P in G:P.click('#wRdy')
     A.wait_for_function("document.querySelector('#wGo').textContent.includes('4명')",timeout=9000);A.click('#wGo')
@@ -68,7 +68,7 @@ with Env() as E:
     e=[P.inner_text('#eT') for P in [A]+G];rk=[[x.split('\n') for x in [P.inner_text('#ranks')]] for P in [A,C]]
     ck('최후의 1인과 등수',e==['3등이에요','4등이에요','최후의 1인! 우승이에요','2등이에요'],e);shot(C,'end')
     # 다시 3명으로: 게임 중 한 명이 나가면 탈락 처리
-    for P in [A]+G:P.click('#again')
+    for P in [A]+G:P.click('#toRoom')
     for P in(B,C):P.click('#wRdy')
     A.wait_for_function("document.querySelector('#wGo').textContent.includes('3명')",timeout=9000);A.click('#wGo')
     for P in(A,B,C):live(P)

@@ -687,6 +687,7 @@ setInterval(() => {
 }, 15000);
 const hostRoom = (old) => {
   wins = [0, 0];
+  match.picked = false;
   Object.assign(match, {
     host: true,
     guests: [],
@@ -897,6 +898,14 @@ function roomGame() {
   const k = match.host ? match.gm : findPeer(match.to)?.presence.gm;
   return Object.hasOwn(MODES, k) ? k : 'suika';
 }
+/** 방장이 직접 고르지 않았는데 둘이 하는 놀이로 되어 있으면, 셋이 되거나 옛 버전 친구가 오면 클래식으로 바꿔 둔다 */
+function fitMode() {
+  const M = MODES[match.gm];
+  if (match.picked || view !== 'wait' || !M?.neo) return;
+  if (match.guests.length < M.max && !match.guests.some((id) => findPeer(id) && !(findPeer(id).presence.ver >= PROTO))) return;
+  match.gm = 'suika';
+  sendState({ gm: 'suika' });
+}
 /** 방장: 지금 고른 놀이를 시작할 수 없는 까닭. 없으면 빈 글자 */
 function startBlock(gm = match.gm) {
   const M = MODES[gm],
@@ -909,6 +918,7 @@ $('wGs').onclick = (e) => {
   const k = e.target.closest('[data-g]')?.dataset.g;
   if (!k || !match.host) return;
   match.gm = k;
+  match.picked = true;
   sendState({ gm: k });
   waitDraw();
 };
@@ -997,6 +1007,7 @@ function onPeers(ps) {
     for (const o of ps)
       if (!o.sameTab && o.presence.m === 'join' && o.presence.to === myId && !match.guests.includes(o.peer) && match.guests.length < PARTY_MAX - 1)
         match.guests = [...match.guests, o.peer];
+    fitMode();
     syncRoster();
   } else if (match.to) {
     const h = findPeer(match.to),

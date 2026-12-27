@@ -29,7 +29,7 @@ with Env() as E:
         for P,k in((first,0),(o,gap/1000)):P.evaluate(f"(()=>{{const g=game,h=setInterval(()=>{{if(g.t>={t+k}){{clearInterval(h);g.me.dead=true}}}},5)}})()")
         A.wait_for_timeout(5500);w=[P.evaluate("JSON.stringify(series.wins)") for P in(A,B)];res.append((('방장' if first is A else '친구')+f' 먼저 {gap}ms',w))
         if A.is_visible('#end'):
-            A.wait_for_timeout(500);A.click('#again');B.click('#again');A.wait_for_timeout(1500)
+            A.wait_for_timeout(500);A.click('#toRoom');B.click('#toRoom');A.wait_for_timeout(1500)
             if B.inner_text('#wRdy')=='준비 완료':B.click('#wRdy')
             A.wait_for_selector('#wGo:enabled',timeout=9000);A.click('#wGo')
     mir=all(eval(a)==eval(b)[::-1] for _,(a,b) in res);ck('동시·시간차 탈락에도 양쪽 판정이 같음',mir,res)

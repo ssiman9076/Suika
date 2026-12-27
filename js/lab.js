@@ -91,12 +91,13 @@ function drawLabBox() {
     el = $('labBox');
   el.hidden = !b || game.done;
   if (!b) return;
-  el.classList.toggle('up', two && b === game.op);
+  el.classList.toggle('up', !!two && b === game.op);
   const look = b.labLook(),
     s = b.labSel.got,
     key = s.map((f) => f.id + ':' + f.l + (f.gone ? 'x' : '')).join() + '|' + (look.r?.id || look.why) + '|' + look.warn + '|' + (game.mode === 'solo' ? '' : Math.ceil(b.labSel.left));
   if (el.dataset.k === key) return;
   el.dataset.k = key;
+  el.classList.toggle('wait', s.length < 2); // 고르는 동안에는 과일을 가리지 않게 작게
   const known = look.r && dexNow().lab[look.r.id];
   el.innerHTML = `<div class="mix"><i></i><b>+</b><i></i><b>=</b><i class="out${look.r ? '' : ' no'}"></i></div><p></p><small></small><div class="btns"><button class="alt" data-l="x">취소</button><button class="go" data-l="ok"${look.r ? '' : ' disabled'}>조합하기</button></div>`;
   const slot = el.querySelectorAll('.mix i');
@@ -140,7 +141,7 @@ function onDiscover(b, R) {
 function showFound({ art, name, tag, color, text, quick }) {
   document.querySelector('.found')?.remove();
   const e = document.createElement('div');
-  e.className = 'found' + (quick ? ' quick' : '');
+  e.className = 'found' + (quick ? ' brief' : '');
   e.style.setProperty('--c', color);
   e.setAttribute('role', 'dialog');
   e.innerHTML = `<div class="card"><small>새로운 발견!</small><canvas></canvas><em></em><b></b><p></p>${quick ? '' : '<button class="go">좋아요</button>'}</div>`;

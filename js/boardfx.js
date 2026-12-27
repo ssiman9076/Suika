@@ -121,7 +121,7 @@ function drawEnvFront(g, b) {
     const q = Math.min(1, E.at / 0.6, E.left / 0.6);
     g.save();
     if (E.k === 'beach') {
-      g.globalAlpha = 0.4 * q;
+      g.globalAlpha = 0.32 * q;
       const y0 = H * 0.45,
         f = g.createLinearGradient(0, y0, 0, H);
       f.addColorStop(0, '#5fd3ee');

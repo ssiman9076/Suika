@@ -14,8 +14,10 @@ def end(P):P.wait_for_selector('#end',state='visible',timeout=12000)
 with Env() as E:
     q=E.page(h=844,init="try{if(!localStorage.getItem('suika-best')){localStorage.setItem('suika-best','{\"solo\":1234}');localStorage.setItem('suika-rec','{\"옛친구\":{\"r\":[3,1,0],\"at\":1}}')}}catch{};")
     q.goto('http://localhost:8123/');q.wait_for_timeout(600);shot(q,'x_home')
-    ck('예전 기록이 그대로 보임','1234점' in q.inner_text('#records') and '옛친구' in q.inner_text('#records'))
+    q.click('#chip');q.wait_for_timeout(300)
+    ck('예전 기록이 그대로 보임','1,234점' in q.inner_text('#profile') and '옛친구' in q.inner_text('#profile'))
     ck('예전 기록으로 업적 인정',q.evaluate("!!prog.ach.s1000"))
+    ck('옛 저장값의 사본을 남김',q.evaluate("JSON.parse(store.get('fp-old').data['suika-best']).solo")==1234 and q.evaluate("store.get('suika-best').solo")==1234);q.click('#pfBack')
     # 오늘의 도전: 두 기기가 같은 순서
     q.click('#qDay');live(q);r=q.context.browser.new_context();a=q.evaluate("[game.me.cur,game.me.next,game.o.seed]");b=q.evaluate("(()=>{const s=(b)=>{const o=[];for(let i=0;i<30;i++)o.push(b.pick(),b.luckOf());return o.join()};return s(new Board(360,520,9,{solo:true,fair:true}))===s(new Board(360,520,9,{solo:true,fair:true}))})()")
     ck('오늘의 도전: 과일과 아이템 순서가 날짜로 정해짐',b and a[2]==q.evaluate("daySeed(dayKey())"),a);r.close()
@@ -50,7 +52,7 @@ with Env() as E:
         if A.is_visible('#end'):break
         A.wait_for_timeout(3600)
     end(A);end(B);co=[P.evaluate(f"JSON.stringify(store.get('suika-rec',{{}})['{n}'].co)") for P,n in((A,'바다'),(B,'하늘'))];ck('함께 미션: 두 사람 기록이 같음',co[0]==co[1] and '"l":4' in co[0],co)
-    ck('진 쪽은 복수전 신청',B.inner_text('#again')=='복수전 신청하기');shot(B,'x_lose');B.click('#again');A.click('#again');A.wait_for_timeout(900);rv='복수전 신청!' in A.inner_text('#duo');B.click('#wRdy');A.wait_for_timeout(900);shot(A,'x_wait');ck('복수전 신청이 상대에게 보이고, 준비하면 시작 가능',rv and A.is_enabled('#wGo'))
+    ck('진 쪽은 복수전 신청',B.inner_text('#again')=='복수전 하기');shot(B,'x_lose');B.click('#toRoom');A.click('#toRoom');A.wait_for_timeout(900);rv='복수전 신청!' in A.inner_text('#duo');B.click('#wRdy');A.wait_for_timeout(900);shot(A,'x_wait');ck('복수전 신청이 상대에게 보이고, 준비하면 시작 가능',rv and A.is_enabled('#wGo'))
     A.click('#wGo');live(A);live(B);A.click('.emo');shot(A,'x_emo');A.click('[data-e="6"]');B.wait_for_timeout(600);ck('새 이모티콘이 상대에게 보임','좋아해' in B.inner_text('#bub1'))
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

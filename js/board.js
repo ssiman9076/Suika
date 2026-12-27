@@ -875,6 +875,7 @@ class Board {
     if (this.demo) return;
     const up = this.fs.some((f) => f.age > 1.2 && f.y - f.r < this.line && Math.abs(f.vy) < 120);
     this.over = up && !(this.guard > 0) ? this.over + dt : Math.max(0, this.over - dt * 2);
+    if (this.over > 2 && this.rescue > 0) return this.useRescue();
     if (this.over > 2) {
       this.dead = true;
       this.snd && sfx('hit', { rate: 0.6 });

@@ -49,6 +49,7 @@ function startCoop(kind, net, o = {}) {
   if (op) op.frozen = true;
   series = { wins: [0, 0], n: 1, chars };
   const M = missionOf(o.mission);
+  for (const b of [me, op]) b?.setupCoop(M, kind === 'coop');
   game = {
     mode: 'coop', kind, net, two, me, op, o: { ...o, mission: M.id }, names,
     t: -3, t0: Date.now() + 3000, acc: 0, remote: [], rs: 0, ra: 0, rx: 0, re: 0, xs: [], em: null, done: false, last: null, limit: Infinity,
@@ -276,7 +277,7 @@ function netCoop(now, force) {
       if (p.cc) c.his = { s: p.cc[0], p: p.cc[1], w: p.cc[2], c: p.cc[3] };
       c.hisDead = !!p.d;
       g.rs = c.his?.s | 0;
-      if (Array.isArray(p.rq) && p.rq[0] > c.asked && p.rq[1] >= 0 && p.rq[1] <= HELP.max) (c.asked = +p.rq[0]), (c.want = { id: +p.rq[0], l: p.rq[1] | 0, at: now }), b.say('과일을 부탁했어요!'), sfx('item');
+      if (Array.isArray(p.rq) && p.rq[0] > c.asked && p.rq[1] >= 0 && p.rq[1] <= HELP.max) (c.asked = +p.rq[0]), (c.want = { id: +p.rq[0], l: p.rq[1] | 0, at: now }), b.say('친구의 부탁!'), sfx('item');
       if (Array.isArray(p.ra) && c.ask && p.ra[0] === c.ask.id) {
         if (!p.ra[1]) b.label(b.W / 2, b.line + 60, '친구가 지금은 어렵대요');
         c.ask = null;

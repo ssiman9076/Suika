@@ -35,6 +35,7 @@ function placePerch(area, w, h) {
     size = Math.min(76, gap + 8),
     on = game.mode !== 'local' && !game.two && gap >= 48;
   $('a1').classList.toggle('perched', on);
+  $('game').classList.toggle('pch', on); // 판 위에 친구가 앉아 있으면 막대의 얼굴은 빼고 이름을 넓게
   $('a1').classList.toggle('tugging', tugOn());
   // 판을 받치는 나무 받침
   const base = $('base');

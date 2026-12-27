@@ -90,6 +90,7 @@ function drawPickBar() {
   el.hidden = !b || g.done;
   if (!b) return;
   el.classList.toggle('up', b === g.op);
+  document.querySelector('.tip2')?.remove();
   const s = b.sel;
   setText('pickT', s ? SKILLS[s.t].ask[s.got.length] : '친구에게 보낼 과일을 눌러요');
   setText('pickS', s ? Math.max(0, Math.ceil(s.left)) + '초' : '');

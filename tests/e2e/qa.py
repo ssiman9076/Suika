@@ -78,7 +78,7 @@ with Env() as E:
             A.wait_for_timeout(3600)
         A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
         recs.append((A.inner_text('#eT'),B.inner_text('#eT'),A.evaluate('series.wins')))
-        A.wait_for_timeout(500);A.click('#again');B.click('#again');go(A,B);live(A);live(B)
+        A.wait_for_timeout(500);A.click('#toRoom');B.click('#toRoom');go(A,B);live(A);live(B)
     fr=A.evaluate("friendRecord(game.names[1])")
     rec(9,'게임을 연속으로 여러 판 플레이하기',all(a=='이겼어요!' and b=='아쉽게 졌어요' and w==[2,0] for a,b,w in recs) and fr[0]>=3,f'3판 2선승 경기를 세 번 연속: {recs}, 방장 쪽 전적 {fr}')
     # 8 끊겼다 복구
@@ -102,7 +102,7 @@ with Env() as E:
         if A.is_visible('#end'):break
         A.wait_for_timeout(3600)
     A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
-    A.click('#again');B.click('#again');A.wait_for_timeout(1200)
+    A.click('#toRoom');B.click('#toRoom');A.wait_for_timeout(1200)
     again=[A.evaluate('view'),B.evaluate('view'),A.is_disabled('#wGo'),B.inner_text('#wRdy')]
     rec(13,'친구가 과일을 고르고 준비해야 시작',before[0] and not started_early and after=='준비 완료' and chs==[[1,2],[2,1]] and again==['wait','wait',True,'준비 완료'],
         f'준비 전 시작 버튼 잠김 {before}, 억지로 시작해도 안 됨 {not started_early}, 준비 뒤 "{after}" → 시작, 과일 친구 방장 {chs[0]} / 친구 {chs[1]}, 경기 뒤 둘 다 대기실·다시 준비 필요 {again}')
