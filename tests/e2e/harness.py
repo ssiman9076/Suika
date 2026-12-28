@@ -35,6 +35,7 @@ def lib(r):
     r.abort()
 class Env:
     def __enter__(s):
+        import fcntl;s.lk=open('/tmp/fp-e2e.lock','w');fcntl.flock(s.lk,fcntl.LOCK_EX) # 포트를 같이 쓰므로 한 번에 하나만
         s.pr=[subprocess.Popen([NM+'.bin/peerjs','--port','9000','--host','127.0.0.1'],cwd=ROOT,stdout=-3,stderr=-3),
               subprocess.Popen(['node',os.path.join(HERE,'broker.js')],cwd=ROOT),
               subprocess.Popen(['python3','-m','http.server','8123','-d',ROOT],stderr=-3,stdout=-3)]
@@ -47,4 +48,5 @@ class Env:
         q=c.new_page();q.on('pageerror',lambda e:s.errs.append(str(e)));q.on('console',lambda m:m.type=='error' and 'net::' not in m.text and 'Failed to load' not in m.text and s.errs.append(m.text));return q
     def __exit__(s,*a):
         s.b.close();s.p.stop()
-        for x in s.pr:x.terminate()
+        for x in s.pr:x.terminate();x.wait()
+        s.lk.close()
