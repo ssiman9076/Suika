@@ -1,2 +1,2 @@
 // 테스트용 MQTT 중계 서버(웹소켓, 8884번)
-const a=require('aedes')(),h=require('http').createServer(),W=require('ws');new W.Server({server:h}).on('connection',(s,q)=>a.handle(W.createWebSocketStream(s),q));h.listen(8884,'127.0.0.1')
+const D=+process.env.RELAY_DELAY||0,J=+process.env.RELAY_JITTER||0;const a=require('aedes')({authorizeForward:(c,p)=>p});if(D||J){const pub=a.authorizePublish;a.authorizePublish=(c,p,cb)=>setTimeout(()=>cb(null),D+Math.random()*J)};const h=require('http').createServer(),W=require('ws');new W.Server({server:h}).on('connection',(s,q)=>a.handle(W.createWebSocketStream(s),q));h.listen(8884,'127.0.0.1')

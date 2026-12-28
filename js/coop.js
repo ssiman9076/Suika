@@ -453,6 +453,30 @@ function drawWant() {
 $('wantY').onclick = () => coopAnswer(true);
 $('wantX').onclick = () => coopAnswer(false);
 
+/* ---------- 마음 전하기 ---------- */
+// 응원, 고마워, 미안해. 판을 가리지 않게 위쪽 띠의 단추로 열고, 2초에 한 번만 보낸다
+{
+  const b = document.createElement('button');
+  b.id = 'coEmo';
+  b.setAttribute('aria-label', '마음 전하기');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500s-7.500-4.600-7.500-10A4.300 4.300 0 0 1 12 7.600a4.300 4.300 0 0 1 7.500 2.900c0 5.400-7.500 10-7.500 10z"/></svg>';
+  $('coTop').append(b);
+  b.onclick = () => {
+    const x = $('ebox');
+    x.hidden = !x.hidden;
+    if (!x.hidden) x.querySelectorAll('canvas').forEach((c, j) => drawIcon(c, EMOTES[j][0], { m: EMOTES[j][1] }));
+  };
+  let at = 0;
+  $('ebox').addEventListener('click', (e) => {
+    const k = e.target.closest('[data-e]')?.dataset.e,
+      g = game;
+    if (k == null || !g?.co || Date.now() - at < 2000) return;
+    at = Date.now();
+    if (g.net === 'online') sendState({ e: (g.em = [(g.em?.[0] || 0) + 1, +k]) }), peerLink.flush();
+    else if (g.net === 'ai') setTimeout(() => game === g && !g.done && showBubble('bub1', [7, 6, 3][(Math.random() * 3) | 0]), 900);
+  });
+}
+
 /* ---------- 결과 ---------- */
 function finishCoop(ph, why = '') {
   const g = game;

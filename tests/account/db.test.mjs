@@ -10,7 +10,7 @@ before(async () => {
 });
 after(() => D?.db.close());
 
-const TABLES = ['profiles', 'private_profiles', 'friend_requests', 'friendships', 'blocks', 'couples', 'presence', 'room_invites', 'matches', 'match_reports', 'discoveries', 'guest_imports', 'saves', 'save_backups', 'rate_counters'];
+const TABLES = ['profiles', 'private_profiles', 'friend_requests', 'friendships', 'blocks', 'couples', 'presence', 'room_invites', 'matches', 'match_reports', 'discoveries', 'guest_imports', 'saves', 'save_backups', 'rate_counters', 'save_history', 'wallet_ledger', 'self_stats', 'couple_villages', 'coop_reports', 'account_deletions'];
 const p = (u) => ({ p_public_id: u.pub });
 const code = async (promise) => {
   const r = await promise;

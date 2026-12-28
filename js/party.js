@@ -99,6 +99,7 @@ function readParty() {
     const h = findPeer(match.to)?.presence;
     if (h && h.round === match.round && Array.isArray(h.out)) {
       game.out = h.out;
+      syncClock(h);
       if (isOut(myId)) game.me.dead = true;
     }
   }
@@ -168,6 +169,7 @@ function tickParty(now) {
     const st = { g: match.round, s: b.score, b: b.pack(), at: game.at, x: game.xs, v: b.fever > 0 ? 1 : null, d: b.dead ? 1 : null, st: foeWire(b) };
     if (match.host) {
       st.out = game.out;
+      st.ht = game.holdTo > now ? null : +game.t.toFixed(2);
       st.rl = {};
       for (const o of game.party) {
         const p = findPeer(o.id)?.presence;

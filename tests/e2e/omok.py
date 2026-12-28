@@ -27,6 +27,30 @@ with Env() as E:
         q.wait_for_function("omokMine()>=0",timeout=9000);c=q.evaluate("omokBoard(mini.log).indexOf(-1)");put(q,c%13,c//13)
     q.wait_for_function("mini.log.length>=6",timeout=9000);ck('오목: 컴퓨터가 번갈아 둠',True,q.evaluate("mini.log.length"));q.click('#mQuit');q.click('#mhBack')
     q.context.close()
+    # 판 모양, 미리 보기 끄기, 판 밖에서 떼기, 두 손가락, 이어하기, 비김
+    q=E.page(320,568,scale=2);q.goto('http://localhost:8123/');q.click('#mOmok');q.click('#mhM [data-m=local]');live(q)
+    q.evaluate("""window.pt=(n,x,y,id=7)=>{const r=$('mc').getBoundingClientRect(),k=r.width/13;$('ma').dispatchEvent(new PointerEvent(n,{pointerId:id,pointerType:'touch',clientX:r.left+x*k,clientY:r.top+y*k,bubbles:true,cancelable:true}))};0""")
+    names=[]
+    for i in range(4):names.append(q.evaluate("JSON.parse(localStorage.getItem('fp-omok-theme')||'\"wood\"')"));q.wait_for_timeout(150);shot(q,'theme-'+names[-1]);q.click('#mSkin')
+    ck('오목: 판 모양 네 가지가 돌아가며 저장됨',names==['wood','farm','night','winter'] and q.evaluate("localStorage.getItem('fp-omok-theme')")=='"wood"',names)
+    q.evaluate("pt('pointerdown',5.4,5.5)");a=q.evaluate("mini.pick");q.evaluate("pt('pointerdown',2.5,2.5,8);pt('pointermove',2.5,2.5,8)");b=q.evaluate("mini.pick");q.wait_for_timeout(100);shot(q,'loupe320')
+    q.evaluate("pt('pointermove',-2,5.5);pt('pointerup',-2,5.5)");ck('오목: 둘째 손가락은 무시, 판 밖에서 떼면 취소',a==b==5*13+5 and q.evaluate("mini.pick")==-1 and q.evaluate("mini.log.length")==0,[a,b])
+    q.evaluate("pt('pointerdown',5.4,5.5);pt('pointerup',5.4,5.5)");q.wait_for_timeout(150);ck('오목: 확인을 켜면 떼어도 놓이지 않음',q.evaluate("mini.log.length")==0 and q.is_enabled('#mGo'));q.click('#mGo')
+    q.evaluate("OPT.omokConfirm=false;mini.putAt=0;pt('pointerdown',6.5,5.5)");ck('오목: 확인을 끄면 떼기 전에는 안 놓임',q.evaluate("mini.log.length")==1);q.evaluate("pt('pointerup',6.5,5.5);pt('pointerdown',8.5,8.5);pt('pointerup',8.5,8.5)");ck('오목: 떼면 놓이고, 두 번 톡톡은 한 번만',q.evaluate("mini.log.join()")==f"{(5*13+5)*4},{(5*13+6)*4+1}",q.evaluate("mini.log.join()"))
+    q.wait_for_timeout(350);q.evaluate("pt('pointerdown',7.5,7.5);pt('pointercancel',7.5,7.5);pt('pointerdown',7.5,7.5);pt('pointermove',7.5,-3);pt('pointerup',7.5,-3)");ck('오목: 끊기거나 밖에서 떼면 안 놓임',q.evaluate("mini.log.length")==2)
+    q.evaluate("OPT.omokConfirm=true");s1=q.evaluate("JSON.stringify(omokSave())");q.evaluate("showScreen('home')");ck('오목 이어하기: 판을 되살리고 이어 둠',q.evaluate("omokSave()")is None and q.evaluate("s=>omokRestore(JSON.parse(s))",s1) and q.evaluate("mini.live&&mini.log.length")==2 and q.evaluate("JSON.stringify(omokSave()).replace(/,.left.*/,'')")==s1.split(',"left')[0]);put(q,8,8);ck('오목 이어하기: 이어서 놓임',q.evaluate("mini.log.length")==3)
+    ck('오목 이어하기: 망가진 값은 무시',q.evaluate("omokRestore({v:1})")==False and q.evaluate("mini.log.length")==3)
+    # 다섯이 안 나오게 판을 채워 비김 화면
+    q.evaluate("(()=>{const b=[];for(let i=0;i<169;i++){const x=i%13,y=i/13|0;b.push(((x>>1)+y)&1)}const z=[[],[]];b.forEach((p,i)=>z[p].push(i));const l=[];mini.log=[];let t=0;while(z[t].length){l.push(z[t].pop()*4+t);t^=1}window.rest=[...z[0],...z[1]];for(const i of rest)l.push(i*4+(b[i]));mini.log=l})()")
+    end(q);q.wait_for_timeout(500);shot(q,'draw');ck('오목: 판이 차면 비김',q.inner_text('#eT')=='비겼어요',q.inner_text('#eS'));q.click('#again');live(q);ck('오목: 비긴 뒤 한 판 더',q.evaluate("mini.log.length")==0)
+    # 컴퓨터가 생각하는 동안 화면이 멈추지 않는지(어려움, 6배 느린 기기 흉내)
+    q.click('#mQuit');q.click('#mhM [data-m=ai2]');live(q);q.context.new_cdp_session(q).send('Emulation.setCPUThrottlingRate',{'rate':6})
+    q.evaluate("(()=>{const f=omokThink;window.runs=[];window.tot=[];omokThink=(...a)=>{const t=f(...a),r=t.run;t.run=(ms)=>{if(t.done)return true;const s=performance.now(),d=r(ms);runs.push(performance.now()-s);if(d)tot.push(t.info.used);return d};return t}})()")
+    for i in range(6):
+        q.wait_for_function("mini.done||omokMine()>=0",timeout=15000)
+        if q.evaluate("mini.done"):break
+        q.evaluate("omokPut(omokMove(omokBoard(mini.log),0,[1],1),0)")
+    q.wait_for_function("mini.done||omokMine()>=0",timeout=15000);r=q.evaluate("[Math.max(...runs),runs.sort((a,b)=>a-b)[runs.length>>1],Math.max(...tot),runs.length]");ck('오목: 6배 느린 기기에서도 조금씩 나눠 생각',r[1]<25 and r[3]>6,'조각 최대 %.1f, 중앙 %.1f, 한 수 합계 최대 %.0fms, %d조각'%tuple(r));q.context.close()
     q=E.page(h=844,scale=2);q.goto('http://localhost:8123/');q.click('#mOmok');q.click('#mhM [data-m=local]');live(q);r=q.locator('#mc').bounding_box();k=r['width']/13
     q.evaluate("(([x,y])=>{const o={pointerId:7,pointerType:'touch',bubbles:true,cancelable:true};$('ma').dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:x,clientY:y}));$('ma').dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x+60,clientY:y+30}))})",[r['x']+6.5*k,r['y']+6.5*k]);q.wait_for_timeout(200);shot(q,'loupe');ck('오목: 손가락을 끌면 놓을 자리가 따라오고 돋보기가 뜸',q.evaluate("!!mini.touch&&mini.pick>=0"));q.context.close()
     # 온라인: 4명 한 방(친구3은 중계로만 연결)
@@ -54,6 +78,9 @@ with Env() as E:
     ck('오목 온라인: 상대별 전적은 둘이 할 때만',A.evaluate("Object.keys(omokRecords().r).length")==0)
     for P in(C,D):P.click('#leave')
     A.wait_for_timeout(800);r0=A.evaluate("match.round");B.click('#again');A.wait_for_timeout(400);A.click('#again');A.wait_for_function(f"match.round=={r0+1}",timeout=9000);live(A);live(B);ck('오목: 결과에서 바로 재대결',A.evaluate("mini.seats.length")==2)
+    # 상대가 끊긴 동안에는 시간이 멈추고 대신 두지 않는다
+    r=A.evaluate("(()=>{const n=Date.now();mini.turnAt=n-29000;match.gone=n-4000;omokNet(n);const a=n-mini.turnAt;omokNet(n+60000);const b=n+60000-mini.turnAt,c=mini.log.length,k=OMOK_TURN;omokBar();const t=$('mSay').hidden?'':$('mSay').textContent;match.gone=0;miniSentAt=0;mini.heldAt=0;mini.turnAt=Date.now();return[a,b,c,t]})()")
+    ck('오목: 끊긴 동안 시간이 멈춤',r==[25000,25000,0,'다시 연결하고 있어요'],r)
     # 엉뚱한 입력: 남의 차례, 이미 둔 자리
     f=A.evaluate("mini.first");F,S=(A,B) if f==0 else (B,A);ck('오목: 남의 차례에는 못 둠',S.evaluate("omokPut(5,mini.my)")==False and S.evaluate("mini.log.length")==0)
     for i in range(4):put(F,2+i,2);put(S,2+i,4)

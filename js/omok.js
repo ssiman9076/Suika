@@ -3,14 +3,8 @@
  * 온라인은 대전과 같은 방을 쓴다. 방장의 기록(log)이 기준이고, 친구는 자기 차례에 한 수를 덧붙여 보낸다
  */
 const OMOK_TURN = 30; // 온라인에서 한 번 두는 시간(초)
+const OMOK_SLICE = 5; // 컴퓨터가 한 프레임에 생각하는 시간(ms)
 const OMOK_AI = ['느긋한 블루베리', '꾸준한 귤', '매서운 수박'];
-/** 자리마다 바탕색이 다르다: 먼저 두는 자리는 진하고 다음 자리는 밝다. 어떤 과일을 골라도 누구 돌인지 헷갈리지 않는다 */
-const OMOK_SEAT = [
-  { bg: '#3a3550', edge: '#221e33', dot: '#fff' },
-  { bg: '#fffaf0', edge: '#d9c6a4', dot: '#3a3550' },
-  { bg: '#8fd6a0', edge: '#3f9a5c', dot: '#fff' },
-  { bg: '#ffb3a7', edge: '#d8604f', dot: '#fff' },
-];
 let mini = null;
 
 /* ---------- 상대별 전적 ---------- */
@@ -38,6 +32,7 @@ function startOmok(mode, o) {
   const seed = o.seed ?? (Math.random() * 1e9) | 0,
     n = o.seats.length;
   showScreen('mplay');
+  omokTables(); // 컴퓨터가 읽을 모양표는 준비 시간에 미리 만든다
   // 같은 과일 친구를 고른 사람이 있어도 돌이 구별되도록 겹치지 않게 바꾼다(자리 순서대로)
   const used = new Set(),
     seats = o.seats.map((q) => {
@@ -55,6 +50,9 @@ function startOmok(mode, o) {
     out: [], // 나간 사람의 자리번호
     log: [], first: mode === 'online' ? (o.first ?? seed) % n : o.first ?? 0, pick: -1, turnAt: 0, win: null,
     touch: null, // 손가락을 대고 있는 자리(돋보기)
+    think: null, // 컴퓨터가 생각하는 중
+    note: null, // 잠깐 보여 주는 안내
+    shown: '', // 마지막으로 그린 모습(달라진 것이 없으면 다시 그리지 않는다)
   };
   $('mT').textContent = '';
   $('mSay').hidden = true;
@@ -62,12 +60,48 @@ function startOmok(mode, o) {
   seats.forEach((q, i) => {
     const e = $('mriv').children[i];
     drawChar(e.querySelector('canvas'), q.c, 0);
-    e.querySelector('p').textContent = q.n + (mode === 'online' && i === mini.my ? ' (나)' : '');
     e.style.setProperty('--c', OMOK_SEAT[i].edge);
     e.style.setProperty('--s', OMOK_SEAT[i].bg);
   });
+  nameOmok();
+  drawOmokTheme();
   sfx('round');
 }
+
+const nameOmok = () => mini.seats.forEach((q, i) => ($('mriv').children[i].querySelector('p').textContent = q.n + (mini.mode === 'online' && i === mini.my ? ' (나)' : '')));
+
+/* ---------- 이어하기 ---------- */
+/** 진행 중인 판을 JSON으로 옮길 수 있는 값으로. 판이 없거나 끝났으면 null */
+function omokSave() {
+  return mini && !mini.done ? omokPack(mini, Date.now(), OMOK_TURN) : null;
+}
+/**
+ * omokSave의 값으로 화면을 다시 만들고 바로 이어 간다. 규칙에 맞지 않는 값이면 아무것도 하지 않고 false.
+ * 온라인: 방의 자리표(match.seats, match.seat)가 있으면 새 주소와 내 자리는 그것을 따른다
+ */
+function omokRestore(snap) {
+  const s = omokUnpack(snap, OMOK_TURN),
+    now = Date.now();
+  if (!s) return false;
+  const online = s.mode === 'online',
+    room = online && Array.isArray(match.seats) && match.seats.length === s.seats.length ? match.seats : null,
+    seats = s.seats.map((q, i) => ({ ...q, id: room?.[i]?.id ?? q.id })),
+    at = seats.findIndex((q) => q.id === peerLink.id);
+  startOmok(s.mode, { seats, seed: s.seed, first: s.first, ...(s.lv != null && { lv: s.lv }) });
+  const M = mini,
+    e = s.log.at(-1);
+  Object.assign(M, {
+    log: s.log, out: s.out, left: new Set(s.out.map((i) => seats[i].id)), t: 0.001, t0: now - 1, live: true,
+    my: !online ? s.my : room && Number.isInteger(match.seat) && seats[match.seat] ? match.seat : at >= 0 ? at : s.my,
+    turnAt: online ? now - (OMOK_TURN - s.left) * 1000 : now,
+    win: e == null ? null : omokLine(omokBoard(s.log), e),
+  });
+  nameOmok();
+  $('mCnt').hidden = true;
+  return true;
+}
+/** 방금 둔 수로 이어진 다섯 돌(줄의 한쪽 끝부터), 없으면 null */
+const omokLine = (b, e) => omokWin(b, e >> 2, e & 3)?.sort((x, y) => x - y) ?? null;
 
 /* ---------- 온라인 ---------- */
 /** 방장: 준비된 친구들과 시작한다 */
@@ -79,12 +113,13 @@ function hostStartOmok() {
   match.gone = 0;
   const seed = (Math.random() * 1e9) | 0,
     seats = [{ id: peerLink.id, n: myNick(), c: myChar }, ...ids.map((id) => ({ id, n: nickOf(findPeer(id)), c: charOf(findPeer(id).presence) }))];
-  sendState({ round: match.round, seats, seed, gm: 'omok', pl: 1, res: null, out: null, rl: null, ms: null, mrl: null, mout: null, mres: null });
+  sendState({ round: match.round, ...setSeats(seats), seed, gm: 'omok', pl: 1, res: null, out: null, rl: null, ms: null, mrl: null, mout: null, mres: null });
   startOmok('online', { seats, seed });
 }
 /** 친구: 방장이 시작한 오목에 들어간다 */
 function guestStartOmok(p, seats, r) {
   match.round = r;
+  Object.assign(match, { seats, seat: seats.findIndex((q) => q?.id === peerLink.id), marks: p.wm || [] });
   sendState({ rdy: false, ms: null });
   startOmok('online', {
     seed: p.seed | 0,
@@ -102,6 +137,9 @@ function omokNet(now) {
     const st = host || q.id === match.to ? findPeer(q.id)?.presence.ms : null;
     if (st && st.r === match.round) M.rem[q.id] = st;
   });
+  // 끊긴 동안은 시간을 멈춘다: 멈춘 만큼 차례가 시작된 때를 뒤로 민다
+  if (match.gone && M.live && M.turnAt) M.turnAt += Math.max(0, now - (M.heldAt || Math.max(match.gone, M.turnAt)));
+  M.heldAt = match.gone ? now : 0;
   if (host) M.out = M.seats.map((q, i) => (M.left.has(q.id) ? i : -1)).filter((i) => i >= 0);
   else if (hp?.round === match.round && Array.isArray(hp.mout)) M.out = hp.mout;
   omokSync(now);
@@ -125,7 +163,7 @@ function omokNet(now) {
       if (Array.isArray(hp.ms?.log)) M.log = hp.ms.log;
       return finishOmok(hp.mres);
     }
-    if (match.gone && now - match.gone > GRACE) abortMini('방장과 연결이 너무 오래 끊겼어요');
+    if (match.gone && now - match.gone > GRACE_GAME) abortMini('방장과 연결이 너무 오래 끊겼어요');
   }
 }
 /** 끝났으면 순위를, 아니면 null. rank는 1등부터의 자리번호 */
@@ -154,7 +192,7 @@ function omokSync(now) {
     // 시간이 지나면 대신 둔다(친구에게는 전달 시간을 조금 더 준다)
     const b = omokBoard(M.log),
       who = omokTurn(M.log, M.seats.length, M.first, M.out);
-    if (M.live && M.turnAt && now - M.turnAt > (OMOK_TURN + (who === M.my ? 0 : 1.5)) * 1000)
+    if (!match.gone && M.live && M.turnAt && now - M.turnAt > (OMOK_TURN + (who === M.my ? 0 : 1.5)) * 1000)
       omokPut(omokMove(b, who, M.seats.map((_, i) => i).filter((i) => i !== who), 0), who);
   } else {
     const H = M.rem[match.to]?.log;
@@ -181,6 +219,8 @@ function finishOmok(res, why = '') {
     mine = pos === 1 || M.mode === 'local',
     w = rank && M.seats[rank[0]],
     five = rank && !res.tie && M.log.length && omokWin(omokBoard(M.log), M.log.at(-1) >> 2, rank[0]);
+  M.rank = rank;
+  M.tie = !!res.tie;
   let title,
     sub = why;
   if (!rank) title = '승부를 못 냈어요';
@@ -199,18 +239,64 @@ function finishOmok(res, why = '') {
   $('share').hidden = $('cer').hidden = $('ranks').hidden = true;
   $('eC').hidden = false;
   drawRematch(M.mode);
+  // 위쪽 얼굴도 기뻐하거나 시무룩해진다
+  if (rank)
+    M.seats.forEach((q, i) => {
+      const c = $('mriv').children[i].querySelector('canvas'),
+        won = !!res.tie || i === rank[0];
+      drawChar(c, q.c, res.tie ? 1 : won ? 7 : 3);
+      omokPose(c, q.c, won);
+    });
   setTimeout(
     () => {
       if (mini !== M) return;
       jingle(!rank || res.tie ? 'draw' : mine ? 'win' : 'lose');
       $('end').hidden = false;
       if (mine && rank && !res.tie) confetti();
-      if (rank && !res.tie) drawChar($('eC'), w.c, 1);
-      else drawIcon($('eC'), 4, { m: 0 });
+      if (!rank) drawIcon($('eC'), 4, { m: 0 });
+      else if (n > 2 && !res.tie) drawChar($('eC'), w.c, 7), omokPose($('eC'), w.c, true);
+      else if (n > 2) drawIcon($('eC'), 4, { m: 1 });
+      else {
+        // 이긴 친구는 저마다의 몸짓으로 기뻐하고, 진 친구는 훌쩍. 비기면 둘 다 폴짝
+        $('eC').hidden = true;
+        $('cer').hidden = false;
+        M.seats.forEach((q, i) => {
+          const c = $('cer').children[i],
+            won = !!res.tie || i === rank[0];
+          c.className = won ? 'win' : 'lose';
+          drawChar(c, q.c, res.tie ? 1 : won ? 7 : 3);
+          omokPose(c, q.c, won);
+        });
+      }
       $('again').focus();
     },
     five ? 1900 : 900,
   );
+}
+/** 과일 친구마다 다른 기쁨과 아쉬움의 몸짓 */
+const OMOK_JOY = [
+  ['translateY(0) scale(1.1,.88)', 'translateY(-16px) scale(.95,1.06)', 'translateY(0) scale(1.12,.86)'], // 수박대장: 쿵쿵 뛰기
+  ['scale(.94) rotate(-10deg)', 'scale(1.12) rotate(10deg)', 'scale(.94) rotate(-10deg)'], // 귤폭탄: 들썩들썩
+  ['translateY(0) rotate(0)', 'translate(5px,-12px) rotate(14deg)', 'translateY(0) rotate(0)'], // 자두기사: 칼을 치켜들듯
+  ['translate(-7px,-3px) rotate(-7deg)', 'translate(0,-13px)', 'translate(7px,-3px) rotate(7deg)', 'translate(0,-13px)', 'translate(-7px,-3px) rotate(-7deg)'], // 복숭아요정: 하늘하늘
+  ['rotate(0) scale(1)', 'rotate(180deg) scale(1.08)', 'rotate(360deg) scale(1)', 'rotate(360deg) scale(1)'], // 사과마법사: 빙그르르
+  ['scale(1)', 'scale(1.12,1.06)', 'scale(1.12,1.06)', 'scale(1)'], // 멜론경비: 가슴 펴기
+  ['translateX(-12px) rotate(-9deg)', 'translateX(12px) rotate(9deg)', 'translateX(-12px) rotate(-9deg)'], // 블루베리닌자: 좌우로 휙휙
+  ['translateY(0) rotate(-12deg)', 'translateY(-10px) rotate(0)', 'translateY(0) rotate(12deg)', 'translateY(-10px) rotate(0)', 'translateY(0) rotate(-12deg)'], // 체리셰프: 까딱까딱
+];
+const OMOK_SOB = [
+  ['scale(1.05,.93)', 'scale(1.1,.87) translateY(2px)', 'scale(1.05,.93)'],
+  ['rotate(-4deg)', 'rotate(4deg)', 'rotate(-4deg)'],
+  ['rotate(9deg)', 'rotate(13deg) translateY(2px)', 'rotate(9deg)'],
+  ['translateY(0)', 'translateY(5px) scale(.96)', 'translateY(0)'],
+];
+function omokPose(c, ch, won) {
+  for (const a of c.getAnimations?.() || []) if (!a.animationName) a.cancel();
+  const M = mini;
+  if (reducedMotion.matches || !c.animate) return;
+  const a = c.animate({ transform: won ? OMOK_JOY[ch % 8] : OMOK_SOB[ch % 4] }, { duration: won ? 760 + (ch % 3) * 90 : 1700, iterations: 24, easing: 'ease-in-out' });
+  // 같은 그림 자리를 다른 놀이도 쓰므로 이 판이 끝나면 거둔다
+  const watch = setInterval(() => (mini !== M || a.playState === 'finished') && (a.cancel(), clearInterval(watch)), 300);
 }
 function miniAgain() {
   const M = mini;
@@ -234,14 +320,11 @@ function omokPut(cell, p) {
   M.touch = null;
   M.putAt = performance.now();
   M.turnAt = Date.now();
-  sfx('drop', { rate: 0.8 + p * 0.15 });
-  sfx('thud', { rate: 1.3, vol: 0.5 });
+  M.think = null;
+  sfx('stone', { rate: 0.92 + p * 0.1 });
   buzz(12);
-  const w = omokWin(omokBoard(M.log), cell, p);
-  if (w) {
-    M.win = w;
-    sfx('fever');
-  }
+  M.win = omokLine(omokBoard(M.log), cell * 4 + p);
+  if (M.win) sfx('fever');
   return true;
 }
 /** 지금 이 기기에서 둘 수 있는 자리번호, 아니면 -1 */
@@ -255,27 +338,41 @@ $('mGo').onclick = () => {
   const p = omokMine();
   if (p >= 0 && mini.pick >= 0) omokPut(mini.pick, p);
 };
-/** 누르고 움직이면 놓을 자리가 따라오고, 손가락에 가린 자리는 돋보기로 보인다 */
-const omokAim = (e) => {
+/** '여기에 두기'로 한 번 더 확인하는지. 꺼져 있으면 손을 떼는 순간 놓인다 */
+const omokAsk = () => OPT.omokConfirm !== false;
+/** 누르고 움직이면 놓을 자리가 따라오고, 손가락에 가린 자리는 돋보기로 보인다. 판 밖으로 나가면 고른 것이 풀린다 */
+const omokAim = (e, fresh) => {
   const r = $('mc').getBoundingClientRect(),
-    k = r.width / OMOK_N,
-    x = Math.floor((e.clientX - r.left) / k),
-    y = Math.floor((e.clientY - r.top) / k);
-  if (x < 0 || y < 0 || x >= OMOK_N || y >= OMOK_N) return;
-  const i = y * OMOK_N + x;
-  mini.touch = { id: e.pointerId, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.width, mouse: e.pointerType === 'mouse' };
-  if (omokBoard(mini.log)[i] !== -1) return;
-  if (mini.pick !== i) sfx('tick', { rate: 1.3, vol: 0.6 });
+    x = (e.clientX - r.left) / r.width,
+    y = (e.clientY - r.top) / r.height,
+    i = omokSnap(omokBoard(mini.log), x * OMOK_N, y * OMOK_N, fresh ? -1 : mini.pick);
+  mini.touch = { id: e.pointerId, x, y, mouse: e.pointerType === 'mouse' };
+  if (mini.pick !== i && i >= 0) sfx('tick', { rate: 1.3, vol: 0.6 });
   mini.pick = i;
 };
 $('ma').addEventListener('pointerdown', (e) => {
   if (!mini) return;
   e.preventDefault();
-  if (omokMine() < 0) return;
-  omokAim(e);
+  if (mini.touch || (e.pointerType === 'mouse' && e.button) || omokMine() < 0) return; // 둘째 손가락은 무시한다
+  if (!omokAsk() && performance.now() - (mini.putAt || 0) < 300) return; // 두 번 톡톡 눌러 다음 사람 돌까지 놓이는 것을 막는다
+  try {
+    $('ma').setPointerCapture(e.pointerId); // 판 밖에서 떼는 것도 알 수 있게
+  } catch {}
+  omokAim(e, true);
 });
 $('ma').addEventListener('pointermove', (e) => mini?.touch?.id === e.pointerId && omokMine() >= 0 && omokAim(e));
-for (const t of ['pointerup', 'pointercancel', 'pointerleave']) $('ma').addEventListener(t, () => mini && (mini.touch = null));
+$('ma').addEventListener('pointerup', (e) => {
+  if (mini?.touch?.id !== e.pointerId) return;
+  const p = omokMine();
+  if (p >= 0) omokAim(e);
+  mini.touch = null;
+  if (p >= 0 && mini.pick >= 0 && !omokAsk()) omokPut(mini.pick, p);
+});
+// 전화가 오거나 알림이 끼어들면 고르던 것을 없던 일로 한다
+for (const t of ['pointercancel', 'lostpointercapture'])
+  $('ma').addEventListener(t, (e) => {
+    if (mini?.touch?.id === e.pointerId) (mini.touch = null), (mini.pick = -1);
+  });
 $('ma').addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // 두 번 눌러 확대되는 것을 막는다
 addEventListener('keydown', (e) => {
   if (!mini || mini.done || e.target.closest?.('button')) return;
@@ -304,10 +401,12 @@ function omokTick(dt) {
     sfx('go');
   }
   if (M.mode === 'ai' && M.live && !M.done && !M.win) {
-    const t = omokTurn(M.log, 2, M.first);
-    if (t !== M.my && Date.now() - M.turnAt > 650 + (M.log.length % 3) * 250) {
-      const b = omokBoard(M.log);
-      if (b.includes(-1)) omokPut(omokMove(b, t, [M.my], M.o.lv), t);
+    const t = omokTurn(M.log, 2, M.first),
+      b = omokBoard(M.log);
+    if (t !== M.my && b.includes(-1)) {
+      // 한 프레임에 조금씩만 생각해서 느린 폰에서도 화면이 멈추지 않는다
+      M.think ||= omokThink(b, t, [M.my], M.o.lv);
+      if (M.think.run(OMOK_SLICE) && Date.now() - M.turnAt > 650 + (M.log.length % 3) * 250) omokPut(M.think.move, t);
     }
   }
   if (M.mode === 'online') omokNet(Date.now());
@@ -344,6 +443,11 @@ function miniFrame(dt) {
     cv.style.width = cv.style.height = w + 'px';
   }
   const g = cv.getContext('2d');
+  // 달라진 것도 움직이는 것도 없으면 그대로 둔다(배터리)
+  const still = !M.touch && !M.win && performance.now() - (M.putAt || 0) > 1200,
+    key = [cv.width, M.log.length, M.pick, omokTheme, omokMine(), M.out.length, M.done].join();
+  if (still && key === M.shown && (M.pick < 0 || reducedMotion.matches)) return;
+  M.shown = still ? key : '';
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.imageSmoothingQuality = 'high';
   drawOmok(g, cv.width);
@@ -355,17 +459,27 @@ function omokBar() {
     left = Math.max(0, Math.ceil(OMOK_TURN - (Date.now() - M.turnAt) / 1000));
   setText('mT', M.done || M.win ? '끝!' : !M.live ? '준비' : M.mode === 'local' ? M.seats[turn].n + ' 차례' : mine >= 0 ? '내 차례예요' : M.seats[turn].n + ' 차례');
   setText('mS', M.mode === 'online' && M.live && !M.done ? left + '초' : M.log.length + '수');
-  $('mGo').disabled = mine < 0 || M.pick < 0;
-  setText('mGo', mine < 0 ? (M.done || M.win ? '끝났어요' : '상대가 두는 중이에요') : M.pick < 0 ? '놓을 자리를 눌러요' : '여기에 두기');
-  const lost = M.mode === 'online' && !match.host && match.gone && !M.done;
-  $('mSay').hidden = !lost;
-  if (lost) setText('mSay', '방장과 다시 연결하고 있어요');
+  const ask = omokAsk() || !M.touch,
+    taken = M.pick >= 0 && M.log.some((e) => e >> 2 === M.pick);
+  const off = mine < 0 || M.pick < 0 || taken || !ask,
+    go = $('mGo');
+  go.disabled = off;
+  // 안내 글을 읽어야 하므로 흐리게 하지 않고 색만 가라앉힌다(대기실 단추와 같은 색)
+  if (go.dataset.off !== String(off)) (go.dataset.off = off), (go.style.cssText = off ? 'opacity:1;background:#a9c9b4;color:#1d3a28' : '');
+  setText(
+    'mGo',
+    M.done || M.win ? '끝났어요' : !M.live ? '곧 시작해요' : mine < 0 ? '상대가 두는 중이에요' : taken ? '이미 돌이 있어요' : M.touch && M.pick < 0 ? '여기에는 둘 수 없어요' : M.pick < 0 ? (omokAsk() ? '놓을 자리를 눌러요' : '눌러서 고르고, 떼면 놓여요') : ask ? '여기에 두기' : '손을 떼면 놓여요',
+  );
+  const lost = M.mode === 'online' && match.gone && !M.done;
+  if (M.note && performance.now() > M.note.until) M.note = null;
+  $('mSay').hidden = !lost && !M.note;
+  if (lost || M.note) setText('mSay', lost ? '다시 연결하고 있어요' : M.note.text);
   M.seats.forEach((q, i) => {
     const e = $('mriv').children[i],
       out = M.out.includes(i),
       on = i === turn && !M.done && !M.win,
       cls = [on && 'next', out && 'out', i === M.my && 'me'].filter(Boolean).join(' '),
-      txt = out ? '나감' : on ? '두는 중' : '대기',
+      txt = out ? '나감' : M.rank ? (M.tie ? '비겼어요' : i === M.rank[0] ? '이겼어요!' : '아쉬워요') : on ? '두는 중' : '대기',
       b = e.querySelector('b');
     if (e.className !== cls) e.className = cls;
     if (b.textContent !== txt) b.textContent = txt;
@@ -373,39 +487,141 @@ function omokBar() {
 }
 
 /* ---------- 그리기 ---------- */
-let omokWood = null;
-/** 나무판은 크기가 바뀔 때 한 번만 그린다 */
-function woodPic(W) {
-  if (omokWood?.width === W) return omokWood;
-  const c = document.createElement('canvas'),
-    k = W / OMOK_N;
-  c.width = c.height = W;
-  const g = c.getContext('2d'),
-    wood = g.createLinearGradient(0, 0, W, W);
-  wood.addColorStop(0, '#ffe9bd');
-  wood.addColorStop(1, '#f3c27a');
-  g.fillStyle = wood;
-  g.fillRect(0, 0, W, W);
-  // 나뭇결과 왼쪽 위에서 오는 빛
-  g.strokeStyle = '#c98f4522';
-  g.lineWidth = Math.max(1, W / 300);
-  for (let i = 0; i < 26; i++) {
-    const y = (i + 0.3) * (W / 26);
+let omokTheme = store.get('fp-omok-theme', 'wood');
+if (!Object.hasOwn(OMOK_THEMES, omokTheme)) omokTheme = 'wood';
+// 판 모양 바꾸기 단추: 소리 단추 옆에 지금 판의 색을 작게 보여 준다
+const omokSkin = document.createElement('button');
+omokSkin.id = 'mSkin';
+omokSkin.append(document.createElement('canvas'));
+omokSkin.firstChild.style.cssText = 'width:30px;height:30px;display:block;margin:auto;border-radius:9px';
+$('msnd').before(omokSkin);
+function drawOmokTheme() {
+  const c = omokSkin.firstChild,
+    T = OMOK_THEMES[omokTheme],
+    S = (c.width = c.height = 90),
+    g = c.getContext('2d');
+  g.drawImage(woodPic(S, 3), 0, 0);
+  for (const [x, y, p] of [[S * 0.33, S * 0.66, 0], [S * 0.67, S * 0.33, 1]]) {
+    g.fillStyle = OMOK_SEAT[p].bg;
+    g.strokeStyle = OMOK_SEAT[p].edge;
+    g.lineWidth = 4;
     g.beginPath();
-    g.moveTo(0, y);
-    g.bezierCurveTo(W * 0.3, y + Math.sin(i * 1.7) * k * 0.4, W * 0.7, y - Math.cos(i * 2.3) * k * 0.4, W, y + Math.sin(i) * k * 0.2);
+    g.arc(x, y, S * 0.16, 0, TAU);
+    g.fill();
     g.stroke();
   }
+  g.strokeStyle = T.line;
+  g.lineWidth = 8;
+  g.beginPath();
+  g.roundRect?.(0, 0, S, S, 26);
+  g.stroke();
+  omokSkin.setAttribute('aria-label', `판 모양 바꾸기, 지금은 ${T.name}`);
+}
+omokSkin.onclick = () => {
+  const all = Object.keys(OMOK_THEMES);
+  omokTheme = all[(all.indexOf(omokTheme) + 1) % all.length];
+  store.set('fp-omok-theme', omokTheme);
+  sfx('click');
+  drawOmokTheme();
+  if (mini) mini.note = { text: OMOK_THEMES[omokTheme].name + ' 판', until: performance.now() + 1100 };
+};
+/* 판 귀퉁이와 바탕의 꾸밈. 줄과 돌보다 옅게 그려서 읽는 데 방해되지 않게 한다 */
+const OMOK_DECO = {
+  wood(g, W, k) {
+    g.strokeStyle = '#b9782f2b';
+    g.lineWidth = Math.max(1, W / 260);
+    for (let i = 0; i < 26; i++) {
+      const y = (i + 0.3) * (W / 26);
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(W * 0.3, y + Math.sin(i * 1.7) * k * 0.4, W * 0.7, y - Math.cos(i * 2.3) * k * 0.4, W, y + Math.sin(i) * k * 0.2);
+      g.stroke();
+    }
+  },
+  farm(g, W, k) {
+    // 잔디 줄무늬와 잎사귀
+    g.fillStyle = '#7fb54a24';
+    for (let i = 0; i < 7; i += 2) g.fillRect(0, (i * W) / 7, W, W / 7);
+    for (let i = 0; i < 26; i++) {
+      const x = ((i * 0.7549 + 0.1) % 1) * W,
+        y = ((i * 0.5698 + 0.11) % 1) * W;
+      g.save();
+      g.translate(x, y);
+      g.rotate(i * 2.4);
+      g.fillStyle = i % 5 ? '#5f9a3438' : '#ff8a7a4d';
+      g.beginPath();
+      g.ellipse(0, 0, k * 0.34, k * (i % 5 ? 0.15 : 0.3), 0, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+  },
+  night(g, W, k) {
+    // 별과 초승달
+    for (let i = 0; i < 46; i++) {
+      const x = ((i * 0.7549) % 1) * W,
+        y = ((i * 0.5698 + 0.07) % 1) * W,
+        r = k * (0.05 + (i % 4) * 0.022);
+      g.fillStyle = '#fff7cf8c';
+      g.beginPath();
+      for (let j = 0; j < 8; j++) g.lineTo(x + Math.cos((j * TAU) / 8) * (j % 2 ? r * 0.4 : r * 1.7), y + Math.sin((j * TAU) / 8) * (j % 2 ? r * 0.4 : r * 1.7));
+      g.fill();
+    }
+    g.fillStyle = '#fff3b84d';
+    g.beginPath();
+    g.arc(W - k * 2, k * 2, k * 1.15, 0.4, 0.4 + Math.PI * 1.35);
+    g.quadraticCurveTo(W - k * 2.2, k * 1.7, W - k * 2 + Math.cos(0.4) * k * 1.15, k * 2 + Math.sin(0.4) * k * 1.15);
+    g.fill();
+  },
+  winter(g, W, k) {
+    g.strokeStyle = '#ffffffd9';
+    g.lineCap = 'round';
+    for (let i = 0; i < 20; i++) {
+      const x = ((i * 0.7549 + 0.04) % 1) * W,
+        y = ((i * 0.5698 + 0.2) % 1) * W,
+        r = k * (0.22 + (i % 3) * 0.12);
+      g.lineWidth = k * 0.05;
+      g.beginPath();
+      for (let j = 0; j < 6; j++) {
+        const a = (j * TAU) / 6 + i,
+          X = Math.cos(a),
+          Y = Math.sin(a);
+        g.moveTo(x, y);
+        g.lineTo(x + X * r, y + Y * r);
+        for (const s of [0.7, -0.7]) {
+          g.moveTo(x + X * r * 0.55, y + Y * r * 0.55);
+          g.lineTo(x + X * r * 0.55 + Math.cos(a + s) * r * 0.32, y + Y * r * 0.55 + Math.sin(a + s) * r * 0.32);
+        }
+      }
+      g.stroke();
+    }
+  },
+};
+let omokWood = null;
+/** 판은 크기나 테마가 바뀔 때 한 번만 그린다. n이 있으면 단추에 넣을 작은 그림(담아 두지 않는다) */
+function woodPic(W, n = OMOK_N) {
+  if (n === OMOK_N && omokWood?.width === W && omokWood.theme === omokTheme) return omokWood;
+  const c = document.createElement('canvas'),
+    T = OMOK_THEMES[omokTheme],
+    k = W / n;
+  c.width = c.height = W;
+  c.theme = omokTheme;
+  const g = c.getContext('2d'),
+    base = g.createLinearGradient(0, 0, W, W);
+  base.addColorStop(0, T.a);
+  base.addColorStop(1, T.b);
+  g.fillStyle = base;
+  g.fillRect(0, 0, W, W);
+  if (n === OMOK_N) OMOK_DECO[omokTheme](g, W, k);
   const lit = g.createRadialGradient(W * 0.15, W * 0.1, 0, W * 0.15, W * 0.1, W * 1.1);
-  lit.addColorStop(0, '#ffffff66');
+  lit.addColorStop(0, omokTheme === 'night' ? '#ffffff18' : '#ffffff55');
   lit.addColorStop(1, '#ffffff00');
   g.fillStyle = lit;
   g.fillRect(0, 0, W, W);
-  for (const [o, col] of [[Math.max(1, W / 500), '#ffffff80'], [0, '#9c652a99']]) {
+  for (const [o, col] of [[Math.max(1, W / 500), T.lite], [0, T.line]]) {
     g.strokeStyle = col;
-    g.lineWidth = Math.max(1, W / 420);
+    g.lineWidth = Math.max(1, W / 400);
     g.beginPath();
-    for (let i = 0; i < OMOK_N; i++) {
+    for (let i = 0; i < n; i++) {
       const q = (i + 0.5) * k + o;
       g.moveTo(q, k / 2);
       g.lineTo(q, W - k / 2);
@@ -414,10 +630,14 @@ function woodPic(W) {
     }
     g.stroke();
   }
-  g.fillStyle = '#9c652a';
+  if (n !== OMOK_N) return c;
+  // 바깥 줄은 조금 굵게
+  g.lineWidth = Math.max(1.5, W / 230);
+  g.strokeRect(k / 2, k / 2, W - k, W - k);
+  g.fillStyle = T.line;
   for (const [x, y] of [[3, 3], [9, 3], [6, 6], [3, 9], [9, 9]]) {
     g.beginPath();
-    g.arc((x + 0.5) * k, (y + 0.5) * k, k * 0.09, 0, TAU);
+    g.arc((x + 0.5) * k, (y + 0.5) * k, k * 0.1, 0, TAU);
     g.fill();
   }
   return (omokWood = c);
@@ -425,7 +645,7 @@ function woodPic(W) {
 const stonePics = new Map();
 /** 도톰한 돌: 자리 색 받침 위에 과일 친구. 크기와 자리마다 한 번만 그려 둔다 */
 function stonePic(p, c, m, k) {
-  const key = [p, c, m, Math.round(k)].join();
+  const key = [p, c, m, Math.round(k * 4)].join();
   if (stonePics.has(key)) return stonePics.get(key);
   if (stonePics.size > 40) stonePics.clear();
   const S = OMOK_SEAT[p],
@@ -434,116 +654,184 @@ function stonePic(p, c, m, k) {
     g = cv.getContext('2d'),
     x = w / 2,
     y = w / 2 - k * 0.03,
-    r = k * 0.46;
-  g.fillStyle = S.edge;
+    r = k * 0.45,
+    disc = (Y, R, col) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(x, Y, R, 0, TAU);
+      g.fill();
+    };
+  disc(y + k * 0.065, r, S.edge); // 두께
+  disc(y, r, S.edge);
+  disc(y, r - Math.max(1, k * 0.035), S.bg);
+  // 윗면의 둥근 빛과 아랫면의 그늘
+  g.save();
   g.beginPath();
-  g.arc(x, y + k * 0.07, r, 0, TAU);
-  g.fill();
-  const f = g.createRadialGradient(x - r * 0.45, y - r * 0.5, r * 0.1, x, y, r);
-  f.addColorStop(0, '#ffffff');
-  f.addColorStop(0.35, S.bg);
-  f.addColorStop(1, S.bg);
-  g.fillStyle = p === 0 ? S.bg : f;
-  g.beginPath();
-  g.arc(x, y, r, 0, TAU);
-  g.fill();
-  g.strokeStyle = S.edge;
-  g.lineWidth = Math.max(1, k * 0.03);
-  g.stroke();
+  g.arc(x, y, r - Math.max(1, k * 0.035), 0, TAU);
+  g.clip();
+  const sh = g.createRadialGradient(x, y - r * 0.35, r * 0.55, x, y, r * 1.05);
+  sh.addColorStop(0, '#00000000');
+  sh.addColorStop(1, p === 0 ? '#00000059' : '#00000026');
+  g.fillStyle = sh;
+  g.fillRect(0, 0, w, w);
+  g.restore();
   g.imageSmoothingQuality = 'high';
-  drawFruit(g, CHARS[c].f, x, y + k * 0.01, k * 0.33, 0, { m });
+  drawFruit(g, CHARS[c].f, x, y + k * 0.015, k * 0.315, 0, { m });
+  // 돌 위에 맺힌 반짝임
+  g.strokeStyle = p === 0 ? '#ffffff8c' : '#ffffffe6';
+  g.lineWidth = Math.max(1, k * 0.05);
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(x, y, r * 0.86, Math.PI * 1.08, Math.PI * 1.38);
+  g.stroke();
   stonePics.set(key, cv);
   return cv;
 }
+/** 말랑한 반동: 떨어져 닿은 뒤 지난 시간 t(ms) → 눌린 정도(+ 납작, - 길쭉) */
+const omokJelly = (t) => (t < 0 || t > 700 ? 0 : 0.24 * Math.exp(-t / 150) * Math.cos(t / 48));
 function drawOmok(g, W) {
   const M = mini,
+    T = OMOK_THEMES[omokTheme],
     k = W / OMOK_N,
     b = omokBoard(M.log),
     now = performance.now(),
     calm = reducedMotion.matches,
+    FALL = 110,
     px = (i) => ((i % OMOK_N) + 0.5) * k,
     py = (i) => (((i / OMOK_N) | 0) + 0.5) * k,
     last = M.log.length ? M.log.at(-1) >> 2 : -1,
-    since = now - (M.putAt || 0);
+    since = M.putAt ? now - M.putAt : 1e9,
+    over = M.win && since > 260 ? M.log.at(-1) & 3 : -1; // 이긴 자리번호(승부가 난 뒤)
   g.drawImage(woodPic(W), 0, 0);
   const stone = (i, p, alpha = 1) => {
+    const won = over >= 0 ? M.win.indexOf(i) : -1,
+      fresh = i === last && !calm && alpha === 1,
+      fall = fresh && since < FALL ? 1 - (since / FALL) ** 2 : 0;
+    let sq = fresh ? omokJelly(since - FALL) : 0;
+    if (!fresh && !calm && last >= 0 && alpha === 1 && since < 900) {
+      // 바로 옆의 돌들도 살짝 출렁인다
+      const d = Math.hypot((i % OMOK_N) - (last % OMOK_N), ((i / OMOK_N) | 0) - ((last / OMOK_N) | 0));
+      if (d < 2.3) sq = (omokJelly(since - FALL - d * 45) * 0.35) / d;
+    }
+    let up = 0;
+    if (won >= 0 && !calm) {
+      // 이긴 다섯 돌이 한쪽 끝부터 차례로 폴짝
+      const t = (now - M.putAt - 700 - won * 90) % 1100;
+      if (now - M.putAt > 700 + won * 90 && t < 420) (up = Math.sin((t / 420) * Math.PI) * k * 0.42), (sq = -0.06);
+      else if (t >= 420 && now - M.putAt > 1100) sq = omokJelly(t - 420) * 0.45;
+    }
     const x = px(i),
       y = py(i),
-      won = M.win?.includes(i),
-      fresh = i === last && !calm && alpha === 1,
-      // 위에서 톡 떨어져 눌렸다가 돌아온다
-      fall = fresh && since < 130 ? (1 - since / 130) * k * 0.9 : 0,
-      sq = fresh && since >= 130 && since < 420 ? Math.sin(((since - 130) / 290) * Math.PI) * 0.16 * (1 - (since - 130) / 290) : 0,
-      up = won && !calm ? Math.abs(Math.sin(now / 170 + M.win.indexOf(i) * 0.7)) * k * 0.16 : 0,
-      pic = stonePic(p, M.seats[p].c, won ? 1 : 0, k);
-    g.globalAlpha = alpha * 0.28;
-    g.fillStyle = '#5a3210';
+      pic = stonePic(p, M.seats[p].c, over < 0 ? 0 : won >= 0 ? 7 : p === over ? 1 : 3, k);
+    g.globalAlpha = alpha * 0.26 * (1 - fall * 0.5 - (up / k) * 0.6);
+    g.fillStyle = '#2a1608';
     g.beginPath();
-    g.ellipse(x + k * 0.05, y + k * 0.4, k * 0.42 * (1 - fall / k / 3), k * 0.13, 0, 0, TAU);
+    g.ellipse(x + k * 0.05, y + k * 0.42, k * 0.42 * (1 - fall * 0.35 + sq), k * 0.13, 0, 0, TAU);
     g.fill();
     g.globalAlpha = alpha;
     g.save();
-    g.translate(x, y - fall - up + k * 0.4 * sq);
+    g.translate(x, y - fall * k * 1.1 - up + k * 0.45); // 바닥을 붙잡고 눌린다
     g.scale(1 + sq, 1 - sq);
-    g.drawImage(pic, -pic.width / 2, -pic.height / 2);
+    g.drawImage(pic, -pic.width / 2, -pic.height / 2 - k * 0.45);
     g.restore();
     g.globalAlpha = 1;
   };
-  b.forEach((p, i) => p >= 0 && stone(i, p));
-  if (M.win) {
-    // 이긴 다섯 돌을 잇는 줄
-    const s = [...M.win].sort((a, c) => a - c),
-      q = calm ? 1 : Math.min(1, Math.max(0, (since - 250) / 500));
+  b.forEach((p, i) => p >= 0 && !(over >= 0 && M.win.includes(i)) && stone(i, p));
+  if (over >= 0) {
+    // 나머지 판을 살짝 어둡게 해서 이긴 줄만 도드라지게
+    g.fillStyle = `rgba(28,20,40,${0.34 * Math.min(1, (since - 260) / 300)})`;
+    g.fillRect(0, 0, W, W);
+    const s = M.win,
+      q = calm ? 1 : Math.min(1, Math.max(0, (since - 300) / 400)),
+      ex = px(s[0]) + (px(s.at(-1)) - px(s[0])) * q,
+      ey = py(s[0]) + (py(s.at(-1)) - py(s[0])) * q;
+    // 다섯 돌을 잇는 띠. 돌 뒤로 지나가서 얼굴을 가리지 않는다
     g.lineCap = 'round';
-    for (const [w, col] of [[0.2, '#fff'], [0.11, '#ff5d73']]) {
+    for (const [w, col] of [[1.24, '#ff3f62'], [1.06, '#ffd84a'], [0.9, '#fff7d6']]) {
       g.strokeStyle = col;
       g.lineWidth = k * w;
-      g.globalAlpha = 0.85;
       g.beginPath();
       g.moveTo(px(s[0]), py(s[0]));
-      g.lineTo(px(s[0]) + (px(s.at(-1)) - px(s[0])) * q, py(s[0]) + (py(s.at(-1)) - py(s[0])) * q);
+      g.lineTo(ex, ey);
       g.stroke();
     }
-    g.globalAlpha = 1;
+    for (const i of s) stone(i, over);
+    if (!calm && OPT.fx && since < 1700)
+      // 띠가 다 이어지면 별가루가 퍼진다
+      for (let j = 0; j < 20; j++) {
+        const t = (since - 620 - (j % 5) * 60) / 900;
+        if (t <= 0 || t >= 1) continue;
+        const i = s[j % s.length],
+          a = j * 2.4,
+          d = k * (0.6 + 1.5 * (1 - (1 - t) ** 2)),
+          r = k * 0.17 * (1 - t);
+        g.fillStyle = ['#ffd84a', '#ff8fa3', '#ffffff', '#8fe3ff'][j % 4];
+        g.beginPath();
+        for (let h = 0; h < 10; h++) {
+          const e = (h * TAU) / 10 + a + t * 2,
+            R = h % 2 ? r * 0.45 : r;
+          g.lineTo(px(i) + Math.cos(a) * d + Math.cos(e) * R, py(i) + Math.sin(a) * d + t * t * k + Math.sin(e) * R);
+        }
+        g.fill();
+      }
   } else if (last >= 0) {
-    // 마지막에 둔 자리: 색과 모양(네 귀퉁이 꺾쇠)으로 함께 알린다
     const x = px(last),
-      y = py(last),
-      r = k * 0.55,
-      q = k * 0.17;
-    g.strokeStyle = '#e42950';
-    g.lineWidth = k * 0.075;
-    g.lineCap = 'round';
+      y = py(last);
+    if (!calm && since > FALL && since < FALL + 380) {
+      // 닿는 순간 퍼지는 물결
+      const t = (since - FALL) / 380;
+      g.strokeStyle = T.mark;
+      g.globalAlpha = 0.55 * (1 - t);
+      g.lineWidth = k * 0.09 * (1 - t) + 1;
+      g.beginPath();
+      g.arc(x, y, k * (0.5 + 0.55 * t), 0, TAU);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    // 마지막에 둔 자리: 색과 모양(네 귀퉁이 꺾쇠)으로 함께 알린다
+    const r = k * 0.53,
+      q = k * 0.19;
+    g.lineCap = g.lineJoin = 'round';
     g.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       g.moveTo(x + sx * r, y + sy * (r - q));
       g.lineTo(x + sx * r, y + sy * r);
       g.lineTo(x + sx * (r - q), y + sy * r);
     }
+    g.strokeStyle = omokTheme === 'night' ? '#262b57' : '#ffffffd9';
+    g.lineWidth = k * 0.17;
+    g.stroke();
+    g.strokeStyle = T.mark;
+    g.lineWidth = k * 0.09;
     g.stroke();
   }
   const p = omokMine();
   if (p >= 0 && M.pick >= 0 && b[M.pick] === -1) {
-    stone(M.pick, p, 0.62);
-    g.strokeStyle = '#2272eb';
-    g.lineWidth = k * 0.09;
-    g.setLineDash([k * 0.22, k * 0.16]);
+    stone(M.pick, p, 0.66);
     g.beginPath();
-    g.arc(px(M.pick), py(M.pick), k * (0.62 + (calm ? 0 : 0.05 * Math.sin(now / 150))), 0, TAU);
+    g.arc(px(M.pick), py(M.pick), k * (0.6 + (calm ? 0 : 0.04 * Math.sin(now / 150))), 0, TAU);
+    g.setLineDash([k * 0.24, k * 0.14]);
+    g.strokeStyle = omokTheme === 'night' ? '#262b57' : '#ffffffd9';
+    g.lineWidth = k * 0.17;
+    g.stroke();
+    g.strokeStyle = T.pick;
+    g.lineWidth = k * 0.09;
     g.stroke();
     g.setLineDash([]);
     if (M.touch && !M.touch.mouse) drawLoupe(g, W, k, px(M.pick), py(M.pick));
   }
 }
-/** 돋보기: 손가락 위쪽(자리가 없으면 옆)에 고른 자리를 두 배로 보여 준다 */
+/** 돋보기: 손가락 위쪽(자리가 없으면 옆)에 고른 자리를 크게 보여 준다. 칸이 작은 화면일수록 더 크게 */
 function drawLoupe(g, W, k, cx, cy) {
-  const r = k * 2.1,
-    z = 1.7,
+  const css = W / $('mc').clientWidth, // 화면 1px이 그림에서 몇 px인지
+    z = Math.max(1.7, (46 * css) / k),
+    r = Math.min(W * 0.24, Math.max(k * 2.1, 62 * css)),
     tx = mini.touch.x * W,
-    ty = mini.touch.y * W;
+    ty = mini.touch.y * W,
+    gap = Math.max(k * 1.4, 36 * css); // 손가락 끝에서 떨어진 거리
   let x = Math.max(r + 4, Math.min(W - r - 4, tx)),
-    y = ty - r - k * 1.9;
-  if (y < r + 4) (y = Math.max(r + 4, ty - k)), (x = tx < W / 2 ? Math.min(W - r - 4, tx + r + k * 2) : Math.max(r + 4, tx - r - k * 2));
+    y = ty - r - gap;
+  if (y < r + 4) (y = Math.max(r + 4, ty - k)), (x = tx < W / 2 ? Math.min(W - r - 4, tx + r + gap) : Math.max(r + 4, tx - r - gap));
   const c = (drawLoupe.c ||= document.createElement('canvas')),
     s = Math.ceil((r * 2) / z);
   c.width = c.height = s;
@@ -551,17 +839,17 @@ function drawLoupe(g, W, k, cx, cy) {
   g.save();
   g.beginPath();
   g.arc(x, y, r, 0, TAU);
-  g.fillStyle = '#f7cf8d';
+  g.fillStyle = OMOK_THEMES[omokTheme].b;
   g.fill();
   g.clip();
+  g.imageSmoothingQuality = 'high';
   g.drawImage(c, x - r, y - r, r * 2, r * 2);
   g.restore();
-  g.lineWidth = k * 0.16;
-  g.strokeStyle = '#fff';
   g.beginPath();
   g.arc(x, y, r, 0, TAU);
-  g.stroke();
-  g.lineWidth = k * 0.05;
-  g.strokeStyle = '#2272eb';
-  g.stroke();
+  for (const [w, col] of [[7, '#0000002e'], [5, '#fff'], [1.8, '#1558c9']]) {
+    g.lineWidth = w * css;
+    g.strokeStyle = col;
+    g.stroke();
+  }
 }

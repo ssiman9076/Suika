@@ -1170,9 +1170,16 @@ function dangerOf(b) {
   for (const f of b.fs) if ((f.age ?? 9) > 0.8) top = Math.min(top, f.y - f.r);
   return Math.max(0, Math.min(1, b.over > 0 ? 0.8 + b.over / 10 : Math.max(0, (b.H - top) / (b.H - b.line) - 0.35) * 1.2));
 }
+/** 친구 쪽: 멈췄다 이어지면 경기 시계가 조금씩 어긋날 수 있다. 0.4초 넘게 다르면 방장 시계에 맞춘다(카오스 환경이 같은 때 온다) */
+function syncClock(p) {
+  if (match.host || !Number.isFinite(p?.ht) || !game?.live || game.holdTo > Date.now()) return;
+  const d = p.ht + (peerLink.rtt.get(match.to) || 0) / 2000 - game.t;
+  if (Math.abs(d) > 0.4 && Math.abs(d) < 120) game.t0 -= d * 1000;
+}
 function readOpp() {
   const p = findPeer(match.host ? match.guest : match.to)?.presence;
   if (!p || p.g !== match.round || !game) return null;
+  syncClock(p);
   game.rs = Math.max(0, Math.min(999999, p.s | 0));
   if (Array.isArray(p.c)) game.rc = p.c;
   if (Array.isArray(p.st)) game.foe = readFoe(p.st);
@@ -1242,6 +1249,7 @@ function tickOnline(now) {
       dq: game.deadT ?? null, // 탈락한 시각(게임 시계)
       f: over || b.dead ? 1 : null,
       st: foeWire(b),
+      ht: match.host && !(game.holdTo > now) ? +game.t.toFixed(2) : null,
     });
     if (urgent || b.out.size) peerLink.flush();
     urgent = false;
