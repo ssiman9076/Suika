@@ -130,7 +130,12 @@ function clearPlay() {
 {
   // 예전 코드가 'suika-play'를 지우면 여기 것도 같이 지운다(끝난 판은 이어 하지 않는다)
   const set = store.set;
-  store.set = (k, v) => (k === 'suika-play' && v === null && clearPlay(), set.call(store, k, v));
+  const CLOUDY = /^(suika-(best|rec|prog|ch)|fp-(dex|coop|omok|face|rule|omok-theme|set.*))$/; // 계정에 저장하는 기록이 바뀌면 잠시 뒤 맞춘다
+  store.set = (k, v) => {
+    if (k === 'suika-play' && v === null) clearPlay();
+    set.call(store, k, v);
+    if (CLOUDY.test(k) && typeof CLOUD !== 'undefined') CLOUD.touch();
+  };
 }
 
 /* ---------- 자리와 주소 ---------- */

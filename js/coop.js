@@ -496,6 +496,11 @@ function finishCoop(ph, why = '') {
     ({ got, open } = r);
   }
   if (ph !== 'void') addBoard(g.me), addGame(null);
+  const fp = g.net === 'online' && ph !== 'void' && findPeer(match.host ? match.guest : match.to)?.presence.fp;
+  if (fp) {
+    const n = teamCount([boardCount(g.me), c.his || {}]);
+    afterMatch({ opponent: fp, coop: true, key: 'C-' + c.id, mission: c.mission.id, success: win, score: n.s, melons: n.w });
+  }
   $('share').hidden = $('cer').hidden = $('tip').hidden = $('ranks').hidden = true;
   document.querySelector('#sheet .sc').hidden = true;
   $('eC').hidden = false;

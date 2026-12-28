@@ -90,84 +90,252 @@ $('pfFace').onclick = (e) => {
   store.set('fp-face', +b.dataset.f);
   drawProfile();
   bounceElement($('pfC'));
+  CLOUD.touch();
   if (me_) ACCOUNT.updateProfile({ fruit: +b.dataset.f });
 };
 $('pfN').onchange = () => {
   $('nick').value = $('pfN').value.trim().slice(0, 10) || myNick();
   $('nick').oninput();
+  CLOUD.touch();
   if (me_) ACCOUNT.updateProfile({ nickname: myNick() }).then((r) => r.ok || say_(r.error));
   drawProfile();
 };
 
-/* ---------- 계정과 친구(서버가 설정되어 있을 때만) ---------- */
-const say_ = (t) => ($('acMsg').textContent = t || '');
-const btn_ = (t, k, id, cls = '') => `<button class="mini ${cls}" data-a="${k}" data-id="${id}">${t}</button>`;
+/* ---------- 계정(서버가 설정되어 있을 때만) ---------- */
+const say_ = (t) => document.querySelectorAll('.acMsg').forEach((e) => (e.textContent = t || ''));
+const btn_ = (t, k, id = '', cls = '') => `<button class="mini ${cls}" data-a="${k}" data-id="${id}">${t}</button>`;
 /** 서버가 준 글자는 그대로 화면 코드에 넣지 않는다 */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const okId = (s) => (/^FP-\d{8}$/.test(s) ? s : '');
 const person = (q, btns, extra = '') => `<div class="ps"><canvas data-f="${Math.min(10, Math.max(0, q.fruit | 0))}"></canvas><div><b>${esc(q.nickname)}</b><small>${okId(q.publicId)} · Lv ${q.level | 0}${extra}</small></div><span>${btns}</span></div>`;
+const paintFaces = (el) => {
+  for (const c of el.querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
+};
+let session_ = null; // {signedIn, guest, providers}
+const SYNC_TEXT = { off: '이 휴대폰에만 저장돼요', signedOut: '로그인하지 않았어요', ok: '계정에 저장됐어요', pending: '저장할 것이 남아 있어요', error: '저장하지 못했어요' };
+/** 설정 화면에 보여 줄 계정 상태 */
+function accountInfo() {
+  const c = CLOUD.status();
+  return { state: c.state, text: c.state === 'error' && c.error ? c.error : SYNC_TEXT[c.state] || SYNC_TEXT.off, at: c.at || null, id: me_?.publicId || null };
+}
+/** 다른 기기의 기록을 합친 뒤 화면에서 쓰는 값을 다시 읽는다 */
+CLOUD.onapply = (keys) => {
+  if (keys.includes('suika-ch')) myChar = Math.min(CHARS.length - 1, Math.max(0, store.get('suika-ch', 0) | 0));
+  if (keys.includes('suika-nick'))
+    try {
+      nick = localStorage.getItem('suika-nick') || nick;
+      $('nick').value = nick;
+      tab.set('fp-nick', nick);
+    } catch {}
+  if (keys.includes('fp-rule')) setRule(store.get('fp-rule', 'pang') === 'classic' ? 'classic' : 'pang');
+  if (keys.includes('suika-prog')) applySkin(prog.skin);
+  if (view === 'home') showScreen('home');
+  if (view === 'profile') drawProfile();
+};
+/** 기록을 맞추고 결과를 화면에 알린다. 묻거나 되돌릴 일이 있으면 그때만 물어본다 */
+async function syncNow(show) {
+  if (show) say_('기록을 맞추는 중이에요');
+  const r = await CLOUD.sync();
+  if (r.ok) {
+    say_(show ? '기록을 맞췄어요' : '');
+    const l = levelNow();
+    ACCOUNT.publishStats({ level: l.l, exp: l.xp, bestSolo: getBest('solo'), wins: prog.wins });
+  } else if (r.data?.code === 'other_account') $('acAsk').hidden = false;
+  else if (show || !['network', 'busy', 'login'].includes(r.data?.code)) say_(r.error);
+  return r;
+}
+const ACC_HTML = `<h2>계정</h2>
+  <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack"><button class="go" data-a="google">Google로 계속하기</button><button class="alt" data-a="apple">Apple로 계속하기</button></div></div>
+  <div id="acOn" hidden>
+    <div class="ask" id="acAsk" hidden><b>이 휴대폰에 다른 계정의 기록이 있어요</b><p class="sub">합치면 두 기록 가운데 좋은 쪽이 모두 남아요. 계정 기록만 쓰면 이 휴대폰의 기록은 사본으로 남겨 둬요.</p><div class="row2"><button class="alt" data-a="merge">합치기</button><button class="alt" data-a="replace">계정 기록만 쓰기</button></div></div>
+    <p class="sub" id="acSync"></p>
+    <div class="row2"><button class="alt" data-a="sync">지금 맞추기</button><button class="alt" data-a="hist">예전 기록 보기</button></div>
+    <div id="acHist"></div>
+    <button class="alt" data-a="out">로그아웃</button>
+    <button class="txt" data-a="del">계정 지우기</button>
+    <div class="ask" id="acDel" hidden><b>계정을 지울까요?</b><p class="sub">서버에 있는 기록, 친구, 단짝이 모두 지워지고 되돌릴 수 없어요. 이 휴대폰의 기록은 남아요. 지우려면 내 ID를 그대로 적어 주세요.</p><div class="row2"><input id="acDelId" autocomplete="off" maxlength="14"><button class="alt" data-a="delOk">지우기</button></div></div>
+  </div>
+  <p class="sub acMsg" role="status"></p>`;
 async function drawAccount() {
-  const r = await ACCOUNT.me();
-  if (view !== 'profile') return;
+  if (!$('acIn')?.dataset.v2) ($('pfAcc').innerHTML = ACC_HTML), ($('acIn').dataset.v2 = 1);
+  session_ = (await ACCOUNT.session()).data;
+  const r = session_?.signedIn ? await ACCOUNT.me() : { ok: false, data: { code: 'login' } };
   me_ = r.ok ? r.data : null;
+  if (view !== 'profile') return;
   $('acIn').hidden = !!me_;
   $('acOn').hidden = !me_;
   if (!me_) return say_(r.data?.code === 'login' ? '' : r.error);
   $('pfId').textContent = me_.publicId;
-  $('pfNote').textContent = 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요.';
-  const imp = await ACCOUNT.importGuest();
-  if (imp.ok && imp.data?.status === 'conflict') {
-    $('acAsk').hidden = false;
-    $('acAsk').dataset.id = imp.data.importId;
-  }
-  ACCOUNT.saveDiscoveries([...Object.keys(dexNow().lab).map((id) => 'lab:' + id), ...STAGES.filter((s) => growth().stars >= s.need).map((s) => 'coop:' + s.id)]);
-  ACCOUNT.setPresence('online');
-  drawFriends();
+  $('pfNote').textContent = 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요. ID만으로는 아무도 로그인할 수 없어요.';
+  await syncNow();
+  const a = accountInfo();
+  $('acSync').textContent = a.text + (a.at ? ` · ${dateText(a.at)} ${new Date(a.at).toTimeString().slice(0, 5)}` : '');
 }
+const ACC_DO = {
+  google: () => ACCOUNT.signIn('google'),
+  apple: () => ACCOUNT.signIn('apple'),
+  out: async () => {
+    const r = await ACCOUNT.signOut();
+    if (r.ok) (me_ = null), drawProfile();
+    return r;
+  },
+  sync: () => syncNow(true),
+  merge: () => CLOUD.resolveAccount('merge').then((r) => (r.ok && ($('acAsk').hidden = true), r)),
+  replace: () => CLOUD.resolveAccount('replace').then((r) => (r.ok && ($('acAsk').hidden = true), r)),
+  hist: async () => {
+    const r = await ACCOUNT.saveHistory();
+    if (r.ok) $('acHist').innerHTML = r.data.length ? r.data.map((h) => `<div class="ps"><div><b>${dateText(h.savedAt)} ${esc(new Date(h.savedAt).toTimeString().slice(0, 5))}</b><small>${Math.ceil(h.bytes / 1024)}KB</small></div>${btn_('이때로 되돌리기', 'back', esc(h.id))}</div>`).join('') : '<p class="sub">아직 예전 기록이 없어요</p>';
+    return r;
+  },
+  back: (id) => CLOUD.restoreServer(id),
+  del: async () => (($('acDel').hidden = !$('acDel').hidden), { ok: true }),
+  delOk: async () => {
+    const r = await ACCOUNT.deleteAccount($('acDelId').value);
+    if (r.ok) CLOUD.forget(), (me_ = null), drawProfile();
+    return r;
+  },
+};
+/** 되돌리기 어려운 단추는 한 번 더 눌러야 한다. 처음 눌렀으면 true */
+function askTwice(b, list) {
+  if (!list.includes(b.dataset.a) || b.dataset.sure) return false;
+  const old = b.textContent;
+  b.dataset.sure = 1;
+  b.textContent = '정말요?';
+  setTimeout(() => b.isConnected && (delete b.dataset.sure, (b.textContent = old)), 3000);
+  return true;
+}
+$('pfAcc').onclick = async (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b || askTwice(b, ['back', 'delOk', 'replace', 'out'])) return;
+  b.disabled = true;
+  const r = await ACC_DO[b.dataset.a]?.(b.dataset.id);
+  if (b.isConnected) b.disabled = false;
+  if (r && !r.ok) say_(r.error);
+};
+
+/* ---------- 친구 화면 ---------- */
 const PRES = { online: '접속 중', playing: '게임 중', offline: '꺼짐' };
+const MODE_ASK = { pang: '대전', coop: '협동', omok: '오목' };
+/** 서버 없이도 되는 것: 링크·QR 초대, 이 기기에서 센 함께한 기록. 서버가 있으면 그 아래에 친구 기능이 더해진다 */
+function openFriends() {
+  showScreen('friends');
+  const el = $('frBody'),
+    rec = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
+  el.innerHTML = `<div class="stack"><button class="go" data-a="room">방 만들고 초대하기</button></div>
+    <p class="sub note">링크나 QR을 보내면 친구는 로그인 없이 바로 들어와요.</p>
+    <div id="frOn"></div>
+    <h2>최근에 같이 한 친구</h2><div id="frRec">${rec.length ? '' : '<p class="sub">아직 없어요. 첫 판을 같이 해 보세요!</p>'}</div>
+    <p class="sub acMsg" role="status"></p>`;
+  for (const [n, e] of rec) {
+    const d = document.createElement('div');
+    d.className = 'fr';
+    $('frRec').append(d);
+    friendCard(d, n, e);
+  }
+  if (ACCOUNT.ready) drawFriends();
+  else $('frOn').innerHTML = '<p class="sub note">친구 찾기와 친구 목록은 계정 기능이 열리면 쓸 수 있어요. 지금은 초대 링크로 만나 주세요.</p>';
+}
 async function drawFriends() {
-  const [r, inv] = [await ACCOUNT.friends(), await ACCOUNT.invites()];
+  session_ = (await ACCOUNT.session()).data;
+  if (view !== 'friends') return;
+  if (!session_?.signedIn) return void ($('frOn').innerHTML = '<div class="ask"><b>로그인하면 친구를 찾을 수 있어요</b><p class="sub">친구 ID로 찾고, 접속 중인지 보고, 바로 초대할 수 있어요.</p><button class="go" data-a="login">로그인하러 가기</button></div>');
+  me_ ||= (await ACCOUNT.me()).data;
+  const [r, inv, board, pair] = await Promise.all([ACCOUNT.friends(), ACCOUNT.invites(), ACCOUNT.friendBoard(), ACCOUNT.coupleStats()]);
+  if (view !== 'friends') return;
   if (!r.ok) return say_(r.error);
   const d = r.data,
     part = (t, list, f) => (list?.length ? `<h2>${t}</h2>` + list.map(f).join('') : ''),
-    room = match.host && peerLink.code;
-  $('acList').innerHTML =
-    part('방 초대', inv.ok ? inv.data || [] : [], (q) => person(q.from || q, `<button class="mini go" data-a="join" data-id="${/^[A-Z0-9]{6}$/.test(q.roomCode) ? q.roomCode : ''}">들어가기</button>`)) +
-    part('받은 친구 신청', d.incoming, (q) => person(q, btn_('수락', 'accept', okId(q.publicId), 'go') + btn_('거절', 'decline', okId(q.publicId)))) +
-    part('단짝 신청이 왔어요', d.coupleIncoming, (q) => person(q, btn_('좋아요', 'cAccept', okId(q.publicId), 'go') + btn_('거절', 'cDecline', okId(q.publicId)))) +
-    (d.couple ? `<h2>단짝</h2>` + person(d.couple, btn_('해제', 'cRelease', ''), ` · ${dateText(new Date(d.couple.since))}부터`) : '') +
-    part('친구', d.friends, (q) => person(q, (room ? btn_('초대', 'invite', okId(q.publicId), 'go') : '') + (!d.couple && !d.coupleOutgoing?.length ? btn_('단짝 신청', 'couple', okId(q.publicId)) : '') + btn_('끊기', 'remove', okId(q.publicId)) + btn_('차단', 'block', okId(q.publicId)), ' · ' + (PRES[q.presence] || PRES.offline))) +
-    part('보낸 신청', d.outgoing, (q) => person(q, btn_('취소', 'cancel', okId(q.publicId)))) +
-    part('차단한 사람', d.blocked, (q) => person(q, btn_('풀기', 'unblock', okId(q.publicId))));
-  for (const c of $('acList').querySelectorAll('canvas')) drawIcon(c, +c.dataset.f);
+    id = (q) => okId(q.publicId),
+    p = pair.ok ? pair.data : null,
+    canPair = !d.couple && !d.coupleOutgoing?.length;
+  $('frOn').innerHTML =
+    `<p class="myid">내 ID <b>${okId(me_?.publicId)}</b>${btn_('복사', 'copy')}</p><div class="row2"><input id="acFind" aria-label="친구 ID" placeholder="FP-12345678" maxlength="14" autocomplete="off" inputmode="numeric"><button class="go" data-a="find">찾기</button></div><div id="acFound"></div>` +
+    part('방 초대가 왔어요', inv.ok ? inv.data || [] : [], (q) => person(q.from || q, btn_('들어가기', 'join', /^[A-Z0-9]{6}$/.test(q.roomCode) ? q.roomCode : '', 'go'), ` · ${MODE_ASK[q.mode] || '대전'}`)) +
+    part('받은 친구 신청', d.incoming, (q) => person(q, btn_('수락', 'accept', id(q), 'go') + btn_('거절', 'decline', id(q)))) +
+    part('단짝 신청이 왔어요', d.coupleIncoming, (q) => person(q, btn_('좋아요', 'cAccept', id(q), 'go') + btn_('거절', 'cDecline', id(q)))) +
+    (d.couple
+      ? `<h2>단짝</h2>${person(d.couple, btn_('해제', 'cRelease'), p ? ` · ${esc(p.title || '')}` : '')}` +
+        (p ? `<div class="pair"><div><b>${p.days | 0}일</b><span>함께한 날</span></div><div><b>${p.plays | 0}번</b><span>같이 한 판</span></div><div><b>${p.coop?.melons | 0}개</b><span>함께 만든 수박</span></div><div><b>${p.versus?.wins | 0}:${p.versus?.losses | 0}</b><span>맞대결</span></div></div>` + (p.achievements || []).map((a) => `<div class="goal${a.done ? ' done' : ''}"><b>${a.done ? '✓ ' : ''}${esc(a.name)}</b><u><s style="width:${Math.min(100, (a.now / a.goal) * 100 || 0)}%"></s></u><small>${a.now | 0} / ${a.goal | 0}</small></div>`).join('') : '')
+      : '') +
+    part('친구', d.friends, (q) => person(q, Object.entries(MODE_ASK).map(([k, n]) => btn_(n, 'invite:' + k, id(q), k === 'pang' ? 'go' : '')).join('') + btn_('더 보기', 'more', id(q)), ' · ' + (PRES[q.presence] || PRES.offline)) + `<div class="more_" id="m-${id(q)}" hidden>${canPair ? btn_('단짝 신청', 'couple', id(q)) : ''}${btn_('친구 끊기', 'remove', id(q))}${btn_('차단', 'block', id(q))}<p class="sub"></p></div>`) +
+    part('보낸 신청', d.outgoing, (q) => person(q, btn_('취소', 'cancel', id(q)))) +
+    (board.ok && board.data?.rows?.length > 1 ? '<h2>친구 순위</h2><p class="sub">혼자 하기 최고 점수예요. 각자의 휴대폰에서 보낸 기록이라 공식 순위는 아니에요.</p>' + board.data.rows.slice().sort((a, b) => b.bestSolo - a.bestSolo).map((q, i) => `<div class="rk${q.me ? ' me' : ''}"><i>${i + 1}</i><canvas data-f="${Math.min(10, Math.max(0, q.fruit | 0))}"></canvas><b>${esc(q.nickname)}</b><span>${(q.bestSolo | 0).toLocaleString()}점</span></div>`).join('') : '') +
+    part('차단한 사람', d.blocked, (q) => person(q, btn_('풀기', 'unblock', id(q))));
+  paintFaces($('frOn'));
 }
 const ACTS = { accept: 'accept', decline: 'decline', cancel: 'cancel', remove: 'remove', block: 'block', unblock: 'unblock', request: 'request', couple: 'coupleRequest', cAccept: 'coupleAccept', cDecline: 'coupleDecline', cRelease: 'coupleRelease' };
-$('pfAcc').onclick = async (e) => {
+const NEXT_ACT = { accept: '이제 친구예요!', request: '친구 신청을 보냈어요', couple: '단짝 신청을 보냈어요. 상대가 받아 주면 단짝이 돼요', cAccept: '단짝이 됐어요!' };
+/** 방을 열고(이미 있으면 그대로) 친구에게 초대를 보낸다 */
+async function inviteFriend(id, mode) {
+  if (!match.host || !peerLink.code) {
+    match.gm = mode;
+    hostRoom();
+    for (let i = 0; i < 60 && !peerLink.code; i++) await new Promise((ok) => setTimeout(ok, 200));
+    if (!peerLink.code) return { ok: false, error: '방을 만들지 못했어요' };
+    match.gm = mode;
+    match.picked = true;
+    sendState({ gm: mode });
+    waitDraw();
+  }
+  return ACCOUNT.invite(id, peerLink.code, mode);
+}
+$('frBody').onclick = async (e) => {
   const b = e.target.closest('[data-a]');
   if (!b) return;
   const { a, id } = b.dataset;
-  // 되돌리기 어려운 것은 한 번 더 눌러야 한다
-  if (['remove', 'block', 'cRelease'].includes(a) && !b.dataset.sure) {
-    b.dataset.sure = 1;
-    b.textContent = '정말요?';
-    return setTimeout(() => b.isConnected && (delete b.dataset.sure, drawFriends()), 3000);
+  if (a === 'room') return withTutorial(() => hostRoom());
+  if (a === 'login') return openProfile();
+  if (a === 'join') return id && enter(id);
+  if (a === 'copy') {
+    try {
+      await navigator.clipboard.writeText(me_.publicId);
+      b.textContent = '복사했어요';
+    } catch {}
+    return;
   }
-  if (a === 'join') return id && (showScreen('lobby'), lobbyDraw(), enter(id));
+  if (a === 'more') {
+    const m = $('m-' + id);
+    m.hidden = !m.hidden;
+    if (m.hidden) return;
+    const r = await ACCOUNT.friendStats(id);
+    if (r.ok) m.querySelector('p').textContent = `같이 ${r.data.plays | 0}판 · 맞대결 ${r.data.versus.wins | 0}승 ${r.data.versus.losses | 0}패 · 협동 성공 ${r.data.coop.success | 0}번`;
+    return;
+  }
+  if (askTwice(b, ['remove', 'block', 'cRelease'])) return;
   b.disabled = true;
   let r;
-  if (a === 'google' || a === 'apple') r = await ACCOUNT.signIn(a);
-  else if (a === 'out') (r = await ACCOUNT.signOut()), (me_ = null), drawProfile();
-  else if (a === 'server' || a === 'incoming') {
-    r = await ACCOUNT.resolveImport($('acAsk').dataset.id, a);
-    if (r.ok) $('acAsk').hidden = true;
-  } else if (a === 'find') {
+  if (a === 'find') {
     r = await ACCOUNT.search($('acFind').value);
     if (r.ok) $('acFound').innerHTML = r.data ? person(r.data, btn_('친구 신청', 'request', okId(r.data.publicId), 'go')) : '<p class="sub">그 ID를 가진 친구를 찾지 못했어요</p>';
-    for (const c of $('acFound').querySelectorAll('canvas')) drawIcon(c, +c.dataset.f);
-  } else if (a === 'invite') r = await ACCOUNT.invite(id, peerLink.code);
-  else r = await ACCOUNT[ACTS[a]](id);
-  b.disabled = false;
-  say_(r.ok ? (a === 'invite' ? '초대를 보냈어요' : a === 'request' ? '친구 신청을 보냈어요' : '') : r.error);
-  if (r.ok && ACTS[a]) drawFriends();
+    paintFaces($('acFound'));
+  } else if (a.startsWith('invite:')) {
+    r = await inviteFriend(id, a.slice(7));
+    if (r.ok) $('wSub').textContent = '초대를 보냈어요. 친구가 들어오면 여기에 보여요';
+  } else r = await ACCOUNT[ACTS[a]](id);
+  if (b.isConnected) b.disabled = false;
+  if (r.ok && ACTS[a]) await drawFriends();
+  say_(r.ok ? NEXT_ACT[a] || '' : r.error);
 };
-if (ACCOUNT.ready) setInterval(() => me_ && !document.hidden && ACCOUNT.setPresence(game || mini ? 'playing' : 'online'), 60000);
+
+/* ---------- 켤 때와 판이 끝날 때 ---------- */
+/** 경기가 끝나면 부른다. 계정이 있으면 5초 뒤 저장되고, 상대도 친구 계정이면 서로의 기록으로 남는다 */
+function afterMatch(info) {
+  CLOUD.touch();
+  const op = info?.opponent && okId(info.opponent);
+  if (!me_ || !op) return;
+  if (info.coop) ACCOUNT.reportCoop({ matchKey: info.key, partner: op, mission: info.mission, success: info.success, score: info.score, melons: info.melons });
+  else ACCOUNT.reportMatch({ matchKey: info.key, opponent: op, mode: info.mode, result: info.result, myScore: info.my, opponentScore: info.his });
+}
+if (ACCOUNT.ready && ACCOUNT.hasSession()) {
+  (async () => {
+    const back = await ACCOUNT.redirectResult();
+    if (!back.ok && back.error) toast('로그인하지 못했어요', back.error, 4);
+    const r = await ACCOUNT.me();
+    if (!r.ok) return;
+    me_ = r.data;
+    await syncNow();
+    ACCOUNT.setPresence('online');
+    ACCOUNT.saveDiscoveries([...Object.keys(dexNow().lab).map((id) => 'lab:' + id), ...STAGES.filter((s) => growth().stars >= s.need).map((s) => 'coop:' + s.id)]);
+  })();
+  setInterval(() => me_ && !document.hidden && ACCOUNT.setPresence(game || mini ? 'playing' : 'online'), 60000);
+}

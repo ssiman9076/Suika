@@ -44,6 +44,9 @@ function saveBest(key, score) {
 /** 온라인 상대 닉네임별 전적 [승, 패, 무] */
 const friendRecord = (nick) => store.get('suika-rec', {})[nick]?.r || [0, 0, 0];
 function saveFriendResult(nick, result) {
+  const fp = findPeer(match.host ? match.guest : match.to)?.presence.fp;
+  if (fp && typeof afterMatch === 'function')
+    afterMatch({ opponent: fp, key: `B-${peerLink.code || match.code || match.to?.slice(6)}-${game.o.seed}-${match.round}`, mode: match.gm, result: ['win', 'loss', 'draw'][result], my: game.me.score, his: game.rs });
   const all = store.get('suika-rec', {}),
     e = all[nick] || { r: [0, 0, 0] };
   e.r[result]++;

@@ -609,6 +609,7 @@ const clean = {
   ra: null,
   mi: null,
   gen: null,
+  fp: null,
   wm: null,
   hw: null,
   ht: null,
@@ -651,7 +652,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ver: PROTO, nv: NETV, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ver: PROTO, nv: NETV, fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -794,6 +795,7 @@ function joinRoom(id) {
     m: 'join',
     ver: PROTO,
     nv: NETV,
+    fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
     bs: getBest('solo'),
     to: id,
     ch: myChar,
