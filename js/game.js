@@ -66,6 +66,7 @@ function layout() {
   G.toggle('lab', game.me.isLab);
   $('coTop').hidden = !game.co;
   $('coTurn').hidden = !game.co?.turn;
+  if (!game.co?.turn) $('mine').classList.remove('now'), $('opp').classList.remove('now');
   $('h1').hidden = game.kind !== 'help';
   $('h2').hidden = game.kind !== 'help' || !two;
   $('game').classList.toggle('two', two);

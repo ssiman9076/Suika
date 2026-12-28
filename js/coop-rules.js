@@ -21,15 +21,15 @@ class TurnKeeper {
 }
 // id는 저장에 쓰이므로 바꾸거나 다시 쓰지 않는다. time은 [함께 만들기, 서로 돕기] 제한 시간(초)
 const MISSIONS = [
-  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [600, 480], unit: '개', get: (c) => c.w },
-  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [300, 210], unit: '개', get: (c) => c.p },
-  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [330, 210], unit: '점', get: (c) => c.s },
-  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [180, 150], unit: '콤보', get: (c) => c.c },
+  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [600, 420], unit: '개', get: (c) => c.w },
+  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [390, 240], unit: '개', get: (c) => c.p },
+  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [360, 200], unit: '점', get: (c) => c.s },
+  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [240, 150], unit: '콤보', get: (c) => c.c },
 ];
 const missionOf = (id) => MISSIONS.find((m) => m.id === id) || MISSIONS[0];
 /** 두 판(함께 만들기는 한 판)의 기록을 합친다. 상대 판은 받은 숫자만 믿고 범위를 자른다 */
 function teamCount(list) {
-  const n = (x, m) => Math.max(0, Math.min(m, x | 0));
+  const n = (x, m) => (Number.isFinite(x) ? Math.max(0, Math.min(m, Math.trunc(x))) : 0);
   return list.reduce((o, q) => ({ s: o.s + n(q.s, 99999), p: o.p + n(q.p, 99), w: o.w + n(q.w, 9), c: o.c + n(q.c, 30) }), { s: 0, p: 0, w: 0, c: 0 });
 }
 const boardCount = (b) => ({ s: b.score, p: b.made[7], w: b.made[10], c: b.ct > 0 ? b.combo : 0 });
@@ -65,22 +65,22 @@ const topStage = (stars) => [...STAGES].reverse().find((s) => stars >= s.need) |
 /* ---------- 서로 돕기: 과일 보내기와 부탁 ---------- */
 const HELP = { max: 9, cool: 3, ask: 12 }; // 멜론까지 보낼 수 있다. 부탁은 12초 뒤 저절로 없어진다
 Object.assign(Board.prototype, {
-  /** 협동은 한 판에 한 번 봐준다: 선을 넘으면 작은 과일을 치우고 이어 간다 */
+  /** 협동은 몇 번 봐준다(함께 만들기 4번, 서로 돕기는 각자 2번): 선을 넘으면 작은 과일을 치우고 이어 간다 */
   useRescue() {
     this.rescue--;
     this.over = 0;
     for (const f of this.fs)
       if (f.l <= 3) this.remove(f), this.burst(f.x, f.y, 14, FRUITS[f.l][3], 5, '#ffffff');
     this.fs = this.fs.filter((f) => !f.gone);
-    this.say('한 번 봐줄게요!');
+    this.say(this.rescue ? `괜찮아요! ${this.rescue}번 더 봐줄게요` : '마지막으로 봐줬어요!');
     this.snd && sfx('shield');
   },
   /** 협동 판을 준비한다. 수박 미션은 큰 과일 몇 개를 깔고 시작한다(둘이 해도 시간 안에 될 만하게) */
   setupCoop(mission, shared) {
-    this.rescue = 1;
+    this.rescue = shared ? 4 : 2;
     if (mission.id !== 'melon') return;
-    for (const l of shared ? [9, 7] : [8]) {
-      const f = this.add(l, l === 7 ? this.W - RADIUS[l] - 4 : RADIUS[l] + 4, this.H - RADIUS[l]);
+    for (const l of shared ? [9, 8] : [this.side === 'a' ? 9 : 8]) {
+      const f = this.add(l, l === 9 ? RADIUS[9] + 3 : this.W - RADIUS[8] - 3, this.H - RADIUS[l]);
       f.age = 3;
       f.hit = true;
     }

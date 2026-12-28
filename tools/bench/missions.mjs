@@ -2,12 +2,12 @@
 import { loadGame } from '../../tests/load.mjs';
 const G = loadGame(), { Board, LEVELS, aiAim } = G, N = +process.argv[2] || 12;
 const med = (a) => [...a].sort((p, q) => p - q)[a.length >> 1];
-for (const lv of [1, 2])
+for (const lv of process.argv[4] ? [+process.argv[4]] : [1, 2])
   for (const kind of ['coop', 'help']) {
     const hit = { melon: [], peach: [], score: [], combo: [] };
     let died = [];
     for (let g = 0; g < N; g++) {
-      const bs = (kind === 'coop' ? [0] : [0, 1]).map((s) => new Board(360, 520, 100 + g * 7 + s, { solo: true, rule: 'coop', noItems: kind === 'coop' })), got = {};
+      const bs = (kind === 'coop' ? [0] : [0, 1]).map((s) => new Board(360, 520, 100 + g * 7 + s, { solo: true, rule: 'coop', side: s ? 'b' : 'a', noItems: kind === 'coop' })), got = {};
       const mi = process.argv[3] || 'melon';
       bs.forEach((b) => b.setupCoop({ id: mi }, kind === 'coop'));
       const every = kind === 'coop' ? 2.6 : 2.2; // 사람이 번갈아, 또는 각자 놓는 간격(초)

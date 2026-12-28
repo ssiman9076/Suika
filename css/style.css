@@ -1340,4 +1340,7 @@ body:not(.playing) #scene{opacity:.32}
 #game.pch #mine,#game.pch .bar #opp{padding-left:12px}
 #game:not(.solo):not(.co1) .bar #opp #mini{display:block;width:32px;height:44px;border-radius:7px;background:color-mix(in srgb,var(--frame) 26%,var(--card));margin:-2px -2px -2px 0}
 .bar{height:58px}.bar #opp,#mine{height:52px}
-@media(max-width:350px){.bar #next{width:28px;height:28px}#time{min-width:38px;font-size:17px}#game .bar button#quit,#game .bar button#snd{width:36px;min-width:36px}}
+@media(max-width:350px){.bar #next{width:28px;height:28px}#time{min-width:38px;font-size:17px}#game .bar button#quit,#game .bar button#snd{margin:0 -5px}}
+.back{min-width:48px}#mplay .bar button{min-width:44px;width:44px}
+@media(max-width:350px){.faces{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:350px){#game:not(.solo):not(.co1) .bar #opp #mini{display:none}.tiles.four .main b{font-size:24px}.tiles.four .main small{font-size:13px}.tiles .main canvas{width:58px!important;height:58px!important}}
