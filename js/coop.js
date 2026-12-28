@@ -105,31 +105,50 @@ function hostStartCoop(gm) {
   const id = match.guests.find((q) => findPeer(q)?.presence.rdy);
   if (!id) return waitDraw();
   match.round++;
-  Object.assign(match, { guest: id, guestWho: findPeer(id).presence.who || null, keep: null, gone: 0 });
+  Object.assign(match, { guest: id, keep: null, gone: 0 });
   const seed = (Math.random() * 1e9) | 0,
     seats = [{ id: peerLink.id, n: myNick(), c: myChar }, { id, n: nickOf(findPeer(id)), c: charOf(findPeer(id).presence) }],
     co = { id: `${seed.toString(36)}-${Date.now().toString(36)}`, mi: coopMission };
-  sendState({ ...coopClean, round: match.round, seats, seed, gm, pl: 1, res: null, rv: null, g: match.round, cs: co });
+  sendState({ ...coopClean, round: match.round, ...setSeats(seats), seed, gm, pl: 1, res: null, rv: null, g: match.round, cs: co });
   startCoop(gm, 'online', { seed, mission: co.mi, id: co.id, me: 0, round: match.round, names: [seats[0].n, seats[1].n], chars: [seats[0].c, seats[1].c] });
 }
 const coopClean = { s: 0, b: '', a: 0, x: null, e: null, d: null, dq: null, f: null, v: null, c: null, tg: null, co: null, ci: null, rq: null, ra: null, tx: null, ak: null, cc: null, ms: null, mrl: null, mout: null, mres: null, out: null, rl: null, at: null };
-/** 친구: 방장이 시작한 협동에 들어간다. back이 있으면 새로고침 뒤 이어 하는 것 */
-function guestStartCoop(p, seats, r, back) {
+/** 친구: 방장이 시작한 협동에 들어간다 */
+function guestStartCoop(p, seats, r) {
   const k = seats.findIndex((q) => q?.id === peerLink.id),
     h = seats[1 - k] || {};
-  match.round = r;
+  Object.assign(match, { round: r, seats, seat: k, marks: p.wm || [], snap: null });
   sendState({ ...coopClean, rdy: false, rv: null, g: r });
   startCoop(p.gm, 'online', {
-    seed: p.seed | 0, mission: p.cs?.mi, id: String(p.cs?.id || ''), me: 1, round: r,
+    seed: p.seed | 0, mission: p.cs?.mi, level: p.cs?.lv, id: String(p.cs?.id || ''), me: k, round: r,
     names: [myNick(), nickOf({ presence: { nick: h.n } })], chars: [myChar, charOf({ ch: h.c })],
   });
-  if (back) {
-    Object.assign(game, { live: true, t: back.t, t0: Date.now() - back.t * 1000, holdTo: Date.now() + 3000 });
-    game.rx = back.g?.rx || 0;
-    if (p.gm === 'help' && back.me) game.me.load(back.me);
-    game.me.frozen = false;
-    $('cnt').hidden = true;
-  }
+}
+/** 이어하기와 방장 이어받기에 쓰는 저장본. 함께 만들기는 판이 방장에게만 있으므로 방장이 이것을 친구에게도 가끔 보낸다 */
+function coopSave() {
+  const g = game,
+    c = g.co;
+  return {
+    o: { ...g.o, level: c.level, id: c.id, me: c.my, names: g.names, chars: series.chars }, gk: g.kind,
+    // 함께 만들기의 친구는 진짜 판이 없다(그림만 있음)
+    me: c.turn && !match.host ? null : g.me.save(), re: g.re,
+    turn: c.turn && { who: c.turn.who, n: c.turn.n, left: c.turn.left }, time: c.time, best: c.best, his: c.his || null, askN: c.askN || 0, asked: c.asked,
+  };
+}
+/** 저장본에서 판을 되살린다. keepSeat: 방장을 이어받는 중이라 내 자리와 이름은 그대로 두고 판만 바꾼다 */
+function coopRestore(p, keepSeat) {
+  const d = p.data,
+    now = Date.now(),
+    was = keepSeat && game?.co ? { names: game.names, chars: series.chars, my: match.seat } : null;
+  startCoop(d.gk, 'online', { ...d.o, round: p.round, ...(was ? { me: was.my, names: was.names, chars: was.chars } : {}) });
+  const g = game,
+    c = g.co;
+  Object.assign(g, { live: true, t: p.t, t0: now - p.t * 1000, re: was ? g.re : d.re, holdTo: now + RESUME_HOLD });
+  if (c.turn && d.turn) Object.assign(c.turn, d.turn);
+  Object.assign(c, { time: d.time, best: d.best, his: d.his, askN: d.askN, asked: d.asked });
+  if (d.me) g.me.load(d.me);
+  g.me.frozen = false;
+  $('cnt').hidden = $('intro').hidden = true;
 }
 
 /* ---------- 매 틱 ---------- */
@@ -155,9 +174,10 @@ function tickCoop(dt) {
     if (op) op.frozen = false;
     sfx('go');
   }
-  const guestView = online && c.turn && c.my === 1; // 함께 만들기의 친구 쪽: 방장의 판을 보여 주기만 한다
+  const guestView = online && c.turn && !match.host; // 함께 만들기의 친구 쪽: 방장의 판을 보여 주기만 한다
   if (g.live && !g.done && c.turn && !guestView) {
     c.turn.left -= dt;
+    if (c.queue && g.me.cool <= 0) coopDrop(c.queue.who, c.queue.n, c.queue.x), (c.queue = null);
     const who = c.turn.who;
     if (g.net === 'ai' && who === 1 && (c.ai -= dt) <= 0) {
       me.aim(aiAim(me, LEVELS[2]));
@@ -188,7 +208,7 @@ function tickCoop(dt) {
   if (op) op.alpha = g.acc * 60;
   if (c.ask && now - c.ask.at > HELP.ask * 1000) c.ask = null;
   if (online) netCoop(now);
-  if (g.done || !g.live || guestView || (online && c.my === 1)) return;
+  if (g.done || !g.live || guestView || (online && !match.host)) return;
   // 판정: 한 폰이면 여기서, 온라인이면 방장이
   c.time -= dt;
   const list = [boardCount(me)];
@@ -206,7 +226,9 @@ function tickCoop(dt) {
 function coopDrop(who, n, x) {
   const g = game,
     c = g.co;
-  if (g.done || !g.live || !c.turn.ok(who, n) || g.me.cool > 0) return false;
+  if (g.done || !g.live || !c.turn.ok(who, n)) return false;
+  if (g.me.cool > 0) return (c.queue = { who, n, x }), false; // 조금 일찍 눌렀으면 버리지 않고 준비되는 대로 놓는다
+  c.queue = null;
   g.me.aim(x);
   if (!g.me.drop()) return false;
   g.me.cool = g.me.cd = 0.8;
@@ -252,22 +274,22 @@ function netCoop(now, force) {
   const g = game,
     c = g.co,
     b = g.me,
-    host = c.my === 0,
+    host = match.host,
     p = findPeer(host ? match.guest : match.to)?.presence;
   if (match.gone && now - match.gone > GRACE_GAME && !g.done) return finishCoop('void', '연결이 너무 오래 끊겼어요');
   if (p && p.g === match.round && !g.done) {
     if (Array.isArray(p.e) && p.e[0] > g.re) (g.re = +p.e[0]), EMOTES[p.e[1] | 0] && (showBubble('bub1', p.e[1] | 0), sfx('pop', { rate: 1.4, vol: 0.7 }));
     if (c.turn) {
-      if (host && p.ci && p.ci.n === c.turn.n && c.turn.who === 1) {
+      if (host && p.ci && p.ci.n === c.turn.n && c.turn.who !== c.my) {
         if (Number.isFinite(p.ci.a)) b.aim(p.ci.a);
-        if (Number.isFinite(p.ci.d)) coopDrop(1, p.ci.n, p.ci.d);
+        if (Number.isFinite(p.ci.d)) coopDrop(c.turn.who, p.ci.n, p.ci.d);
       }
       if (!host && p.co) {
         const o = p.co;
         Object.assign(c.turn, { who: o.w, n: o.n, left: o.l });
-        if (c.sent && o.n > c.sent.n) c.sent = null;
+        if (c.sent && o.n !== c.sent.n) c.sent = null;
         Object.assign(b, { cur: Math.min(4, o.c | 0), next: Math.min(4, o.x | 0), score: o.s | 0, combo: o.k | 0 });
-        if (o.w === 0 || c.sent) b.x = b.dx = +o.a || b.W / 2;
+        if (o.w !== c.my || c.sent) b.x = b.dx = +o.a || b.W / 2;
         if (c.seenN !== o.n) (c.seenN = o.n), (b.cool = b.cd = 0.8);
         b.over = o.o ? 0.5 : 0;
       }
@@ -303,18 +325,12 @@ function netCoop(now, force) {
   }
   if (c.turn) {
     if (host) st.b = b.pack();
-    else st.ci = c.sent || { n: c.turn.n, a: c.turn.who === 1 ? Math.round(b.x) : null };
+    else st.ci = c.sent || { n: c.turn.n, a: c.turn.who === c.my ? Math.round(b.x) : null };
   } else Object.assign(st, { b: b.pack(), s: b.score, cc: Object.values(boardCount(b)), d: b.dead ? 1 : null, tx: b.txWire(), ak: b.ackWire(), rq: c.rq || null, ra: c.ra || null });
   sendState(st);
-  saveCoop(now);
-}
-/** 새로고침해도 돌아올 수 있게 친구 쪽 판을 담아 둔다. 방장이 나가면 방이 다시 열려야 하므로 이어 하지 않는다 */
-let coopSavedAt = 0;
-function saveCoop(now, force) {
-  const g = game;
-  if (match.host || g.done || !g.live || (!force && now - coopSavedAt < 600)) return;
-  coopSavedAt = now;
-  store.set('suika-play', { code: match.to.slice(6), host: false, round: match.round, at: now, t: g.t, who: match.who, co: g.kind, g: { rx: g.rx }, me: g.me.save() });
+  savePlay();
+  // 함께 만들기: 차례가 바뀔 때마다(늦어도 1.5초마다) 판 전체를 친구에게도 맡겨 둔다. 방장이 사라져도 이어진다
+  if (host && c.turn && (c.snapN !== c.turn.n || now - (c.snapAt || 0) > 1500) && peerLink.tell(match.guest, { snap: snapshot() })) (c.snapN = c.turn.n), (c.snapAt = now);
 }
 
 /* ---------- 부탁하기 ---------- */

@@ -889,7 +889,7 @@ class Board {
     delete o.alpha;
     // 주고받던 과일과 이미 처리한 행동 번호까지 담아야 돌아온 뒤에도 한 번만 처리된다
     o.trade = { in: this.incoming, out: [...this.out.values()], seen: [...this.seen.values()], owed: this.owed };
-    o.fs = this.fs.map((f) => [f.l, f.x, f.y, f.a, f.vx, f.vy, f.r, f.age, f.puff || 0].map((v) => +(+v || 0).toFixed(3)));
+    o.fs = this.fs.map((f) => [f.l, f.x, f.y, f.a, f.vx, f.vy, f.r, f.age, f.puff || 0, f.body.angularVelocity, f.id, f.gift || 0].map((v) => +(+v || 0).toFixed(3)));
     return o;
   }
   /** save로 담은 판을 되살린다. 같은 씨앗값으로 새로 만든 판에 부른다 */
@@ -899,12 +899,16 @@ class Board {
     // 과일 순서가 상대와 어긋나지 않게 그때까지 꺼낸 만큼 넘긴다
     for (let i = this.picks; i < o.picks; i++) this.rand();
     for (const k in o) if (k !== 'fs' && k !== 'iced' && k !== 'snd' && k !== 'trade') this[k] = o[k];
-    for (const [l, x, y, a, vx, vy, r, age, puff] of o.fs) {
+    for (const [l, x, y, a, vx, vy, r, age, puff, w, id, gift] of o.fs) {
       const f = this.add(l, x, y, r / RADIUS[l]);
       Body.setAngle(f.body, a);
       Object.assign(f, { a, pa: a, age, puff });
+      if (w) Body.setAngularVelocity(f.body, w);
+      if (id != null) f.id = id; // 상대가 고른 과일 번호가 이어한 뒤에도 맞게
+      if (gift) f.gift = gift;
       this.push(f, vx, vy);
     }
+    if (o.id != null) this.id = o.id;
     if (o.trade) {
       this.incoming = o.trade.in || [];
       this.out = new Map((o.trade.out || []).map((q) => [q.id, q]));

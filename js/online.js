@@ -35,10 +35,6 @@ const peerLink = {
   presence(p) {
     for (const k in p) p[k] === null ? delete this.mine[k] : (this.mine[k] = p[k]);
     this.mine.q = ++this.seq;
-    // 지연 재기: 내 시각을 보내고, 상대가 보낸 시각은 '받은 뒤 지난 시간'과 함께 되돌려 준다
-    const now = Date.now();
-    this.mine.ts = now;
-    this.mine.te = Object.fromEntries([...this.heard].map(([id, [t, at]]) => [id, [t, now - at]]));
     if (this.id)
       this.P.set(this.id, {
         peer: this.id,
@@ -47,10 +43,43 @@ const peerLink = {
       });
     for (const c of this.conns)
       if (c.open) {
-        c.send(this.mine);
+        c.send(this.wireState());
         c.sentAt = Date.now();
       }
     setTimeout(() => this.fire());
+  },
+  /**
+   * 실제로 내보내는 순간에 시각을 찍은 상태. 지연 = 돌아온 시각 - 내가 보낸 시각 - 상대가 들고 있던 시간.
+   * 예전에는 상태를 만들 때 찍어 두고 중계로는 나중에 내보내서, 기다린 시간(최대 몇 초)까지 지연으로 잡혔다
+   */
+  wireState() {
+    const now = Date.now();
+    this.mine.ts = now;
+    this.mine.te = Object.fromEntries([...this.heard].map(([id, [t, at]]) => [id, [t, now - at]]));
+    return this.mine;
+  },
+  /** 상태와 따로 보내는 한 번짜리 쪽지(큰 저장본 등). 받는 쪽이 알 때만 보낸다 */
+  tell(id, msg) {
+    const c = [...this.conns].find((c) => c.peer === id && c.open);
+    if (!c || !(findPeer(id)?.presence.nv >= NETV)) return false;
+    c.put ? c.note(msg) : c.send({ note: msg });
+    return true;
+  },
+  /** 급한 소식(배달, 공격, 판정)은 다음 차례를 기다리지 않고 바로 내보낸다 */
+  flush() {
+    for (const c of this.conns) if (c.put && c.dirty && Date.now() - (c.at || 0) > 40) c.put();
+  },
+  samples: new Map(), // 상대별 최근 지연 측정값(정렬해서 중앙값과 95%를 낸다)
+  sample(id, ms) {
+    // 화면이 가려져 있거나 막 돌아온 때는 브라우저가 일을 미루므로 재지 않는다
+    if (document.hidden || Date.now() - wokeAt < 1500) return;
+    const a = this.samples.get(id) || [];
+    a.push(ms);
+    if (a.length > 60) a.shift();
+    this.samples.set(id, a);
+    if (a.length < 3) return; // 연결 직후 첫 값은 믿지 않는다
+    const near = a.slice(-7).sort((x, y) => x - y);
+    this.rtt.set(id, Math.round((this.rtt.get(id) ?? near[near.length >> 1]) * 0.6 + near[near.length >> 1] * 0.4));
   },
   close() {
     const p = this.peer,
@@ -60,10 +89,12 @@ const peerLink = {
     clearTimeout(this.rt);
     clearInterval(this.hb);
     clearTimeout(this.rd);
+    clearTimeout(this.ro);
     this.redialing = false;
     this.lastQ.clear();
     this.heard.clear();
     this.rtt.clear();
+    this.samples.clear();
     for (const c of cs) c.bye?.();
     this.mq = null;
     this.id = '';
@@ -93,7 +124,7 @@ const peerLink = {
       clearTimeout(this.tm);
       this.conns.add(c);
       c.lastIn = Date.now();
-      c.send(this.mine);
+      c.send(this.wireState());
       c.sentAt = Date.now();
     });
     c.on('data', (d) => {
@@ -110,16 +141,22 @@ const peerLink = {
   },
   got(id, d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
-    const q = +d.q || 0;
+    if (d.note) return void onNote(id, d.note);
+    const q = +d.q || 0,
+      now = Date.now(),
+      back = d.te?.[this.id];
+    // 지연은 같은 상태가 다시 와도 잰다. 다만 늦게 도착한 옛것은 뺀다
+    if (+d.ts && +d.ts >= (this.heard.get(id)?.[0] || 0)) {
+      this.heard.set(id, [+d.ts, now]);
+      if (Array.isArray(back) && back[0] !== this.lastBack?.[id]) {
+        (this.lastBack ||= {})[id] = back[0];
+        const ms = now - back[0] - back[1];
+        if (ms >= 0 && ms < 20000) this.sample(id, ms);
+      }
+    }
+    if (id === match.to && (+d.gen || 0) < (match.gen || 0) && d.m === 'host') return; // 내려간 옛 방장의 소식
     if (q && q <= (this.lastQ.get(id) || 0)) return; // 중복되거나 늦게 온 상태
     if (q) this.lastQ.set(id, q);
-    const now = Date.now(),
-      back = d.te?.[this.id];
-    if (+d.ts) this.heard.set(id, [+d.ts, now]);
-    if (Array.isArray(back)) {
-      const ms = now - back[0] - back[1];
-      if (ms >= 0 && ms < 20000) this.rtt.set(id, Math.round((this.rtt.get(id) ?? ms) * 0.7 + ms * 0.3));
-    }
     const first = !this.P.has(id);
     this.P.set(id, {
       peer: id,
@@ -148,7 +185,7 @@ const peerLink = {
         if (p.disconnected && !p.destroyed) p.reconnect();
         else if (p.open) this.wire(p.connect(match.to, { reliable: true, serialization: 'json' }), p);
         if (++n >= 2) this.knock?.();
-        this.rd = setTimeout(again, 3000);
+        this.rd = setTimeout(again, n < 12 ? 1500 : 3000);
       };
     this.rd = setTimeout(again, 400);
   },
@@ -162,6 +199,7 @@ const peerLink = {
     if (typeof mqtt === 'undefined') return;
     const base = 'subak-suika/v1/' + code + '/',
       own = base + (host ? 'h' : this.id),
+      beacon = base + 'b', // 방장끼리만 듣는 자리: 한 방에 방장이 둘이면 세대가 낮은 쪽이 내려간다
       me = this.id;
     const ms = (
         window.RELAY_URL
@@ -212,8 +250,11 @@ const peerLink = {
             this.dirty = false;
             this.at = Date.now();
             m.publish(to, {
-              d: peerLink.mine,
+              d: peerLink.wireState(),
             });
+          },
+          note(msg) {
+            m.publish(to, { d: { note: msg } });
           },
         };
       links.set(id, c);
@@ -222,17 +263,22 @@ const peerLink = {
     for (const x of ms) {
       x.on('connect', () => {
         if (this.mq !== m) return x.end(true);
-        x.subscribe(own, () => {
+        x.subscribe(host ? [own, beacon] : own, () => {
           if (this.mq === m) up?.();
         });
       });
       x.on('error', () => {});
       x.on('message', (t, b) => {
-        if (this.mq !== m || b.length > 16000) return;
+        if (this.mq !== m || b.length > 24000) return;
         let o;
         try {
           o = JSON.parse(b.toString());
         } catch {
+          return;
+        }
+        if (t === beacon) {
+          const g = +o?.gen || 0;
+          if (match.host && o.tok !== match.tok && (g > (match.gen || 0) || (g === (match.gen || 0) && String(o.tok) < match.tok))) stepDown();
           return;
         }
         const id = o?.id;
@@ -263,8 +309,10 @@ const peerLink = {
       });
     }
     // 내 중계 연결이 끊겨 있어도 시간 초과는 검사한다(그래야 내 쪽도 끊김을 안다)
+    let shout = 0;
     this.hb = setInterval(() => {
       if (this.mq !== m) return;
+      if (host && m.connected && Date.now() - shout > 2000) (shout = Date.now()), m.publish(beacon, { gen: match.gen || 0, tok: match.tok });
       for (const [id, c] of links) {
         const live = this.conns.has(c);
         if (live && Date.now() - c.last > 7000) {
@@ -274,7 +322,7 @@ const peerLink = {
         }
         if (m.connected && ((live && c.dirty) || Date.now() - (c.at || 0) > 1500)) c.put();
       }
-    }, 140);
+    }, 100);
     this.knock = () => {
       const h = 'subak-' + code;
       if (this.mq === m && ![...this.conns].some((c) => c.peer === h)) links.get(h) || link(h);
@@ -305,14 +353,11 @@ const peerLink = {
       if (this.peer === p) fail(e.type);
     });
   },
-  /** old: 새로고침하거나 앱이 꺼진 뒤 같은 코드로 다시 열 때 */
-  host(old, tries = 0) {
-    const code = old || Array.from(
-      {
-        length: 6,
-      },
-      () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[(Math.random() * 31) | 0],
-    ).join('');
+  /** old: 새로고침하거나 이어받은 뒤 같은 코드로 다시 열 때. take: 방장을 이어받는 중 */
+  host(old, tries = 0, take = false) {
+    const code = old || Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[(Math.random() * 31) | 0]).join('');
+    match.tok = Math.random().toString(36).slice(2);
+    match.code = code;
     this.open(
       'subak-' + code,
       () => {
@@ -321,29 +366,46 @@ const peerLink = {
         if (view === 'wait') waitDraw();
       },
       (e) => {
-        if (e === 'unavailable-id') {
-          const again = tries < 14 && old;
-          this.close();
-          // 서버가 예전 접속을 아직 기억하면 잠시 뒤에 같은 코드로 다시 연다
-          if (again)
-            setTimeout(() => {
-              if (match.host && !peerLink.peer && (view === 'wait' || game?.mode === 'online')) {
-                sendState(match.keep || hostState());
-                peerLink.host(old, tries + 1);
-              }
-            }, 2500);
-          else hostRoom();
-        } else if (!this.code) failTo(e);
+        if (e !== 'unavailable-id') return void (this.code || old || failTo(e));
+        if (!old) return hostRoom();
+        this.reopen('subak-' + code, take ? 0 : 1);
       },
     );
+  },
+  /**
+   * 주소를 이미 누가 쓰고 있다. 내 옛 연결이 덜 정리된 것이면 곧 비고, 다른 친구가 방장을 이어받은 것이면 계속 차 있다.
+   * 중계로는 이미 열려 있으므로 그대로 두고 직접 연결 주소만 다시 잡아 본다. 몇 번 안 되면 그 방에 친구로 들어가 본다
+   */
+  reopen(id, probe, n = 0) {
+    const old = this.peer;
+    clearTimeout(this.ro);
+    this.ro = setTimeout(() => {
+      if (this.peer !== old || !match.host) return;
+      if (probe && n >= 2 && !this.conns.size) return stepDown();
+      const p = (this.peer = new Peer(id, window.PEER_OPTIONS || {}));
+      old.destroy();
+      p.on('open', () => this.presence({}));
+      p.on('connection', (c) => this.wire(c, p));
+      p.on('disconnected', () => setTimeout(() => this.peer === p && !p.destroyed && p.disconnected && p.reconnect(), 1500));
+      p.on('error', (e) => this.peer === p && e.type === 'unavailable-id' && this.reopen(id, probe, n + 1));
+    }, n ? 2500 : 900);
   },
   join(code) {
     this.tries = 0;
     this.want = code;
-    this.rt = setTimeout(() => this.knock?.(), 5000);
+    this.rt = setTimeout(() => this.knock?.(), 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
     const dial = (p) => {
       if (this.peer !== p || match.to) return;
-      if (++this.tries > 6)
+      this.tries++;
+      if (this.tries > 2 && match.wasHost) {
+        // 내가 방장이던 방인데 아무도 없다: 다시 방장으로 연다
+        const c = code;
+        match.wasHost = false;
+        this.close();
+        match.host = true;
+        return resumeHost(c) || hostRoom(c);
+      }
+      if (this.tries > 6)
         return failTo(
           '방을 찾지 못했어요. 코드가 맞는지, 방장이 페이지를 켜 뒀는지 확인해 주세요.',
         );
@@ -367,6 +429,8 @@ const peerLink = {
     });
   },
 };
+let wokeAt = Date.now();
+addEventListener('visibilitychange', () => (wokeAt = Date.now()));
 // 화면이 다시 켜지거나 인터넷이 돌아오면 바로 다시 연결한다
 const wake = () => {
   const p = peerLink.peer;
@@ -379,12 +443,9 @@ addEventListener('online', wake);
 // 창을 닫으면 '나갔다'고 알린다. 잠깐 끊긴 것과 구별하기 위해서다
 addEventListener('pagehide', () => {
   if (!peerLink.peer || !(match.host || match.to)) return;
-  // 1대1 대전 중에는 새로고침이나 앱 전환일 수 있다. 판을 담아 두고 '잠깐 나갔다'고만 알린다
-  if (game?.co && !game.done && game.live && !match.host) saveCoop(Date.now(), true), sendState({ aw: 1 });
-  else if (canResume()) {
-    savePlay(true);
-    sendState({ aw: 1 });
-  } else sendState(clean);
+  // 새로고침이나 앱 전환일 수 있으므로 '나갔다'가 아니라 '잠깐 자리를 비웠다'고 알린다. 나가기 단추만 진짜로 나간 것이다
+  savePlay(true);
+  sendState({ aw: 1 });
   for (const c of peerLink.conns) if (c.put) {
     c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
     c.bye();
@@ -406,6 +467,8 @@ setInterval(() => {
     }
   }
   graceCheck(now);
+  takeWatch(now);
+  if (playKind()) savePlay();
 }, 1000);
 setInterval(() => {
   if (view !== 'wait') return;
@@ -428,10 +491,10 @@ function graceCheck(now) {
   if (match.host) {
     for (const id in match.lostAt)
       // 1대1 게임 중인 상대는 tickOnline이 무효로 처리한다
-      if (now - match.lostAt[id] > GRACE && !(game && !game.done && id === match.guest)) removeGuest(id);
+      if (now - match.lostAt[id] > (playKind() ? 30000 : GRACE) && !(game && !game.done && id === match.guest)) removeGuest(id);
     return;
   }
-  if (view !== 'wait' || !match.gone || now - match.gone < GRACE) return;
+  if (view !== 'wait' || !match.gone || now - match.gone < 45000) return; // 그 전에 누군가 방장을 이어받는다
   leaveRoom();
   $('lState').textContent = '방장과 연결이 끊겼어요. 방 코드로 다시 들어가 보세요.';
 }
@@ -453,7 +516,7 @@ function syncRoster() {
   const roster = match.guests.map((id) => {
       const p = findPeer(id)?.presence;
       const old = peerLink.mine.roster?.find((r) => r.id === id);
-      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
+      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0, nv: p.nv | 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
     }),
     k = JSON.stringify(roster);
   if (k !== match.rosterKey) {
@@ -475,9 +538,10 @@ const nickOf = (p) => {
 };
 const myPeerId = () => roomPeers.find((p) => p.sameTab)?.peer;
 const findPeer = (id) => roomPeers.find((p) => p.peer === id);
-let nick;
+// 이 탭의 이름이 먼저, 없으면 이 기기의 이름, 그것도 없으면 하나 지어서 저장한다(새로고침해도 그대로)
+let nick = tab.get('fp-nick');
 try {
-  nick = localStorage.getItem('suika-nick');
+  nick ||= localStorage.getItem('suika-nick');
 } catch {}
 if (!nick) {
   const r = (a) => a[(Math.random() * a.length) | 0];
@@ -485,10 +549,15 @@ if (!nick) {
     r(['달콤한', '상큼한', '신나는', '졸린', '빠른']) +
     ' ' +
     r(['자두', '귤', '감', '복숭아', '멜론', '딸기']);
+  try {
+    localStorage.setItem('suika-nick', nick);
+  } catch {}
 }
+tab.set('fp-nick', nick);
 $('nick').value = nick;
 const myNick = () => $('nick').value.trim().slice(0, 10) || '나';
 $('nick').oninput = () => {
+  tab.set('fp-nick', $('nick').value);
   try {
     localStorage.setItem('suika-nick', $('nick').value);
   } catch {}
@@ -529,6 +598,7 @@ const clean = {
   round: null,
   seed: null,
   // 팡팡·협동에서 쓰는 값
+  st: null,
   tx: null,
   ak: null,
   co: null,
@@ -538,6 +608,10 @@ const clean = {
   rq: null,
   ra: null,
   mi: null,
+  gen: null,
+  wm: null,
+  hw: null,
+  ht: null,
 };
 function leaveRoom() {
   sendState(clean);
@@ -552,6 +626,15 @@ function leaveRoom() {
     gone: 0,
     back: null,
     keep: null,
+    gen: 0,
+    hp: null,
+    hostLeft: 0,
+    seats: null,
+    marks: null,
+    who: null,
+    regroup: 0,
+    wasHost: false,
+    code: '',
   });
   store.set('suika-play', null);
   showScreen('lobby');
@@ -568,99 +651,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ver: PROTO, round: 0, ch: myChar });
-/* 새로고침하거나 앱이 꺼져도 하던 방으로 돌아갈 수 있게 10분 동안 기억한다 */
-function rememberRoom(code, host) {
-  store.set('suika-room', code ? { code, host, at: Date.now() } : null);
-}
-function lastRoom() {
-  const r = store.get('suika-room', null);
-  return r && /^[A-Z0-9]{6}$/.test(r.code) && Date.now() - r.at < 600000 && Date.now() >= r.at ? r : null;
-}
-/** 돌아갈 방이 있으면 첫 화면과 온라인 화면에 버튼을 보여 준다 */
-function drawRejoin() {
-  const r = lastRoom();
-  for (const id of ['rejoin', 'rejoin2']) {
-    $(id).hidden = !r;
-    if (r) $(id).lastChild.textContent = lastPlay(r.code) ? '하던 게임 이어하기' : `하던 방으로 돌아가기 (${r.code})`;
-  }
-}
-$('rejoin').onclick = $('rejoin2').onclick = () => {
-  const r = lastRoom();
-  if (!r) return drawRejoin();
-  if (peerLink.peer) peerLink.close();
-  if (r.host) resumeHost(r.code) || hostRoom(r.code);
-  else enter(r.code);
-};
-/* ---------- 하던 판 이어하기(1대1) ---------- */
-// 대전 중에는 내 판을 0.5초마다 담아 둔다. 새로고침하거나 앱이 꺼졌다가 돌아오면 그 판에서 이어 간다
-const canResume = () => game?.mode === 'online' && !game.party && !game.done && !!game.live;
-let savedAt = 0;
-function savePlay(force) {
-  const now = Date.now();
-  if (!canResume() || (!force && now - savedAt < 500)) return;
-  savedAt = now;
-  const g = game,
-    { q, ts, te, b, aw, ...keep } = peerLink.mine;
-  store.set('suika-play', {
-    code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, round: match.round, at: now, t: g.t,
-    who: match.who, guestWho: match.guestWho, guest: match.guest, keep: match.host ? keep : null, series, wins, gm: match.gm,
-    o: { rule: g.o.rule, seed: g.o.seed, names: g.o.names, chars: series.chars, event: g.me.event },
-    g: { ra: g.ra, rx: g.rx, re: g.re, rs: g.rs, rp: g.rp, xs: g.xs, rc: g.rc, last: g.last },
-    me: g.me.save(),
-  });
-}
-/** 이어 할 수 있는 판. 방 코드가 같고 3분이 안 지났을 때만 */
-function lastPlay(code) {
-  const p = store.get('suika-play', null);
-  return p && p.code === code && p.me && Array.isArray(p.me.fs) && Math.abs(Date.now() - p.at) < 180000 ? p : null;
-}
-function resumeGame(p) {
-  match.round = p.round;
-  match.back = null;
-  series = p.series;
-  wins = p.wins || [0, 0];
-  startGame('online', { ...p.o });
-  Object.assign(game, p.g, { last: null, live: true, t: p.t, t0: Date.now() - p.t * 1000, resumed: true });
-  game.me.load(p.me);
-  game.me.frozen = false;
-  if (p.g.last) game.remote = mergeRemote([], p.g.last);
-  $('cnt').hidden = true;
-  game.holdTo = Date.now() + 3000;
-}
-/** 방장: 같은 코드로 방을 다시 열고 하던 판을 멈춘 채로 보여 준다. 친구가 다시 연결되면 이어진다 */
-function resumeHost(code) {
-  const p = lastPlay(code);
-  if (!p?.host || !p.keep) return false;
-  Object.assign(match, { host: true, guests: p.keep.guests || [p.guest], lostAt: { [p.guest]: Date.now() }, rosterKey: '', gone: Date.now(), guest: p.guest, guestWho: p.guestWho, to: null, keep: p.keep, code, gm: Object.hasOwn(MODES, p.gm) ? p.gm : 'suika' });
-  sendState(p.keep);
-  resumeGame(p);
-  peerLink.host(code);
-  return true;
-}
-/** 친구: 방장이 나를 다시 받아 주면(자리에 내 새 주소가 들어가면) 하던 판으로 들어간다 */
-function resumeGuest(p, seats) {
-  const b = match.back;
-  if (!b || game) return;
-  if (!p.pl || p.round !== b.round || p.res?.r === b.round) return void (match.back = null); // 그사이에 끝난 판
-  if (!seats.some((q) => q?.id === peerLink.id)) return;
-  if (b.co) {
-    match.back = null;
-    return void (p.gm === b.co && guestStartCoop(p, seats, b.round, b));
-  }
-  sendState({ g: b.round, s: b.me.score, a: b.me.sent, tg: 1, x: b.g.xs, rdy: false });
-  resumeGame(b);
-}
-/** 상대가 없는 동안과 돌아온 직후 3초는 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
-function holdOnline(now) {
-  const g = game;
-  if (g.party || g.done || !g.live) return false;
-  if (match.gone) g.holdTo = now + 3000;
-  const on = (g.holdTo || 0) > now;
-  if (on) g.t0 = now - g.t * 1000;
-  g.me.held = on ? 0 : g.me.held;
-  return on;
-}
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ver: PROTO, nv: NETV, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -685,7 +676,7 @@ setInterval(() => {
   if (match.host && peerLink.code) rememberRoom(peerLink.code, true);
   else if (match.in && match.to) rememberRoom(match.to.slice(6), false);
 }, 15000);
-const hostRoom = (old) => {
+const hostRoom = (old, gen = 0, round = 0) => {
   wins = [0, 0];
   match.picked = false;
   Object.assign(match, {
@@ -698,15 +689,20 @@ const hostRoom = (old) => {
     guestWho: null,
     keep: null,
     to: null,
-    round: 0,
+    round,
+    gen,
+    seats: null,
+    marks: null,
+    hp: null,
+    who: match.who || newTicket(),
   });
-  sendState(hostState());
+  sendState({ ...hostState(), round });
   showScreen('wait');
   waitDraw(typeof old === 'string' ? '하던 방을 다시 열고 있어요. 친구도 돌아가기를 누르면 다시 만나요' : undefined);
   peerLink.host(typeof old === 'string' ? old : '');
 };
 $('mk').onclick = () => hostRoom();
-const enter = (c) => {
+const enter = (c, who, rec) => {
   c = c.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length !== 6) {
     $('lState').textContent = '방 코드 6자리를 입력해 주세요';
@@ -719,9 +715,16 @@ const enter = (c) => {
     to: null,
     in: false,
     back: null,
+    hp: null,
+    hostLeft: 0,
+    seats: null,
+    gen: 0,
+    wasHost: !!rec,
   });
-  const p = lastPlay(c);
-  if (p && !p.host) match.back = p;
+  const p = rec || lastPlay(c),
+    same = lastRoom();
+  match.who = who || (p && p.who) || (same?.code === c && same.who) || newTicket();
+  if (p && !p.lobby) match.back = { ...p, host: false };
   showScreen('wait');
   waitDraw(match.back ? '하던 게임으로 돌아가고 있어요' : undefined);
   peerLink.join(c);
@@ -780,13 +783,17 @@ function joinRoom(id) {
     base: +h.presence.round || 0,
     gone: 0,
   });
-  match.who = match.back?.who || Math.random().toString(36).slice(2, 12); // 다시 들어왔을 때 같은 사람인지 알아보는 표시
+  match.gen = +h.presence.gen || 0;
+  match.wasHost = false;
+  // 같은 브라우저에서 탭 두 개로 하면 이름이 같을 수 있다: 이 탭만 숫자를 붙인다
+  if (nickOf(h) === myNick()) $('nick').value = (myNick().slice(0, 9) + '2'), tab.set('fp-nick', $('nick').value);
   sendState({
     ...clean,
     who: match.who,
     nick: myNick(),
     m: 'join',
     ver: PROTO,
+    nv: NETV,
     bs: getBest('solo'),
     to: id,
     ch: myChar,
@@ -854,6 +861,7 @@ function waitDraw(msg) {
   if (ok && !host) $('wTitle').textContent = '방에 들어왔어요';
   $('inv').hidden = $('link').hidden = !host || friends >= PARTY_MAX - 1;
   $('inv').disabled = !peerLink.code;
+  if ($('qrB')) ($('qrB').hidden = $('inv').hidden || !peerLink.code), $('inv').hidden && ($('qr').hidden = true);
   $('inv').textContent = ok ? '친구 더 초대하기' : '초대 링크 보내기';
   $('link').textContent = peerLink.code ? linkOf() : '방을 만들고 있어요';
   $('codeBox').hidden = !host || friends >= PARTY_MAX - 1 || !peerLink.code;
@@ -944,13 +952,12 @@ function hostStart(again) {
     ],
     party = seats.length > 2;
   match.guest = party ? null : ids[0];
-  match.guestWho = party ? null : findPeer(ids[0]).presence.who || null;
   match.keep = null;
   match.gone = 0;
   if (first) newSeries([myChar, 0]);
   sendState({
     round: match.round,
-    seats, // 이번 게임에 들어가는 사람들(자리 순서 = 공격 순서)
+    ...setSeats(seats), // 이번 게임에 들어가는 사람들(자리 순서 = 공격 순서)
     pl: 1,
     rv: null,
     gm: match.gm,
@@ -987,7 +994,7 @@ function hostStart(again) {
     seed,
     names: [myNick(), seats[1].n],
     chars: [myChar, seats[1].c],
-    party: party ? seats.slice(1) : null,
+    party: party ? orderFrom(seats, 0) : null,
   });
 }
 $('wGo').onclick = hostStart;
@@ -1004,6 +1011,7 @@ function onPeers(ps) {
       else match.lostAt[id] ||= Date.now();
     }
     match.gone = (match.guest && match.lostAt[match.guest]) || 0;
+    if (mini?.mode === 'online' && !mini.done) match.gone = match.regroup > Date.now() && Object.keys(match.lostAt).some((id) => seatOf(id) >= 0 && !mini.left.has(id)) ? Date.now() : 0;
     for (const o of ps)
       if (!o.sameTab && o.presence.m === 'join' && o.presence.to === myId && !match.guests.includes(o.peer) && match.guests.length < PARTY_MAX - 1)
         match.guests = [...match.guests, o.peer];
@@ -1013,7 +1021,8 @@ function onPeers(ps) {
     const h = findPeer(match.to),
       p = h?.presence;
     if (!h || p.aw || p.m !== 'host') {
-      if (h && !p.aw) {
+      if (h && !p.aw && canInherit()) match.hostLeft ||= Date.now();
+      else if (h && !p.aw) {
         if (game && !game.done) {
           if (game.party) finishParty(null, '방장이 나가서 게임이 끝났어요');
           else finishGame(0, '상대가 나갔어요', true);
@@ -1034,6 +1043,10 @@ function onPeers(ps) {
         waitDraw();
       }
       match.gone = 0;
+      match.hostLeft = 0;
+      match.hp = p;
+      if ((+p.gen || 0) > match.gen) match.gen = +p.gen;
+      if (p.round === match.round) syncSeats(p.seats);
       if (Object.hasOwn(GONE, p.gm) && view === 'wait') return leaveGone(p.gm);
       const gs = Array.isArray(p.guests) ? p.guests : [];
       if (gs.includes(myId)) {
@@ -1074,27 +1087,17 @@ function onPeers(ps) {
   if (game?.mode === 'online' && !game.done && !game.party) readOpp();
   drawRematch();
 }
-/** 방장: 대전하던 친구가 새로고침하고 다시 들어오면 주소만 바꿔 같은 자리로 받아 준다 */
-function welcomeBack(ps, myId) {
-  const old = match.guest;
-  if (!old || !match.guestWho || !game || game.party) return;
-  const o = ps.find((q) => !q.sameTab && q.peer !== old && q.presence.m === 'join' && q.presence.to === myId && q.presence.who === match.guestWho);
-  if (!o) return;
-  for (const c of [...peerLink.conns])
-    if (c.peer === old) {
-      peerLink.conns.delete(c);
-      try {
-        c.close?.();
-      } catch {}
-    }
-  peerLink.P.delete(old);
-  peerLink.lastQ.delete(old);
-  roomPeers = roomPeers.filter((q) => q.peer !== old);
-  delete match.lostAt[old];
-  match.guests = [...match.guests.filter((id) => id !== old && id !== o.peer), o.peer];
-  match.guest = o.peer;
-  match.gone = 0;
-  sendState({ guests: match.guests, seats: (peerLink.mine.seats || []).map((q) => (q.id === old ? { ...q, id: o.peer } : q)) });
+/** 스스로 나간 방장의 방을 남은 친구가 이어받을 수 있는지: 대기실이거나 셋 이상이 하던 판 */
+function canInherit() {
+  const p = match.hp;
+  if (!match.in || !(p?.nv >= NETV)) return false;
+  const k = playKind();
+  return view === 'wait' || ((k === 'party' || k === 'omok') && (p.guests || []).length > 1);
+}
+/** 쪽지: 방장이 가끔 보내는 저장본. 방장을 이어받을 때 쓴다 */
+function onNote(id, n) {
+  if (id !== match.to || !n || typeof n !== 'object') return;
+  if (n.snap && n.snap.round === match.round && (+n.snap.gen || 0) >= (match.gen || 0)) match.snap = n.snap;
 }
 /** 친구 쪽: 방장이 시작한 라운드에 들어간다 */
 function guestStart(h, seats, r) {
@@ -1103,7 +1106,8 @@ function guestStart(h, seats, r) {
     // 내 다음 자리부터 차례로: 이 순서대로 공격이 돌아간다
     others = [...seats.slice(k + 1), ...seats.slice(0, k)]
       .filter((q) => q && typeof q.id === 'string')
-      .map((q) => ({ id: q.id, n: nickOf({ presence: { nick: q.n } }), c: charOf({ ch: q.c }) }));
+      .map((q) => ({ id: q.id, k: seats.indexOf(q), n: nickOf({ presence: { nick: q.n } }), c: charOf({ ch: q.c }) }));
+  Object.assign(match, { seats, seat: k, marks: p.wm || [] });
   match.round = r;
   sendState({
     rv: null,
@@ -1154,11 +1158,24 @@ const glideRemote = (fs, dt) => {
     f.y += (f.ty - f.y) * q;
   }
 };
+/** 상대 화면에 보여 줄 내 상태: 필살 게이지, 피버, 콤보, 위험도, 나에게 올 씨앗, 조합 게이지 */
+const foeWire = (b) => [Math.floor(b.isLab ? b.lab : b.sp), b.fever > 0 ? Math.ceil(b.fever) : 0, b.ct > 0 ? b.combo : 0, Math.round(dangerOf(b) * 100), b.pend];
+const readFoe = (a) => {
+  const n = (i, m) => Math.max(0, Math.min(m, a[i] | 0));
+  return { sp: n(0, 100), fever: n(1, 20), combo: n(2, 99), danger: n(3, 100) / 100, pend: n(4, 99) };
+};
+/** 판이 얼마나 위험한지 0~1. 선까지 찬 정도와 선을 넘긴 시간을 본다 */
+function dangerOf(b) {
+  let top = b.H;
+  for (const f of b.fs) if ((f.age ?? 9) > 0.8) top = Math.min(top, f.y - f.r);
+  return Math.max(0, Math.min(1, b.over > 0 ? 0.8 + b.over / 10 : Math.max(0, (b.H - top) / (b.H - b.line) - 0.35) * 1.2));
+}
 function readOpp() {
   const p = findPeer(match.host ? match.guest : match.to)?.presence;
   if (!p || p.g !== match.round || !game) return null;
   game.rs = Math.max(0, Math.min(999999, p.s | 0));
   if (Array.isArray(p.c)) game.rc = p.c;
+  if (Array.isArray(p.st)) game.foe = readFoe(p.st);
   if (p.tg) game.rp = game.rs; // 예전 버전은 보내지 않으므로 그때는 줄다리기 없이 한다
 
   const a = Math.min(9999, p.a | 0);
@@ -1181,7 +1198,7 @@ function readOpp() {
       }
   if (game.me.skills) {
     // 같은 행동이 여러 번 와도 번호마다 한 번만 처리되고, 답은 다음 전송에 바로 실린다
-    if (Array.isArray(p.tx)) for (const t of p.tx.slice(0, 6)) if (t && !game.me.seen.has(t.id)) game.me.handleTx(t), (lastSentAt = 0);
+    if (Array.isArray(p.tx)) for (const t of p.tx.slice(0, 6)) if (t && !game.me.seen.has(t.id)) game.me.handleTx(t), (lastSentAt = 0), (urgent = true);
     if (Array.isArray(p.ak)) for (const q of p.ak) game.me.handleAck(q);
   }
   if (Array.isArray(p.e) && p.e[0] > game.re) {
@@ -1199,7 +1216,8 @@ function readOpp() {
   return p;
 }
 const WHY = ['과일이 선을 넘었어요', '시간이 끝났어요', '줄다리기로 끝까지 끌어왔어요(400점 차이)'];
-let lastSentAt = 0;
+let lastSentAt = 0,
+  urgent = false; // 답을 바로 보내야 할 때
 function tickOnline(now) {
   if (game.party) return tickParty(now);
   // 매 틱
@@ -1223,7 +1241,10 @@ function tickOnline(now) {
       d: b.dead ? 1 : null,
       dq: game.deadT ?? null, // 탈락한 시각(게임 시계)
       f: over || b.dead ? 1 : null,
+      st: foeWire(b),
     });
+    if (urgent || b.out.size) peerLink.flush();
+    urgent = false;
   }
   if (game.done) return;
   savePlay();
@@ -1313,3 +1334,34 @@ $('toRoom').onclick = () => {
   rerollChar();
 };
 setInterval(() => match.again && drawRematch(), 1000);
+
+/* ---------- QR로 초대 ---------- */
+function drawQr() {
+  const el = $('qr');
+  if (!el || typeof qrcode === 'undefined') return;
+  const u = linkOf();
+  if (el.dataset.u === u) return;
+  el.dataset.u = u;
+  const q = qrcode(0, 'M');
+  q.addData(u);
+  q.make();
+  const n = q.getModuleCount(),
+    c = document.createElement('canvas'),
+    k = 8;
+  c.width = c.height = (n + 8) * k; // 둘레에 흰 여백 네 칸(규격)
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.width);
+  g.fillStyle = '#173a26';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * k, (y + 4) * k, k, k);
+  c.setAttribute('role', 'img');
+  c.setAttribute('aria-label', '방에 들어오는 QR 코드');
+  const p = document.createElement('p');
+  p.textContent = '친구 휴대폰 카메라로 비추면 바로 들어와요';
+  el.replaceChildren(c, p);
+}
+if ($('qrB'))
+  $('qrB').onclick = () => {
+    $('qr').hidden = !$('qr').hidden;
+    if (!$('qr').hidden) drawQr();
+  };

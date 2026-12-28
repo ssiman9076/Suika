@@ -5,14 +5,23 @@
 const PARTY_MAX = 4;
 /** 다른 참가자의 최신 상태. 친구끼리는 직접 연결하지 않으므로 방장이 모아 준 것(rl)을 읽는다 */
 function stateOf(id) {
+  if (id.startsWith('gone-')) return null;
   if (match.host || id === match.to) return findPeer(id)?.presence;
-  return findPeer(match.to)?.presence.rl?.[id];
+  return findPeer(match.to)?.presence?.rl?.[id];
 }
-const newRival = (s) => ({ id: s.id, n: s.n, c: s.c, s: 0, v: 0, rf: [], last: null, ra: 0, rx: 0, re: 0 });
+const newRival = (s) => ({ id: s.id, k: s.k, n: s.n, c: s.c, s: 0, v: 0, rf: [], last: null, ra: 0, rx: 0, re: 0 });
 const isOut = (id) => game.out.includes(id);
-/** 마지막으로 공격한 사람 다음 자리부터 살아 있는 상대를 찾는다 */
+/** 공격할 상대를 직접 고른다. 같은 사람을 다시 고르면 다시 차례로 돌아간다 */
+function setTarget(id) {
+  if (!game?.party || game.me.dead) return false;
+  game.aimAt = id && id !== game.aimAt && game.party.some((o) => o.id === id && !isOut(id)) ? id : null;
+  return true;
+}
+/** 고른 상대가 있으면 그 사람, 없으면 마지막으로 공격한 사람 다음 자리부터 살아 있는 상대 */
 function nextTarget() {
-  const ps = game.party;
+  const ps = game.party,
+    pick = game.aimAt && ps.find((o) => o.id === game.aimAt);
+  if (pick && !isOut(pick.id)) return pick;
   for (let k = 1; k <= ps.length; k++) {
     const o = ps[(game.turn + k + ps.length) % ps.length];
     if (!isOut(o.id)) return o;
@@ -99,6 +108,7 @@ function readParty() {
     if (!p || p.g !== match.round) continue;
     o.s = Math.max(0, Math.min(999999, p.s | 0));
     o.v = p.v === 1;
+    if (Array.isArray(p.st)) o.foe = readFoe(p.st);
     if (!isOut(o.id)) top = Math.max(top, o.s);
     const a = Math.min(9999, p.at?.[myId] | 0);
     if (a > o.ra) {
@@ -155,7 +165,7 @@ function tickParty(now) {
   }
   if (now - partySentAt > 100 || res) {
     partySentAt = now;
-    const st = { g: match.round, s: b.score, b: b.pack(), at: game.at, x: game.xs, v: b.fever > 0 ? 1 : null, d: b.dead ? 1 : null };
+    const st = { g: match.round, s: b.score, b: b.pack(), at: game.at, x: game.xs, v: b.fever > 0 ? 1 : null, d: b.dead ? 1 : null, st: foeWire(b) };
     if (match.host) {
       st.out = game.out;
       st.rl = {};
@@ -163,19 +173,20 @@ function tickParty(now) {
         const p = findPeer(o.id)?.presence;
         if (p?.g === match.round) {
           o.keep = {};
-          for (const k of ['g', 's', 'b', 'at', 'x', 'v', 'd', 'e']) if (p[k] != null) o.keep[k] = p[k];
+          for (const k of ['g', 's', 'b', 'at', 'x', 'v', 'd', 'e', 'st']) if (p[k] != null) o.keep[k] = p[k];
         }
         if (o.keep) st.rl[o.id] = o.keep;
       }
       if (res) st.res = res;
     }
     sendState(st);
+    savePlay();
   }
   if (res) return finishParty(res.rank);
   if (!match.host) {
     const r = findPeer(match.to)?.presence?.res;
     if (r?.r === match.round && Array.isArray(r.rank)) return finishParty(r.rank);
-    if (match.gone && now - match.gone > GRACE) return finishParty(null, '방장과 연결이 너무 오래 끊겼어요');
+    if (match.gone && now - match.gone > GRACE_GAME) return finishParty(null, '방장과 연결이 너무 오래 끊겼어요');
   }
 }
 // 화면이 가려지면 매 프레임 반복이 멈추므로, 방장은 따로 상태를 계속 나눠 준다

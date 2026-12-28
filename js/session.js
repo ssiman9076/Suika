@@ -1,0 +1,365 @@
+/**
+ * 하던 판 이어하기와 방장 이어받기
+ *
+ * 이름을 나눠 쓴다
+ *   닉네임   보여 주기만 한다. 같아도, 바뀌어도 된다
+ *   주소(id) 연결할 때마다 바뀐다. 방장의 주소만 'subak-방코드'로 고정이다
+ *   표(who)  이 탭이 이 방에서 받은 비밀 번호. 돌아왔을 때 같은 사람인지는 이것으로만 안다
+ *   자리(k)  경기 안에서의 순서. 주소가 바뀌어도, 방장이 바뀌어도 그대로다
+ *   세대(gen) 방장이 바뀔 때마다 1씩 오른다. 두 방장이 생기면 세대가 낮은 쪽이 친구로 내려간다
+ *
+ * 저장은 탭마다 따로 한다(sessionStorage). 탭이 아예 닫혔을 때를 위해 사본을 localStorage에 역할별로 둔다
+ */
+const NETV = 25; // 방장 이어받기를 아는 버전이라는 표시
+const RESUME_HOLD = 2000, // 다시 이어질 때 '곧 시작해요'를 보여 주는 시간
+  TAKE_AFTER = 10000, // 방장이 이만큼 안 보이면 첫 번째 친구가 이어받는다
+  TAKE_STEP = 7000, // 그 친구도 없으면 다음 친구가 이만큼 더 기다렸다가 이어받는다
+  LEASE = 5000; // 다른 탭이 쓰고 있는 저장본인지 보는 시간
+const tab = {
+  get(k) {
+    try {
+      return JSON.parse(sessionStorage.getItem(k));
+    } catch {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v));
+    } catch {}
+  },
+};
+const newTicket = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('');
+/** 표의 지문. 표를 그대로 돌리지 않고 지문만 나눠서, 다른 친구가 자리를 대신 차지하기 어렵게 한다 */
+function ticketMark(s) {
+  let a = 0xdeadbeef,
+    b = 0x41c6ce57;
+  for (let i = 0; i < String(s).length; i++) {
+    const c = String(s).charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
+/* ---------- 방 기억하기 ---------- */
+const ROOM_AGE = 600000,
+  PLAY_AGE = 180000;
+const roleKey = (k, host) => k + (host ? '-h' : '-g');
+function rememberRoom(code, host) {
+  if (!code) {
+    const r = tab.get('fp-room');
+    tab.set('fp-room', null);
+    if (r) store.set(roleKey('fp-room', r.host), null);
+    store.set('suika-room', null);
+    return;
+  }
+  const r = { code, host: !!host, who: match.who, gen: match.gen || 0, round: match.round || 0, at: Date.now() };
+  tab.set('fp-room', r);
+  store.set(roleKey('fp-room', host), r);
+}
+const goodRoom = (r) => r && /^[A-Z0-9]{6}$/.test(r.code) && Date.now() - r.at < ROOM_AGE && Date.now() >= r.at;
+/** 돌아갈 방. 이 탭의 것이 먼저이고, 없으면 닫힌 탭이 남긴 것(지금 다른 탭이 쓰는 것은 빼고) */
+function lastRoom() {
+  const mine = tab.get('fp-room');
+  if (goodRoom(mine)) return mine;
+  return (
+    [true, false]
+      .map((h) => store.get(roleKey('fp-room', h), null))
+      .filter((r) => goodRoom(r) && Date.now() - r.at > LEASE)
+      .sort((a, b) => b.at - a.at)[0] || null
+  );
+}
+
+/* ---------- 판 담기 ---------- */
+/** 지금 하는 온라인 경기의 종류. 없으면 null */
+function playKind() {
+  if (mini?.mode === 'online' && mini.live && !mini.done) return 'omok';
+  if (!game?.live || game.done) return null;
+  if (game.net === 'online') return 'coop';
+  return game.mode === 'online' ? (game.party ? 'party' : 'battle') : null;
+}
+const canResume = () => !!playKind();
+const VOLATILE = ['q', 'ts', 'te', 'b', 'aw', 'co', 'ms', 'rl'];
+function snapshot() {
+  const k = playKind();
+  if (!k) return null;
+  const g = game,
+    rec = { v: 2, kind: k, code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, gen: match.gen || 0, round: match.round, who: match.who, gm: match.gm, at: Date.now(), seats: match.seats || [], seat: match.seat || 0, marks: match.marks || [], series, wins, keep: null };
+  if (match.host) rec.keep = Object.fromEntries(Object.entries(peerLink.mine).filter(([q]) => !VOLATILE.includes(q)));
+  if (k === 'omok') return Object.assign(rec, { data: omokSave() });
+  rec.t = g.t;
+  if (k === 'coop') rec.data = coopSave();
+  else {
+    rec.data = { o: { rule: g.o.rule, seed: g.o.seed, names: g.o.names, chars: series.chars, event: g.me.event }, side: g.me.side, xs: g.xs, re: g.re, me: g.me.save(), stat: g.stat };
+    if (k === 'battle') Object.assign(rec.data, { ra: g.ra, rx: g.rx, rs: g.rs, rp: g.rp, rc: g.rc, last: g.last });
+    else Object.assign(rec.data, { turn: g.turn, riv: g.party.map((o) => ({ k: o.k, ra: o.ra, rx: o.rx, re: o.re, s: o.s })), out: g.out.map(seatOf), atk: Object.entries(g.at).map(([id, n]) => [seatOf(id), n]) });
+  }
+  return rec;
+}
+let savedAt = 0;
+/** 0.5초마다 담는다. 닫히기 직전 저장은 덤이고, 갑자기 꺼져도 0.5초 전 판이 남아 있다 */
+function savePlay(force) {
+  const now = Date.now();
+  if (!force && now - savedAt < 500) return;
+  const r = snapshot();
+  if (!r) return;
+  savedAt = now;
+  tab.set('fp-play', r);
+  // localStorage는 느리므로 2초에 한 번만. 탭이 닫혔을 때 쓴다
+  if (force || now - (savePlay.copy || 0) > 2000) (savePlay.copy = now), store.set(roleKey('fp-play', r.host), r);
+}
+const goodPlay = (p, code) => p && p.v === 2 && p.code === code && p.data && Math.abs(Date.now() - p.at) < PLAY_AGE;
+/** 이어 할 수 있는 판 */
+function lastPlay(code) {
+  const mine = tab.get('fp-play');
+  if (goodPlay(mine, code)) return mine;
+  const p = [true, false].map((h) => store.get(roleKey('fp-play', h), null)).filter((q) => goodPlay(q, code) && Date.now() - q.at > LEASE - 2000).sort((a, b) => b.at - a.at)[0];
+  if (p) return p;
+  // 대기실에서 새로고침한 것도 바로 그 방으로 돌아간다
+  const r = tab.get('fp-room');
+  return goodRoom(r) && r.code === code && Date.now() - r.at < 45000 ? { lobby: 1 } : null;
+}
+function clearPlay() {
+  const p = tab.get('fp-play');
+  tab.set('fp-play', null);
+  if (p) store.set(roleKey('fp-play', p.host), null);
+}
+{
+  // 예전 코드가 'suika-play'를 지우면 여기 것도 같이 지운다(끝난 판은 이어 하지 않는다)
+  const set = store.set;
+  store.set = (k, v) => (k === 'suika-play' && v === null && clearPlay(), set.call(store, k, v));
+}
+
+/* ---------- 자리와 주소 ---------- */
+const seatOf = (id) => (match.seats || []).findIndex((q) => q.id === id);
+/** 어떤 사람의 주소가 바뀌었다(새로고침, 방장 이어받기). 경기 안의 모든 곳에서 바꿔 준다 */
+function swapId(old, nu) {
+  if (old === nu) return;
+  const re = (a) => a.map((x) => (x === old ? nu : x));
+  if (match.seats) match.seats = match.seats.map((q) => (q.id === old ? { ...q, id: nu } : q));
+  if (match.guest === old) match.guest = nu;
+  if (game?.party) {
+    for (const o of game.party) if (o.id === old) o.id = nu;
+    game.out = re(game.out);
+    if (old in game.at) (game.at = { ...game.at, [nu]: game.at[old] }), delete game.at[old];
+    game.xs = game.xs.map((x) => (x[2] === old ? [x[0], x[1], nu] : x));
+    if (game.watch === old) game.watch = nu;
+    if (game.left.delete(old)) game.left.add(nu);
+  }
+  if (mini?.mode === 'online') {
+    mini.seats = mini.seats.map((q) => (q.id === old ? { ...q, id: nu } : q));
+    if (mini.rem[old]) (mini.rem[nu] = mini.rem[old]), delete mini.rem[old];
+    if (mini.left.delete(old)) mini.left.add(nu);
+  }
+}
+/** 친구 쪽: 방장이 알려 준 자리표에서 주소가 바뀐 사람을 찾아 맞춘다 */
+function syncSeats(seats) {
+  if (!match.seats || !Array.isArray(seats) || seats.length !== match.seats.length) return;
+  // 서로 자리를 맞바꾼 것처럼 보이지 않게 두 번에 나눠 바꾼다
+  const moves = seats.map((q, i) => [match.seats[i].id, q?.id]).filter(([a, b]) => typeof b === 'string' && a !== b);
+  moves.forEach(([a], i) => swapId(a, '~' + i));
+  moves.forEach(([, b], i) => swapId('~' + i, b));
+}
+
+/* ---------- 이어하기 ---------- */
+function drawRejoin() {
+  const r = lastRoom(),
+    p = r && lastPlay(r.code);
+  for (const id of ['rejoin', 'rejoin2']) {
+    $(id).hidden = !r;
+    if (r) $(id).lastChild.textContent = p && !p.lobby ? '하던 게임 이어하기' : `하던 방으로 돌아가기 (${r.code})`;
+  }
+}
+$('rejoin').onclick = $('rejoin2').onclick = () => {
+  const r = lastRoom();
+  if (!r) return drawRejoin();
+  if (peerLink.peer) peerLink.close();
+  match.who = r.who || newTicket();
+  if (!r.host) return enter(r.code, r.who);
+  if (!resumeHost(r.code)) hostRoom(r.code, r.gen, r.round | 0);
+};
+/** 담아 둔 판을 화면에 되살린다. 누가 방장인지는 이미 match에 정해져 있다 */
+function resumePlay(p) {
+  Object.assign(match, { round: p.round, gm: p.gm, seat: p.seat, seats: match.seats || p.seats, back: null });
+  series = p.series;
+  wins = p.wins || [0, 0];
+  const d = p.data,
+    now = Date.now();
+  if (p.kind === 'omok') omokRestore(d);
+  else if (p.kind === 'coop') coopRestore(p);
+  else {
+    const party = p.kind === 'party' ? orderFrom(match.seats, p.seat) : null;
+    startGame('online', { ...d.o, party });
+    const g = game;
+    Object.assign(g, { live: true, t: p.t, t0: now - p.t * 1000, resumed: true, xs: d.xs, re: d.re, stat: d.stat || g.stat });
+    g.me.side = d.side;
+    if (party) {
+      g.turn = d.turn;
+      for (const r of d.riv) Object.assign(g.party.find((o) => o.k === r.k) || {}, r);
+      g.out = d.out.map((k) => match.seats[k]?.id).filter(Boolean);
+      g.at = Object.fromEntries(d.atk.map(([k, n]) => [match.seats[k]?.id, n]));
+    } else {
+      Object.assign(g, { ra: d.ra, rx: d.rx, rs: d.rs, rp: d.rp, rc: d.rc });
+      if (d.last) g.remote = mergeRemote([], d.last);
+    }
+    g.me.load(d.me);
+    g.me.frozen = false;
+    g.holdTo = now + RESUME_HOLD;
+  }
+  $('cnt').hidden = $('mCnt').hidden = $('intro').hidden = true;
+}
+/** 내 다음 자리부터 차례로 늘어놓은 상대들 */
+const orderFrom = (seats, k) => [...seats.map((q, i) => ({ ...q, k: i })).slice(k + 1), ...seats.map((q, i) => ({ ...q, k: i })).slice(0, k)];
+/** 방장: 같은 코드로 방을 다시 열고 하던 판을 멈춘 채로 보여 준다. 친구들이 다시 붙으면 이어진다 */
+function resumeHost(code) {
+  const p = lastPlay(code);
+  if (!p || p.lobby || !p.host || !p.keep) return false;
+  const now = Date.now(),
+    others = p.seats.filter((_, i) => i !== p.seat).map((q) => q.id),
+    waiting = (p.keep.guests || []).filter((id) => !others.includes(id));
+  Object.assign(match, {
+    host: true, code, to: null, gen: p.gen, who: p.who, marks: p.marks, seats: p.seats, seat: p.seat, rosterKey: '',
+    guests: [...others, ...waiting], lostAt: Object.fromEntries([...others, ...waiting].map((id) => [id, now])),
+    guest: p.kind === 'party' || p.kind === 'omok' ? null : others[0], gone: now, regroup: now + 25000, keep: p.keep, hp: null,
+  });
+  sendState({ ...p.keep, gen: p.gen });
+  resumePlay(p);
+  peerLink.host(code);
+  return true;
+}
+/** 친구: 방장이 내 자리에 새 주소를 넣어 주면 하던 판으로 들어간다 */
+function resumeGuest(p, seats) {
+  const b = match.back;
+  if (!b || b.lobby || game || mini) return;
+  if (!p.pl || p.round !== b.round || p.res?.r === b.round || p.mres?.r === b.round) return void (match.back = null); // 그사이에 끝난 판
+  const k = seats.findIndex((q) => q?.id === peerLink.id);
+  if (k < 0) return;
+  Object.assign(match, { seats, seat: k, marks: p.wm || [] });
+  resumePlay({ ...b, seat: k });
+}
+/** 상대가 없는 동안과 돌아온 직후 3초는 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
+function holdOnline(now) {
+  const g = game;
+  if (g.done || !g.live) return false;
+  let stop = !!match.gone;
+  // 여럿이 할 때: 방장을 잃었거나, 방장이 바뀐 직후 모두 다시 붙을 때까지만 멈춘다. 한 친구만 끊겼으면 계속한다
+  if (g.party && match.host) stop = match.regroup > now && Object.keys(match.lostAt).some((id) => !id.startsWith('gone-') && !g.left.has(id));
+  if (stop) g.holdTo = now + RESUME_HOLD;
+  const on = (g.holdTo || 0) > now;
+  if (on) g.t0 = now - g.t * 1000;
+  g.me.held = on ? 0 : g.me.held;
+  return on;
+}
+
+/* ---------- 방장 이어받기 ---------- */
+/** 방장이 사라진 뒤 내가 이어받을 차례인지 1초마다 본다 */
+function takeWatch(now) {
+  if (match.host || !match.to || !match.in || !match.hp) return;
+  const p = match.hp,
+    away = match.gone,
+    left = match.hostLeft; // 스스로 나갔으면 기다리지 않는다
+  if (!away && !left) return;
+  if (!(p.nv >= NETV) || (p.roster || []).some((r) => r.id !== peerLink.id && !(r.nv >= NETV))) return; // 옛 버전이 섞여 있으면 예전처럼
+  const busy = playKind(),
+    line = (p.guests || []).filter((id) => id !== match.to),
+    rank = line.indexOf(peerLink.id);
+  if (rank < 0) return;
+  const wait = left ? 600 + rank * 5000 : (busy === 'battle' ? 25000 : TAKE_AFTER) + rank * TAKE_STEP;
+  if (now - (left || away) > wait) takeOver(!!left);
+}
+function takeOver(quit) {
+  const p = match.hp,
+    code = match.to.slice(6),
+    addr = match.to,
+    me = peerLink.id,
+    gen = (p.gen | 0) + 1,
+    ghost = 'gone-' + gen,
+    kind = playKind(),
+    coopState = kind === 'coop' && game.co.turn ? match.snap : null,
+    since = match.gone || Date.now(),
+    vol = Object.fromEntries(Object.entries(peerLink.mine).filter(([k]) => !['m', 'to', 'who', 'rdy', 'ci', 'q', 'ts', 'te', 'aw'].includes(k)));
+  // 자리표: 옛 방장 자리는 빈 이름으로, 내 자리는 방장 주소로
+  swapId(addr, ghost);
+  swapId(me, addr);
+  const others = (p.guests || []).filter((id) => id !== me),
+    now = Date.now(),
+    inGame = kind && !quit;
+  peerLink.close();
+  Object.assign(match, {
+    host: true, to: null, in: false, gone: 0, hostLeft: 0, hp: null, gen, code, took: now, rosterKey: '',
+    round: Math.max(match.round, +p.round || 0),
+    guests: inGame ? [...others, ghost] : others,
+    lostAt: Object.fromEntries(others.map((id) => [id, now])),
+    guest: kind === 'coop' || kind === 'battle' ? ghost : null, guestWho: null, regroup: now + 12000,
+  });
+  if (inGame) match.lostAt[ghost] = kind === 'party' || kind === 'omok' ? now : since;
+  if (quit && game?.party) game.left.add(ghost);
+  if (quit && mini) mini.left.add(ghost);
+  if (match.guest) match.gone = since;
+  const keep = {};
+  for (const k of ['seed', 'pl', 'mr', 'sw', 'cs', 'res', 'mres', 'wm', 'mi']) if (p[k] != null) keep[k] = p[k];
+  if (kind === 'battle') keep.sw = series.wins;
+  sendState({
+    ...hostState(), ...keep, ...vol, m: 'host', gen, round: match.round, gm: Object.hasOwn(MODES, p.gm) ? p.gm : 'suika', guests: match.guests, seats: match.seats || null,
+    roster: (p.roster || []).filter((r) => r.id !== me), pl: kind ? 1 : null,
+  });
+  match.gm = peerLink.mine.gm;
+  if (kind === 'coop' && game?.co?.turn && !coopState) finishCoop('void', '방장이 나갔어요');
+  if (kind === 'coop' && coopState) coopRestore({ ...coopState, seat: match.seat }, true);
+  if (kind === 'coop' && game?.co) game.co.my = match.seat;
+  rememberRoom(code, true);
+  peerLink.host(code, 0, true);
+  if (view === 'wait') waitDraw('방장이 나가서 이 방을 이어받았어요');
+  else notifyHost('이제 내가 방장이에요');
+}
+const notifyHost = (t) => (game ? game.me.say(t) : toast?.(t, '방을 이어받았어요', 10));
+/** 방장: 더 새로운 방장이 있으면 친구로 내려간다. 하던 판은 담아 두었다가 자리를 되찾아 잇는다 */
+function stepDown() {
+  const code = peerLink.code || match.code,
+    who = match.who,
+    rec = snapshot() || (lastPlay(code)?.lobby ? null : lastPlay(code));
+  peerLink.close();
+  Object.assign(match, { host: false, code: '', guests: [], lostAt: {}, guest: null, keep: null, gone: 0, regroup: 0, in: false, to: null, hp: null });
+  game = null;
+  mini = null;
+  if (rec) (rec.host = false), tab.set('fp-play', rec);
+  rememberRoom(code, false);
+  enter(code, who, rec);
+}
+/** 방장: 하던 사람이 새 주소로 다시 들어오면 표의 지문을 보고 같은 자리로 받아 준다 */
+function welcomeBack(ps, myId) {
+  if (!match.marks?.length || !match.seats) return;
+  for (const o of ps) {
+    if (o.sameTab || o.presence.m !== 'join' || o.presence.to !== myId || !o.presence.who || seatOf(o.peer) >= 0) continue;
+    const k = match.marks.indexOf(ticketMark(o.presence.who)),
+      old = match.seats[k]?.id;
+    if (k < 0 || !old || old === myId) continue;
+    if (findPeer(old) && !match.lostAt[old]) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
+    for (const c of [...peerLink.conns])
+      if (c.peer === old) {
+        peerLink.conns.delete(c);
+        try {
+          c.close?.();
+        } catch {}
+      }
+    peerLink.P.delete(old);
+    peerLink.lastQ.delete(old);
+    roomPeers = roomPeers.filter((q) => q.peer !== old);
+    delete match.lostAt[old];
+    match.guests = [...match.guests.filter((id) => id !== old && id !== o.peer), o.peer];
+    swapId(old, o.peer);
+    if (game?.left?.delete(o.peer)) game.out = game.out.filter((id) => id !== o.peer);
+    if (match.guest === o.peer) match.gone = 0;
+    sendState({ guests: match.guests, seats: match.seats });
+  }
+}
+/** 경기를 시작할 때 자리표와 표의 지문을 정한다(방장) */
+function setSeats(seats) {
+  match.seats = seats;
+  match.seat = 0;
+  match.marks = seats.map((q, i) => ticketMark(i ? findPeer(q.id)?.presence.who || 'x' + i : match.who));
+  return { seats, wm: match.marks };
+}

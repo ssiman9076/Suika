@@ -1,0 +1,100 @@
+# 재접속·방장 복구·방장 이어받기(지시서 4.4). 독립된 브라우저 여러 개로 한다. 사용: resume.py [시험 이름 일부]
+import sys,time
+from harness import Env
+import pang
+from pang import ck,shot
+U='http://localhost:8123/';ONLY=sys.argv[1] if len(sys.argv)>1 else ''
+LIVE="(game?.live&&!game.done&&!match.gone&&!(game.holdTo>Date.now()))"
+def ok(P,t=45):
+    s=time.time();P.wait_for_function(LIVE,timeout=t*1000);return time.time()-s
+def room(E,gm,n=1,**k):
+    A=E.page(h=844,**k);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');link=A.inner_text('#link');G=[]
+    A.click(f'#wGs [data-g={gm}]')
+    for i in range(n):
+        P=E.page(h=844,**k);P.goto(link);G.append(P);P.wait_for_selector('#wRdy:visible',timeout=25000);P.click('#wRdy')
+    A.wait_for_function(f"document.querySelector('#wGo').textContent.includes('{'시작' if n==1 else str(n+1)+'명'}')&&!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
+    for P in [A]+G:ok(P)
+    return A,G
+def fill(P,k=70):P.evaluate(f"for(const[l,x]of[[6,60],[4,170],[7,250]])game.me.add(l,x,300);game.me.score+={k};0")
+S="JSON.stringify([match.round,game.me.fs.length,game.me.score])"
+CO="JSON.stringify([game.co.turn.n,game.me.score,game.me.fs.length,Math.round(game.co.best)])"
+T=[]
+def test(f):T.append(f);return f
+@test
+def coop_host(E):
+    A,(B,)=room(E,'coop');n=[P.evaluate('myNick()') for P in(A,B)]
+    A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);a=A.evaluate(CO)
+    B.reload();t=ok(B);ok(A);ck('협동: 친구 새로고침',B.evaluate(CO)==a,f'{t:.1f}초 {a}')
+    A.reload();t=ok(A);ok(B);ck('협동: 방장 새로고침',A.evaluate(CO)==a and B.evaluate(CO)==a,f'{t:.1f}초 (멈춤 3초 포함) {A.evaluate(CO)}')
+    ck('이름이 그대로',[P.evaluate('myNick()') for P in(A,B)]==n and B.evaluate("game.names[1]")==n[0],n)
+    B.evaluate("game.me.aim(260);dropNow(game.me);0");A.wait_for_timeout(1500);ck('돌아온 뒤 차례가 이어짐',A.evaluate("game.co.turn.n")==3 and B.evaluate("game.co.turn.n")==3,A.evaluate(CO))
+    A.reload();B.reload();t=ok(A,60);ok(B,60);ck('협동: 둘 다 동시에 새로고침',A.evaluate("game.co.turn.n")==3 and B.evaluate("game.co.turn.n")==3,f'{t:.1f}초')
+@test
+def coop_take(E):
+    A,(B,)=room(E,'coop');A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1500);a=A.evaluate(CO);A.route('**/*',lambda r:r.abort());u=A.url;c=A.context;A.close();s=time.time()
+    B.wait_for_function("match.host",timeout=40000);t=time.time()-s;ck('협동: 방장이 사라지면 친구가 이어받아 기다림',B.evaluate("game.co.turn.n")==2 and not B.evaluate("game.done"),f'{t:.1f}초, 판 {B.evaluate(CO)} / 전 {a}')
+    A=c.new_page();A.on('pageerror',lambda e:E.errs.append(str(e)));A.goto(U);A.wait_for_timeout(300)
+    if A.evaluate("view")=='home':A.click('#rejoin')
+    s=time.time();ok(A,50);ok(B,30);ck('협동: 옛 방장이 친구로 돌아와 같은 판을 잇는다',not A.evaluate("match.host") and B.evaluate("match.host") and A.evaluate("game.co.turn.n")==2 and A.evaluate("game.co.my")==0,f'{time.time()-s:.1f}초 {A.evaluate(CO)}')
+    B.evaluate("game.me.aim(260);dropNow(game.me);0");A.wait_for_timeout(1500);A.evaluate("game.me.aim(180);dropNow(game.me);0");A.wait_for_timeout(1500);ck('이어받은 뒤 번갈아 놓기',B.evaluate("game.co.turn.n")==4 and A.evaluate("game.co.turn.n")==4,B.evaluate(CO))
+@test
+def help_host(E):
+    A,(B,)=room(E,'help');fill(A,50);fill(B,30);A.wait_for_timeout(1200);a=A.evaluate(S);A.reload();t=ok(A);ok(B);ck('서로 돕기: 방장 새로고침',A.evaluate(S)==a,f'{t:.1f}초')
+@test
+def battle(E):
+    for gm in('pang','lab','chaos'):
+        A,(B,)=room(E,gm);fill(A);fill(B,20);A.wait_for_timeout(1200);a=A.evaluate(S)
+        A.reload();t=ok(A);ok(B);ck(gm+': 방장 새로고침',A.evaluate(S)==a and A.evaluate("game.me.rule")==gm,f'{t:.1f}초')
+        if gm=='pang':
+            # 배달을 보낸 순간 방장이 꺼진다
+            A.evaluate("game.me.items=[10];game.me.coolOf={};0");A.evaluate("const f=game.me.add(1,300,500);f.age=3;game.me.beginSkill(0);game.me.pickFor('me',f);tickOnline(Date.now());savePlay(true);0");n=A.evaluate("game.me.fs.length");A.reload();ok(A);ok(B);A.wait_for_timeout(4000)
+            ck('배달 중 끊김: 과일이 두 개가 되거나 사라지지 않음',A.evaluate("game.me.out.size")==0 and A.evaluate("game.me.fs.length")+B.evaluate("game.me.fs.filter(f=>f.l==1).length+game.me.incoming.length+game.me.made[2]")in(n+1,),[n,A.evaluate("game.me.fs.length"),B.evaluate("game.me.fs.map(f=>f.l).join()")])
+            A.evaluate("game.me.sp=100;game.me.useSpecial();tickOnline(Date.now());savePlay(true);0");s=A.evaluate("game.xs.length");A.reload();ok(A);ok(B);ck('필살기 직후 끊김: 두 번 맞지 않음',B.evaluate("game.rx")==s and A.evaluate("game.me.sp")<100,[s,B.evaluate("game.rx")])
+        [P.context.close() for P in(A,B)]
+@test
+def battle_end(E):
+    A,(B,)=room(E,'pang');B.evaluate("series.wins=[0,1];0");A.evaluate("series.wins=[1,0];game.me.score=9999;0");A.wait_for_function("game.done",timeout=9000);A.reload();B.wait_for_selector('#end',state='visible',timeout=20000);A.wait_for_timeout(3000)
+    ck('경기가 끝나는 순간 방장이 꺼져도 결과는 한 번',B.inner_text('#eT').startswith('아쉽') and A.evaluate("view")!='game' and A.evaluate("prog.games")==1 and B.evaluate("prog.games")==1,[B.inner_text('#eT'),A.evaluate("view"),A.evaluate("prog.wins")])
+@test
+def off(E):
+    A,(B,)=room(E,'pang');fill(A)
+    CUT="(()=>{const g=peerLink.got,p=peerLink.presence;peerLink.got=()=>{};peerLink.presence=function(x){for(const k in x)x[k]===null?delete this.mine[k]:this.mine[k]=x[k]};const w=peerLink.wireState;for(const c of peerLink.conns)if(c.put)c.put=()=>{};setTimeout(()=>{peerLink.got=g;peerLink.presence=p},%d)})()"
+    for P,Q,w in((B,A,'친구'),(A,B,'방장')):
+        n=P.evaluate("game.me.score");Q.evaluate("window.__g=0;clearInterval(window.__gi);window.__gi=setInterval(()=>{if(match.gone&&!game.done)window.__g=1},50);0");P.evaluate(CUT%9500);P.wait_for_timeout(9700);h=Q.evaluate("window.__g===1&&!game.done");t=ok(P,60);ok(Q,40);ck(w+' 인터넷 9초 끊김: 멈췄다가 이어짐',h and P.evaluate("game.me.score")>=n,f'돌아온 뒤 {t:.1f}초')
+@test
+def party(E):
+    A,(B,C)=room(E,'suika',2);
+    for P,k in((A,50),(B,30),(C,10)):fill(P,k)
+    A.wait_for_timeout(1500);b=[P.evaluate(S) for P in(A,B,C)]
+    B.reload();t=ok(B);A.wait_for_timeout(500);ck('3인: 친구가 새로고침해도 같은 판으로',B.evaluate(S)==b[1] and not A.evaluate("isOut(match.seats[1].id)"),f'{t:.1f}초')
+    A.reload();t=ok(A);ok(B);ok(C);ck('3인: 방장이 새로고침해도 모두 이어짐',[P.evaluate("match.round+':'+game.out.length") for P in(A,B,C)]==['1:0']*3 and A.evaluate("game.me.score")>=50,f'{t:.1f}초')
+    B.evaluate("for(let i=0;i<2;i++){game.tgtAt=0;game.me.onAtk(3)}0");A.wait_for_timeout(1500);r=[P.evaluate("game.party.find(o=>o.k==1).ra") for P in(A,C)];z=B.evaluate("Object.values(game.at).reduce((a,b)=>a+b,0)");ck('3인: 이어진 뒤 공격이 두 사람에게, 보낸 만큼만',sum(r)==z>=6 and min(r)>0,[r,z])
+    A.context.close();s=time.time();B.wait_for_function("match.host",timeout=40000);ok(B,40);ok(C,40);ck('3인: 방장이 사라지면 다음 친구가 이어받아 계속',C.evaluate("findPeer(match.to)?.presence.gen")==1 and B.evaluate("game.party.length")==2,f'{time.time()-s:.1f}초')
+    B.wait_for_function("game.out.length==1",timeout=45000);C.wait_for_function("game.out.length==1",timeout=9000);C.evaluate("game.me.dead=true;0");[P.wait_for_selector('#end',state='visible',timeout=60000) for P in(B,C)];ck('3인: 옛 방장은 탈락, 결과가 양쪽에서 같음',B.inner_text('#eT').startswith('최후') and '2등' in C.inner_text('#eT'),[B.inner_text('#eT'),C.inner_text('#eT')])
+@test
+def party_quit(E):
+    A,(B,C,D)=room(E,'chaos',3);A.wait_for_timeout(800);A.click('#quit');s=time.time();B.wait_for_function("match.host",timeout=20000);[ok(P,30) for P in(B,C,D)];ck('4인: 방장이 나가기를 눌러도 셋이 계속',[P.evaluate("game.out.length") for P in(B,C,D)]==[1]*3,f'{time.time()-s:.1f}초')
+    B.click('#quit');C.wait_for_function("match.host",timeout=20000);ok(C,30);ok(D,30);ck('4인: 새 방장까지 나가도 둘이 계속',C.evaluate("match.gen")==2 and C.evaluate("game.out.length")==2 and not D.evaluate("game.done"),C.evaluate("game.out.length"))
+@test
+def lobby(E):
+    A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');l=A.inner_text('#link');B=E.page(h=844);C=E.page(h=844)
+    for P in(B,C):P.goto(l);P.wait_for_selector('#wRdy:visible',timeout=25000)
+    A.reload();A.wait_for_function("match.guests?.length==2&&view=='wait'",timeout=25000);ck('대기실: 방장이 새로고침해도 방 유지',True)
+    A.click('#wBack');B.wait_for_function("match.host",timeout=15000);C.wait_for_function("match.in&&!match.gone&&findPeer(match.to)?.presence.gen==1",timeout=25000);C.click('#wRdy');B.wait_for_selector('#wGo:enabled',timeout=9000);B.click('#wGo');ok(B);ok(C);ck('대기실: 방장이 나가면 친구가 방장이 되어 시작할 수 있음',True)
+@test
+def tabs(E):
+    A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
+    A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);B.reload();ok(B);A.reload();ok(A);ok(B);ck('같은 브라우저 탭 두 개: 둘 다 새로고침해도 역할과 이름이 섞이지 않음',A.evaluate("match.host") and not B.evaluate("match.host") and n==[P.evaluate('myNick()') for P in(A,B)] and n[0]!=n[1],n)
+@test
+def split(E):
+    A,(B,)=room(E,'coop');A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1500)
+    A.context.set_offline(True);A.evaluate("[...peerLink.conns].forEach(c=>c.close?.())");B.wait_for_function("match.host",timeout=40000);A.wait_for_timeout(1500);A.context.set_offline(False);A.evaluate("dispatchEvent(new Event('online'))");A.wait_for_function("!match.host",timeout=40000);ok(A,60);ok(B,30);ck('방장이 둘이 되면 옛 방장이 친구로 내려감',B.evaluate("match.host") and A.evaluate("game.co.turn.n")==B.evaluate("game.co.turn.n"))
+if __name__=='__main__':
+  with Env() as E:
+    for f in T:
+        if ONLY and ONLY not in f.__name__:continue
+        try:f(E)
+        except Exception as e:ck(f.__name__+' 끝까지 못 감',False,str(e).split('\n')[0][:150])
+        for c in list(E.b.contexts):c.close()
+    ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
+  sys.exit(pang.bad>0)
