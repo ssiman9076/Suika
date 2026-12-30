@@ -96,7 +96,7 @@ window.CLOUD = (() => {
     out.day = newest(mapOf(s.day, (v, k) => (DAY.test(k) && typeof v === 'number' && v >= 0 ? num(v) : undefined)), DAY_MAX);
     if (Array.isArray(s.run) && DAY.test(s.run[0]) && num(s.run[1])) out.run = [s.run[0], num(s.run[1])];
     out.dex = mapOf(s.dex, (v) => (time(v?.at) ? { at: time(v.at), n: Math.max(1, num(v.n)) } : undefined));
-    out.coop = { claimed: mapOf(obj(s.coop).claimed, (v) => (num(v) ? Math.min(num(v), 3) : undefined)), at: mapOf(obj(s.coop).at, positive(time)) };
+    out.coop = { claimed: mapOf(obj(s.coop).claimed, (v) => (num(v) ? Math.min(num(v), 5) : undefined)), at: mapOf(obj(s.coop).at, positive(time)) };
     out.lww = mapOf(s.lww, (v, k) => {
       if (!stamp(v)) return undefined;
       const [key, field] = split(k);
@@ -187,7 +187,7 @@ window.CLOUD = (() => {
       extra = c.stars - stars - fresh.length;
     for (const id of c.ids) claimed[id] = 1;
     // 한 경기에 별을 여러 개 주게 되면 그 경기 번호에 묶는다. 번호가 남지 않은 옛 별은 기기 몫으로 센다
-    if (extra > 0 && !first && fresh.length === 1 && extra <= 2) claimed[fresh[0]] = 1 + extra;
+    if (extra > 0 && !first && fresh.length === 1 && extra <= 4) claimed[fresh[0]] = 1 + extra;
     else gain('coop|x', extra);
 
     const p = obj(parse(raw['suika-prog'])),

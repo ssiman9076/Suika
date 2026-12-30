@@ -19,7 +19,211 @@ function clearOfAim(b, e, w) {
   return [Math.max((w * z) / 2 + 4, Math.min(W - (w * z) / 2 - 4, c)), z];
 }
 
+/* ---------- 타격감: 피버, 반격, 수박, 위험, 씨앗 ---------- */
+/*
+ * 판이 어떤 일을 겪었는지는 판의 값이 바뀌는 순간을 보고 알아낸다(판에는 아무것도 적지 않는다).
+ * 크게 번지는 것은 모두 과일 뒤에 그려서 과일과 조준선을 가리지 않는다. 절전·효과 끄기·움직임 줄이기면 그리지 않는다
+ */
+const fxPics = new Map();
+/** 미리 그려 둔 효과 그림. rays 햇살 바퀴, edge 가장자리 그늘 */
+function fxPic(kind, col) {
+  const key = kind + col;
+  if (fxPics.has(key)) return fxPics.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  if (kind === 'rays') {
+    const q = g.createRadialGradient(128, 128, 14, 128, 128, 128);
+    q.addColorStop(0, `rgba(${col},1)`);
+    q.addColorStop(0.5, `rgba(${col},.55)`);
+    q.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = q;
+    for (let i = 0; i < 14; i++) {
+      const a = (i * TAU) / 14,
+        w = i % 2 ? 0.07 : 0.13;
+      g.beginPath();
+      g.moveTo(128, 128);
+      g.lineTo(128 + Math.cos(a - w) * 130, 128 + Math.sin(a - w) * 130);
+      g.lineTo(128 + Math.cos(a + w) * 130, 128 + Math.sin(a + w) * 130);
+      g.fill();
+    }
+  } else
+    for (const [x0, y0, x1, y1] of [[0, 0, 56, 0], [256, 0, 200, 0], [0, 0, 0, 96], [0, 256, 0, 216]]) {
+      const q = g.createLinearGradient(x0, y0, x1, y1);
+      q.addColorStop(0, `rgba(${col},.75)`);
+      q.addColorStop(0.45, `rgba(${col},.22)`);
+      q.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = q;
+      g.fillRect(0, 0, 256, 256);
+    }
+  fxPics.set(key, c);
+  return c;
+}
+const COMBO_COLOR = ['#ff9d2e', '#ff6b3d', '#ef2f5b', '#b03be0', '#3f6bff'],
+  comboColor = (n) => COMBO_COLOR[Math.min(4, Math.max(0, (n - 2) >> 1))];
+/** 바뀐 값을 보고 연출을 시작한다 */
+function noticeFx(b, A, now) {
+  if (b.fever > 0 && !A.fever) A.feverAt = now;
+  A.fever = b.fever > 0;
+  if (b.pend > A.pend) A.pendAt = now;
+  A.pend = b.pend;
+  if (b.melons > (A.melons ?? b.melons)) {
+    const f = b.fs.find((q) => q.l === 10 && q.age < 0.8),
+      e = f || b.fx.find((q) => q.ring);
+    if (e) (A.melonAt = now), (A.mx = e.x), (A.my = e.y);
+  }
+  A.melons = b.melons;
+  if (b.combo !== A.combo) (A.combo = b.combo), (A.comboAt = now);
+  for (let i = b.fx.length - 1; i >= 0; i--) {
+    const e = b.fx[i];
+    if (!e.txt || e.r_seen) continue;
+    e.r_seen = 1;
+    if (e.txt.includes('반격') && !b.demo) (A.counterAt = now), (A.cx = e.x), (A.cy = e.y);
+  }
+}
+/** 과일 뒤에 그리는 연출 */
+function drawBackFx(g, b, A, now) {
+  if (!OPT.fx || perf.low || reducedMotion.matches || b.demo) return;
+  const { W, H } = b,
+    rays = (x, y, r, col, a, spin) => {
+      g.save();
+      g.globalAlpha = a;
+      g.translate(x, y);
+      g.rotate(spin);
+      g.drawImage(fxPic('rays', col), -r, -r, r * 2, r * 2);
+      g.restore();
+    };
+  if (b.fever > 0 && !b.dead) {
+    // 피버: 들어서는 순간 바닥에서 햇살이 확 펼쳐지고, 끝날 때까지 천천히 돈다
+    const q = Math.min(1, (now - A.feverAt) / 0.55),
+      z = easeBack(q);
+    rays(W / 2, H * 1.02, H * 0.66 * Math.max(0.05, z), '255,200,80', (0.42 + 0.4 * (1 - q)) * Math.min(1, b.fever), now * 0.25);
+  }
+  const m = (now - A.melonAt) / 1.7;
+  if (m < 1) {
+    // 수박 탄생: 수박 뒤에서 금빛과 연둣빛 햇살이 엇갈려 돈다
+    const z = easeBack(Math.min(1, m * 4)),
+      a = Math.min(1, (1 - m) * 2.2);
+    rays(A.mx, A.my, W * 0.62 * z, '255,214,84', 0.95 * a, now * 0.7);
+    rays(A.mx, A.my, W * 0.48 * z, '140,235,130', 0.8 * a, -now * 0.9);
+  }
+  // 떨어지는 수박씨 뒤의 붉은 꼬리: 어디서 와서 어디로 가는지 보인다
+  g.fillStyle = '#d8374f';
+  g.globalAlpha = 0.3;
+  g.beginPath();
+  for (const f of b.fs) {
+    if (f.l !== SEED || f.hit || f.vy < 160) continue;
+    const v = Math.hypot(f.vx, f.vy),
+      ux = f.vx / v,
+      uy = f.vy / v,
+      n = Math.min(80, v * 0.11);
+    g.moveTo(f.x - uy * f.r * 0.8, f.y + ux * f.r * 0.8);
+    g.lineTo(f.x - ux * n, f.y - uy * n);
+    g.lineTo(f.x + uy * f.r * 0.8, f.y - ux * f.r * 0.8);
+    g.closePath();
+  }
+  g.fill();
+  g.globalAlpha = 1;
+}
+/** 위험: 가장자리가 심장 박동처럼 붉어지고, 선 위의 막대가 남은 시간만큼 줄어든다 */
+function drawDanger(g, b, now) {
+  const { W, H } = b,
+    q = Math.min(1, b.over / 2),
+    calm = reducedMotion.matches || !OPT.fx,
+    beat = calm ? 0.6 : Math.max(0, Math.sin(now * (6 + q * 8))) ** 2;
+  g.globalAlpha = 0.35 + q * 0.3 + beat * 0.3;
+  g.drawImage(fxPic('edge', '232,38,76'), 0, 0, W, H);
+  g.globalAlpha = 1;
+  const w = (W - 24) * (1 - q);
+  g.fillStyle = '#ffffffb0';
+  g.beginPath();
+  g.roundRect(12, b.line - 12, W - 24, 6, 3);
+  g.fill();
+  g.fillStyle = q > 0.6 ? '#e42950' : '#ff8a3d';
+  g.beginPath();
+  g.roundRect((W - w) / 2, b.line - 12, w, 6, 3);
+  g.fill();
+}
+/** 과일 앞에 그리는 연출: 반격 */
+function drawFrontFx(g, b, A, now) {
+  if (reducedMotion.matches || b.demo) return;
+  const q = (now - A.counterAt) / 0.6;
+  if (q >= 1 || q < 0) return;
+  // 반격: 금빛 방패 고리가 튕겨 나가고 칼날 같은 빛 두 줄이 위로 엇갈린다
+  const z = easeBack(q * 1.6),
+    r = 46 * z;
+  g.save();
+  g.translate(Math.max(50, Math.min(b.W - 50, A.cx)), Math.max(b.line + 60, A.cy + 30));
+  g.lineCap = 'round';
+  g.globalAlpha = 1 - q * q;
+  for (const [w, c] of [[11 * (1 - q) + 3, '#d98a00'], [6 * (1 - q) + 1.5, '#ffe27a']]) {
+    g.lineWidth = w;
+    g.strokeStyle = c;
+    g.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = (i * TAU) / 3 + q * 2.4;
+      g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      g.arc(0, 0, r, a, a + 1.5);
+    }
+    g.stroke();
+  }
+  if (OPT.fx && !perf.low)
+    for (const s of [-1, 1]) {
+      g.fillStyle = '#fffbe0';
+      g.beginPath();
+      const n = 74 * z,
+        t = 6 * (1 - q);
+      g.moveTo(-s * n * 0.6, n * 0.6);
+      g.quadraticCurveTo(s * t, t, s * n * 0.75, -n * 0.75);
+      g.quadraticCurveTo(-s * t, -t, -s * n * 0.6, n * 0.6);
+      g.fill();
+    }
+  g.restore();
+}
+
 /* ---------- 카오스 환경 ---------- */
+/** 우주: 성운, 고리 행성, 과일 행성, 달 표면. 한 번 그려 두고 쓴다 */
+let spaceArt = null;
+function spacePic(W, H) {
+  if (spaceArt?.key === W + 'x' + H) return spaceArt;
+  const c = document.createElement('canvas');
+  c.width = W * 1.5;
+  c.height = H * 1.5;
+  c.key = W + 'x' + H;
+  const g = c.getContext('2d');
+  g.scale(1.5, 1.5);
+  g.lineCap = 'round';
+  const K = landKit(g, W, H, SCENE.orchard, 31),
+    { disc, halo, ball } = K;
+  g.fillStyle = K.grad(0, H, '#1d1a4e', '#3b2f80', '#6a4fae');
+  g.fillRect(0, 0, W, H);
+  for (const [x, y, r, col] of [[0.2, 0.5, 170, '#8f5fd8'], [0.55, 0.38, 150, '#4f6fe0'], [0.9, 0.62, 170, '#d86fb0']]) halo(W * x, H * y, r, col, '55');
+  K.stars(70, H * 0.86);
+  // 고리 행성: 고리 뒤쪽, 행성, 고리 앞쪽 순서
+  const x = W * 0.82,
+    y = H * 0.33,
+    ring = (a0, a1) => {
+      for (const [w, col] of [[8, '#c98a5a'], [5, '#ffe3b0']]) {
+        g.strokeStyle = col;
+        g.lineWidth = w;
+        g.beginPath();
+        g.ellipse(x, y, 42, 11, -0.35, a0, a1);
+        g.stroke();
+      }
+    };
+  ring(Math.PI, TAU);
+  ball(x, y, 25, '#ffd6b8', '#e0705f');
+  g.fillStyle = '#ffffff30';
+  for (const [d, w] of [[-9, 3], [3, 4]]) g.beginPath(), g.ellipse(x, y + d, 22, w, -0.35, 0, TAU), g.fill();
+  ring(0, Math.PI);
+  ball(W * 0.13, H * 0.56, 13, '#bff0d8', '#3f9f94');
+  ball(W * 0.4, H * 0.27, 6, '#fff3c0', '#d99a50');
+  // 달 표면
+  disc(W * 0.5, H * 1.14, W * 0.85, '#8f7fc4', H * 0.22);
+  disc(W * 0.5, H * 1.15, W * 0.85, '#7a69b4', H * 0.22);
+  for (const [a, b, r] of [[0.16, 0.965, 20], [0.45, 0.95, 13], [0.78, 0.968, 24], [0.62, 0.985, 10]]) disc(W * a, H * b, r, '#6354a0', r * 0.3), disc(W * a + 1, H * b + 2, r * 0.86, '#8878c2', r * 0.2);
+  return (spaceArt = c);
+}
 /** 과일 뒤에 그리는 환경 */
 function drawEnvBack(g, b) {
   const E = b.env;
@@ -52,28 +256,14 @@ function drawEnvBack(g, b) {
     g.fillStyle = '#ffffffd0';
     g.fillRect(0, H - 9, W, 9);
   } else if (k === 'space') {
-    const f = g.createLinearGradient(0, 0, 0, H);
-    f.addColorStop(0, '#2b2466');
-    f.addColorStop(1, '#6f52b8');
-    g.fillStyle = f;
-    g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 40; i++) {
+    g.drawImage(spacePic(W, H), 0, 0, W, H);
+    for (let i = 0; i < (perf.low ? 10 : 22); i++) {
       g.globalAlpha = q * (calm ? 0.8 : 0.45 + 0.45 * Math.sin(t * 2 + i));
       g.fillStyle = i % 5 ? '#fff' : '#ffe08a';
       g.beginPath();
       g.arc((i * 73) % W, (i * 113) % H, i % 7 ? 1.4 : 2.6, 0, TAU);
       g.fill();
     }
-    g.globalAlpha = q;
-    g.fillStyle = '#ffb39f';
-    g.beginPath();
-    g.arc(W * 0.82, H * 0.3, 22, 0, TAU);
-    g.fill();
-    g.strokeStyle = '#ffe3b0';
-    g.lineWidth = 5;
-    g.beginPath();
-    g.ellipse(W * 0.82, H * 0.3, 36, 9, -0.35, 0, TAU);
-    g.stroke();
   } else if (k === 'beach') {
     const f = g.createLinearGradient(0, 0, 0, H * 0.45);
     f.addColorStop(0, '#bfeaff');

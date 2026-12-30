@@ -1,0 +1,303 @@
+/**
+ * 화면 틀: 아래 탭, 설정 창, 뒤로 가기, 새 버전 알림, 글자판이 올라왔을 때
+ */
+/* ---------- 아래 탭 ---------- */
+const TABS = {
+  home: () => showScreen('home'),
+  char: () => openChars(),
+  friend: () => (typeof openFriends === 'function' ? openFriends() : openFriendsHere()),
+  dex: () => openDex('fruit'),
+  rec: () => openProfile(),
+};
+$('tabs').onclick = (e) => {
+  const t = e.target.closest('[data-t]')?.dataset.t;
+  if (t) TABS[t]();
+};
+/** 화면을 바꿀 때마다 showScreen이 부른다 */
+function afterScreen(v) {
+  const t = $(v).dataset.tab,
+    cl = document.body.classList;
+  $('tabs').hidden = !t;
+  cl.toggle('tabbed', !!t);
+  cl.toggle('at-home', v === 'home');
+  for (const b of $('tabs').children) b.dataset.t === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  $('netBox').hidden = $('ask').hidden = true;
+  $('hand').setAttribute('hidden', '');
+  $('upNote').hidden = true;
+  if (v === 'home') {
+    drawStar();
+    trySwap();
+  }
+  keepBack();
+}
+/** 첫 화면의 온라인 단추에는 내 친구와 상대가 마주 본다 */
+let starKey = -1;
+function drawStar() {
+  if (starKey === myChar) return;
+  starKey = myChar;
+  [myChar, (myChar + 1) % CHARS.length].forEach((c, i) => drawChar($('mOnline').querySelectorAll('canvas')[i], c, 1));
+}
+/** 친구 기능이 따로 없을 때: 함께 놀았던 친구와의 기록 */
+function openFriendsHere() {
+  showScreen('friends');
+  const el = $('frBody'),
+    list = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at);
+  el.innerHTML = `<p class="sub">${list.length ? '함께 놀았던 친구예요. 이 기기에서 센 기록이에요.' : '아직 함께 논 친구가 없어요. 방을 만들고 링크를 보내면 바로 같이 놀 수 있어요.'}</p><div class="stack"><button class="go" id="frInv">친구 부르기</button></div>` + list.map(() => '<div class="fr"></div>').join('');
+  el.querySelectorAll('.fr').forEach((e, i) => friendCard(e, list[i][0], list[i][1]));
+  $('frInv').onclick = () => $('mOnline').click();
+}
+$('frBack').onclick = () => showScreen('home');
+
+/* ---------- 설정 창 ---------- */
+const sheet = $('sndBox');
+let infoTimer = 0;
+function openSettings() {
+  sheet.hidden = false;
+  drawSettings();
+  clearInterval(infoTimer);
+  infoTimer = setInterval(() => (sheet.hidden ? clearInterval(infoTimer) : drawInfo()), 1000);
+  $('stX').focus({ preventScroll: true });
+  keepBack();
+}
+function closeSettings() {
+  sheet.hidden = true;
+  trySwap();
+}
+const tog = (id, on) => $(id).setAttribute('aria-checked', !!on);
+function drawSettings() {
+  for (const k in VOL) {
+    $('v_' + k).value = VOL[k];
+    $('v_' + k).style.setProperty('--v', VOL[k] + '%');
+    $('o_' + k).textContent = VOL[k] || '끔';
+  }
+  tog('bgm', !musicOff);
+  tog('sfx', !muted);
+  $('v_bgm').disabled = musicOff;
+  $('v_sfx').disabled = $('v_sp').disabled = muted;
+  $('oVib').hidden = !navigator.vibrate; // 아이폰처럼 진동을 못 쓰는 기기에서는 숨긴다
+  for (const b of $('oVibs').children) b.setAttribute('aria-pressed', +b.dataset.vib === OPT.vib);
+  for (const b of sheet.querySelectorAll('[data-o]')) b.setAttribute('aria-checked', !!OPT[b.dataset.o]);
+  drawInfo();
+}
+const agoText = (t) => {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  return s < 60 ? '방금' : s < 3600 ? Math.floor(s / 60) + '분 전' : s < 86400 ? Math.floor(s / 3600) + '시간 전' : dateText(t);
+};
+/** 연결·계정·저장 상태. netInfo()와 accountInfo()가 있으면 그 말을 그대로 쓴다 */
+function drawInfo() {
+  const n = typeof netInfo === 'function' ? netInfo() : null,
+    a = typeof accountInfo === 'function' ? accountInfo() : null,
+    room = !!peerLink.code || match.in;
+  setText('iNet', navigator.onLine === false ? '인터넷이 끊겨 있어요' : room && n?.state === 'ok' ? `${n.name}${n.ms ? ` · ${Math.round(n.ms)}ms` : ''}` : '인터넷 연결됨');
+  setText('iAcc', a?.text || '이 기기에만 저장돼요');
+  const at = a?.at || 0;
+  setText('iSync', at ? agoText(at) : '계정에 저장한 적 없어요');
+  setText('iVer', `${APP_VERSION} (${BUILD.replace('suika-', '')})`);
+}
+sheet.addEventListener('input', (e) => {
+  const k = e.target.dataset.v;
+  if (!k) return;
+  setVolume(k, +e.target.value);
+  e.target.style.setProperty('--v', VOL[k] + '%');
+  $('o_' + k).textContent = VOL[k] || '끔';
+});
+// 손을 떼면 바뀐 크기를 한 번 들려준다
+sheet.addEventListener('change', (e) => {
+  const k = e.target.dataset.v;
+  if (k === 'sfx' || k === 'all') sfx('pop', { vary: false });
+  if (k === 'sp') sfx('theme' + myChar, { vary: false });
+});
+sheet.addEventListener('click', (e) => {
+  if (e.target === sheet) return closeSettings();
+  const b = e.target.closest('button'),
+    k = b?.dataset.o;
+  if (b?.dataset.vib != null) {
+    OPT.vib = +b.dataset.vib;
+    saveOpt();
+    buzz(40);
+  } else if (k) {
+    OPT[k] = !OPT[k];
+    saveOpt();
+    if (k === 'eco') {
+      perf.low = OPT.eco;
+      perf.avg = 16;
+      layout();
+    }
+  } else if (b?.id === 'bgm') setMute('bgm', !musicOff);
+  else if (b?.id === 'sfx') {
+    setMute('sfx', !muted);
+    if (!muted) popSound(7);
+  } else return;
+  drawSettings();
+});
+$('stX').onclick = closeSettings;
+$('snd').onclick = $('msnd').onclick = $('gear').onclick = openSettings;
+
+/* ---------- 연결 상태 자세히 ---------- */
+$('net').onclick = (e) => {
+  e.stopPropagation();
+  $('netBox').hidden = !$('netBox').hidden;
+  netAt = 0;
+};
+addEventListener('pointerdown', (e) => {
+  if (!e.target.closest?.('#net')) $('netBox').hidden = true;
+}, true);
+
+/* ---------- 뒤로 가기 ---------- */
+/*
+ * 안드로이드 뒤로 단추와 브라우저 뒤로가 페이지를 떠나지 않고 창을 닫거나 앞 화면으로 가게 한다.
+ * 지금 화면의 깊이만큼 방문 기록을 쌓아 두고, 뒤로를 누를 때마다 하나씩 닫는다. 기록에는 숫자만 넣는다(주소는 그대로)
+ */
+const BACKS = { profile: 'pfBack', help: 'hpBack', lobby: 'lBack', wait: 'wBack', level: 'vBack', chars: 'cBack', dex: 'dxBack', mhome: 'mhBack', mychar: 'mcBack', friends: 'frBack' };
+let backN = history.state?.fp || 0;
+const open_ = (id) => !$(id).hidden;
+/** 열려 있는 창을 위에서부터 하나 닫는다. 닫았으면 true */
+function closeTop() {
+  const n = document.querySelector('.notice, .found:not(.brief)');
+  if (n) return n.querySelector('button')?.click(), true;
+  if (open_('ask')) return ($('ask').hidden = true);
+  if (open_('sndBox')) return closeSettings(), true;
+  if (open_('netBox')) return ($('netBox').hidden = true);
+  if (open_('tut')) return ($('tut').hidden = true);
+  if (view === 'game' && open_('ebox')) return ($('ebox').hidden = true);
+  if (view === 'game' && open_('pickBar')) return $('pickX').onclick(), true;
+  if (game?.peek) return (game.peek = null), true;
+  return false;
+}
+const depth = () => (view === 'home' ? 0 : ['chars', 'game', 'mplay', 'wait'].includes(view) ? 2 : 1) + (open_('sndBox') || open_('tut') ? 1 : 0);
+function keepBack() {
+  try {
+    while (backN < depth()) history.pushState({ fp: ++backN }, '');
+  } catch {}
+}
+let leaveAt = 0;
+addEventListener('popstate', (e) => {
+  backN = e.state?.fp || 0;
+  if (closeTop()) return keepBack();
+  if (view === 'game' || view === 'mplay') {
+    if (open_('end')) $('leave').click();
+    else askLeave();
+  } else if (view !== 'home') $(BACKS[view])?.click();
+  else if (backN > 0) history.go(-backN); // 첫 화면인데 남은 기록이 있으면 한꺼번에 비운다
+  else if (Date.now() - leaveAt > 2500) {
+    leaveAt = Date.now();
+    tell('한 번 더 뒤로 가면 게임을 나가요');
+  }
+  keepBack();
+});
+/** 경기 중 뒤로: 바로 나가지 않고 물어본다. 온라인이 아니면 그동안 멈춘다 */
+function askLeave() {
+  const on = (game || mini)?.mode === 'online' || game?.net === 'online';
+  $('askD').textContent = on ? '지금 나가면 이 판은 끝나고, 친구에게 나갔다고 알려져요.' : '지금까지 한 판은 기록되지 않아요.';
+  $('ask').hidden = false;
+  $('askN').focus({ preventScroll: true });
+}
+$('askN').onclick = () => ($('ask').hidden = true);
+$('askY').onclick = () => {
+  $('ask').hidden = true;
+  if (view === 'game' || view === 'mplay') quitGame();
+};
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeTop();
+});
+/** 아래쪽에 잠깐 뜨는 한 줄 */
+function tell(text) {
+  document.querySelector('.tell')?.remove();
+  const e = document.createElement('div');
+  e.className = 'tell';
+  e.setAttribute('role', 'status');
+  e.textContent = text;
+  document.body.append(e);
+  setTimeout(() => e.remove(), 2400);
+}
+
+/* ---------- 글자판과 화면 돌리기 ---------- */
+const typing = (e) => !!e?.matches?.('input:not([type=range])');
+function fitView() {
+  const v = window.visualViewport,
+    h = v ? v.height : innerHeight,
+    up = typing(document.activeElement) && innerHeight - h > 120;
+  document.body.classList.toggle('typing', typing(document.activeElement));
+  document.documentElement.style.setProperty('--kb', up ? Math.round(innerHeight - h) + 'px' : '0px');
+  if (up) document.activeElement.scrollIntoView({ block: 'center' });
+}
+addEventListener('focusin', () => setTimeout(fitView, 60));
+addEventListener('focusout', () => setTimeout(fitView, 60));
+window.visualViewport?.addEventListener('resize', fitView);
+addEventListener('orientationchange', () => setTimeout(() => (layout(), drawScene()), 250));
+
+/* ---------- 새 버전 ---------- */
+/*
+ * 새 파일을 다 받아 두면 '기다리는 중'이 된다. 경기나 방에 있을 때는 절대 바꾸지 않고,
+ * 첫 화면에 있거나 돌아왔을 때만 바꾼 뒤 한 번 새로고침한다
+ */
+let swReg = null,
+  swNew = false,
+  swGo = false,
+  swTimer = 0;
+const canSwap = () => view === 'home' && !game && !mini && !peerLink.code && sheet.hidden && $('tut').hidden && !document.querySelector('.notice') && !typing(document.activeElement);
+function trySwap() {
+  clearTimeout(swTimer);
+  if (!swNew) return;
+  $('upNote').hidden = view !== 'home';
+  $('upNote').lastChild.textContent = '새 버전 준비됨 · 곧 바꿔요';
+  swTimer = setTimeout(() => canSwap() && applySwap(), 3500);
+}
+function applySwap() {
+  swGo = true;
+  $('upNote').lastChild.textContent = '새 버전으로 바꾸는 중';
+  if (swReg?.waiting) swReg.waiting.postMessage('apply');
+  else location.reload();
+}
+$('upNote').onclick = () => canSwap() && applySwap();
+function newReady() {
+  if (swNew) return;
+  swNew = true;
+  setText('stUpT', '새 버전을 받았어요. 첫 화면에서 저절로 바뀌어요.');
+  trySwap();
+}
+$('stUp').onclick = async () => {
+  const b = $('stUp');
+  if (swNew) return closeSettings(), canSwap() ? applySwap() : tell('경기가 끝나고 첫 화면에서 바뀌어요');
+  if (!swReg) return setText('stUpT', '이 브라우저에서는 열 때마다 새 버전을 받아요.');
+  b.disabled = true;
+  setText('stUpT', '확인하고 있어요');
+  try {
+    await swReg.update();
+    await new Promise((ok) => setTimeout(ok, 700));
+    if (!swNew) setText('stUpT', swReg.installing ? '새 버전을 받고 있어요. 잠시만 기다려 주세요.' : '지금이 가장 새 버전이에요.');
+  } catch {
+    setText('stUpT', '확인하지 못했어요. 인터넷 연결을 봐 주세요.');
+  }
+  b.disabled = false;
+};
+/* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
+if ('serviceWorker' in navigator && isSecureContext) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swGo) return location.reload();
+    if (had) newReady(); // 다른 탭이 바꿨다: 이 탭은 첫 화면에 있을 때 따라 바꾼다
+  });
+  navigator.serviceWorker
+    .register('sw.js', { updateViaCache: 'none' })
+    .then((r) => {
+      swReg = r;
+      const watch = (w) => w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && newReady());
+      if (r.waiting && navigator.serviceWorker.controller) newReady();
+      watch(r.installing);
+      r.addEventListener('updatefound', () => watch(r.installing));
+      // 홈 화면 앱은 껐다 켜도 예전 화면이 그대로 이어지므로, 다시 볼 때마다 새 버전을 확인한다
+      const check = () => !document.hidden && r.update().catch(() => {});
+      addEventListener('visibilitychange', () => {
+        check();
+        setTimeout(check, 4000); // 다시 켠 직후에는 인터넷이 아직 안 붙어 있을 수 있다
+      });
+      setInterval(check, 600000);
+    })
+    .catch(() => {});
+}
+/* 화면 파일과 코드 파일의 버전이 섞이면(받는 도중 인터넷이 끊긴 경우) 한 번만 다시 연다 */
+if (document.querySelector('meta[name=fp-build]')?.content !== BUILD)
+  try {
+    if (!sessionStorage.getItem('fp-mix')) sessionStorage.setItem('fp-mix', '1'), location.reload();
+  } catch {}

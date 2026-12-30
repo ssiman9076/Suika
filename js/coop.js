@@ -4,7 +4,8 @@
  * 서로 돕기는 각자 자기 판을 굴리고, 과일은 rules.js의 주고받기(번호마다 한 번)로 옮긴다
  */
 const growth = () => cleanGrow(store.get('fp-coop', null));
-let coopMission = 'melon';
+let coopMission = 'melon',
+  coopLevel = COOP_LEVELS.some((v) => v.id === store.get('fp-coop-lv', '')) ? store.get('fp-coop-lv', '') : 'easy'; // 처음에는 쉬움부터
 
 /* ---------- 소개 화면의 성장과 미션 ---------- */
 function drawGrowth(el) {
@@ -14,16 +15,23 @@ function drawGrowth(el) {
   el.querySelectorAll('canvas').forEach((c, i) => drawIcon(c, STAGES[i].art, { m: 1 }));
 }
 function drawMissions(el) {
-  el.innerHTML = '<h2>미션 고르기</h2>' + MISSIONS.map((m) => `<button data-mi="${m.id}" aria-pressed="${m.id === coopMission}"><canvas></canvas><span><b>${m.name}</b><small>${m.desc}</small></span></button>`).join('');
+  const rec = growth().rec || {},
+    lv = COOP_LEVELS.find((v) => v.id === coopLevel),
+    done = (m) => COOP_LEVELS.reduce((n, v) => n + (rec[m + '|' + v.id] | 0), 0);
+  el.innerHTML =
+    '<h2>미션 고르기</h2>' +
+    MISSIONS.map((m) => `<button data-mi="${m.id}" aria-pressed="${m.id === coopMission}"><canvas></canvas><span><b>${m.name}</b><small>${done(m.id) ? `${done(m.id)}번 성공` : m.desc}</small></span></button>`).join('') +
+    `<h2>난이도</h2><div class="clv">${COOP_LEVELS.map((v) => `<button data-lv="${v.id}" aria-pressed="${v === lv}"><b>${v.name}</b><small>별 ${v.star}개</small></button>`).join('')}</div><p class="sub">${lv.desc}${rec.top > 0 ? ` · 함께 만든 가장 큰 과일: ${FRUITS[Math.min(10, rec.top | 0)][0]}` : ''}</p>`;
   el.querySelectorAll('canvas').forEach((c, i) => drawIcon(c, MISSIONS[i].f, { m: 1 }));
 }
 for (const id of ['mhMis', 'wMis'])
   $(id).onclick = (e) => {
-    const k = e.target.closest('[data-mi]')?.dataset.mi;
-    if (!k || (id === 'wMis' && !match.host)) return;
-    coopMission = k;
+    const b = e.target.closest('[data-mi],[data-lv]');
+    if (!b || (id === 'wMis' && !match.host)) return;
+    if (b.dataset.mi) coopMission = b.dataset.mi;
+    else store.set('fp-coop-lv', (coopLevel = b.dataset.lv));
     drawMissions($(id));
-    if (id === 'wMis') sendState({ mi: k });
+    if (id === 'wMis') sendState({ mi: coopMission, ml: coopLevel });
   };
 
 /* ---------- 시작 ---------- */
@@ -48,15 +56,16 @@ function startCoop(kind, net, o = {}) {
   me.frozen = true;
   if (op) op.frozen = true;
   series = { wins: [0, 0], n: 1, chars };
-  const M = missionOf(o.mission);
-  for (const b of [me, op]) b?.setupCoop(M, kind === 'coop');
+  const M = missionOf(o.mission),
+    S = coopSetup(M.id, kind, o.level);
+  for (const b of [me, op]) b?.setupCoop(M, kind === 'coop', S);
   game = {
     mode: 'coop', kind, net, two, me, op, o: { ...o, mission: M.id }, names,
     t: -3, t0: Date.now() + 3000, acc: 0, remote: [], rs: 0, ra: 0, rx: 0, re: 0, xs: [], em: null, done: false, last: null, limit: Infinity,
     left: new Set(), out: [], party: null,
     co: {
-      id: o.id || `${seed.toString(36)}-${Date.now().toString(36)}`, mission: M, time: M.time[kind === 'coop' ? 0 : 1], best: 0,
-      turn: kind === 'coop' ? new TurnKeeper(0) : null, my: o.me || 0, ai: 1.5,
+      id: o.id || `${seed.toString(36)}-${Date.now().toString(36)}`, mission: M, level: S.level, set: S, time: S.time, best: 0,
+      turn: kind === 'coop' ? new TurnKeeper(0, S.turn) : null, my: o.me || 0, ai: 1.5,
       peer: null, // 온라인: 방장이 보낸 진행 상황
       sent: null, // 친구: 아직 처리되지 않은 내 입력
       ask: null, asked: 0, // 부탁
@@ -74,7 +83,7 @@ function startCoop(kind, net, o = {}) {
   $('gn0').textContent = names[0];
   $('gn1').textContent = names[1];
   faces.forEach((f) => ((f.key = null), (f.until = 0)));
-  $('coMis').textContent = M.name;
+  $('coMis').textContent = `${M.name} · ${S.name}`;
   layout();
   readColors();
   drawIcon($('next'), me.next);
@@ -84,7 +93,7 @@ function startCoop(kind, net, o = {}) {
     el.className = 'ev';
     el.innerHTML = '<p class="rn"></p><b></b><span></span>';
     el.firstChild.textContent = MODES[kind].name;
-    el.children[1].textContent = M.name;
+    el.children[1].textContent = `${M.name} · ${S.name}`;
     el.lastChild.textContent = M.desc;
     el.hidden = false;
     sfx('round');
@@ -108,9 +117,9 @@ function hostStartCoop(gm) {
   Object.assign(match, { guest: id, keep: null, gone: 0 });
   const seed = (Math.random() * 1e9) | 0,
     seats = [{ id: peerLink.id, n: myNick(), c: myChar }, { id, n: nickOf(findPeer(id)), c: charOf(findPeer(id).presence) }],
-    co = { id: `${seed.toString(36)}-${Date.now().toString(36)}`, mi: coopMission };
+    co = { id: `${seed.toString(36)}-${Date.now().toString(36)}`, mi: coopMission, lv: coopLevel };
   sendState({ ...coopClean, round: match.round, ...setSeats(seats), seed, gm, pl: 1, res: null, rv: null, g: match.round, cs: co });
-  startCoop(gm, 'online', { seed, mission: co.mi, id: co.id, me: 0, round: match.round, names: [seats[0].n, seats[1].n], chars: [seats[0].c, seats[1].c] });
+  startCoop(gm, 'online', { seed, mission: co.mi, level: co.lv, id: co.id, me: 0, round: match.round, names: [seats[0].n, seats[1].n], chars: [seats[0].c, seats[1].c] });
 }
 const coopClean = { s: 0, b: '', a: 0, x: null, e: null, d: null, dq: null, f: null, v: null, c: null, tg: null, co: null, ci: null, rq: null, ra: null, tx: null, ak: null, cc: null, ms: null, mrl: null, mout: null, mres: null, out: null, rl: null, at: null };
 /** 친구: 방장이 시작한 협동에 들어간다 */
@@ -489,12 +498,25 @@ function finishCoop(ph, why = '') {
   if (g.net === 'online' && match.host) sendState({ pl: null });
   const win = ph === 'win';
   let open = null,
-    got = false;
-  if (win) {
-    const r = claimStar(growth(), c.id);
-    if (r.got) store.set('fp-coop', r.grow);
-    ({ got, open } = r);
+    got = 0;
+  // 함께 만든 가장 큰 과일은 성공하지 못한 판에서도 남긴다
+  const topL = Math.max(g.me.topL, g.op ? g.op.topL : -1);
+  if (ph !== 'void') {
+    const w = growth();
+    if (topL > (w.rec?.top | 0)) store.set('fp-coop', { ...w, rec: { ...w.rec, top: topL } });
   }
+  if (win) {
+    const r = claimStar(growth(), c.id, Date.now(), c.set.stars);
+    if (r.got) {
+      const rec = (r.grow.rec ||= {}),
+        k = c.mission.id + '|' + c.level;
+      rec[k] = (rec[k] | 0) + 1;
+      got = r.stars;
+    }
+    if (r.got) store.set('fp-coop', r.grow);
+    open = r.open;
+  }
+  addRound(g.me);
   if (ph !== 'void') addBoard(g.me), addGame(null);
   const fp = g.net === 'online' && ph !== 'void' && findPeer(match.host ? match.guest : match.to)?.presence.fp;
   if (fp) {
@@ -506,7 +528,7 @@ function finishCoop(ph, why = '') {
   $('eC').hidden = false;
   $('eT').textContent = win ? '함께 해냈어요!' : ph === 'void' ? '미션을 끝내지 못했어요' : '아쉬워요, 다시 해 볼까요?';
   $('eS').textContent =
-    why || (win ? `${c.mission.name} 성공 · 남은 시간 ${formatTime(c.time)}${got ? ' · 별 +1' : ''}` : `${c.mission.name} · ${Math.min(c.best, c.mission.goal)}/${c.mission.goal}${c.mission.unit}까지 했어요`);
+    why || (win ? `${c.mission.name} · ${c.set.name} 성공 · 남은 시간 ${formatTime(c.time)}${got ? ` · 별 +${got}` : ''}` : `${c.mission.name} · ${Math.min(c.best, c.mission.goal)}/${c.mission.goal}${c.mission.unit}까지 했어요`);
   const st = growth().stars;
   $('stats').innerHTML = [[`${g.net === 'online' || g.op ? teamCount([boardCount(g.me), g.op ? boardCount(g.op) : c.his || {}]).s : g.me.score}점`, '함께 낸 점수'], [`${g.me.maxCombo || '-'}`, '최대 콤보'], [`${st}개`, '모은 별']].map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   jingle(win ? (open ? 'record' : 'win') : ph === 'void' ? 'draw' : 'lose');

@@ -5,7 +5,7 @@
 <script>gameReady=true;</script>
 <script src="../../js/core.js"></script>
 <script>T0=performance.now()</script><script src="../../js/fruits.js"></script>
-<script>for(const c of fruitSprites)c.getContext("2d").getImageData(0,0,1,1);BUILD=performance.now()-T0;var store={get:(k,d)=>d,set(){}}</script>
+<script>for(const c of fruitSprites)c.getContext("2d").getImageData(0,0,1,1);window.BUILDMS=performance.now()-T0;var store={get:(k,d)=>d,set(){}}</script>
 <script src="../../js/battle.js"></script>
 <script>
 const Q=new URLSearchParams(location.search),part=Q.get('part')||'all',S=document.getElementById('s'),d=devicePixelRatio;
@@ -16,7 +16,7 @@ if(on('big'))sec('큰 그림',620,g=>{for(let l=0;l<24;l++)if(has(l))drawFruit(g
 if(on('spec'))sec('특별 과일',440,g=>{for(let l=14;l<24;l++)if(has(l))drawFruit(g,l,116+((l-14)%5)*230,110+((l-14)/5|0)*215,82)});
 if(on('close'))sec('확대',460,g=>{(Q.get('l')||'0,1,2,3,4,5,6,9,10,8').split(',').forEach((l,i)=>drawFruit(g,+l,116+(i%5)*230,115+(i/5|0)*225,85))});
 if(on('real'))sec('실제 크기 (1.05px)',290,g=>{let x=14;for(let l=0;l<11;l++){const r=RADIUS[l]*1.05;x+=r;drawFruit(g,l,x,278-r,r);x+=r+(l<9?3:-46)} [[11,11],[12,22],[13,24],[0,14,1],[0,14,2],[0,14,3],[0,14,8],[0,14,9],[1,19,1],[1,19,8],[2,26,8],[2,26,9]].forEach(([l,r,m],i)=>drawFruit(g,l,30+i*50,30,r*1.05,0,{m:m||0}))},'#eaf4e4');
-if(on('mood'))sec('표정 0-9',21*62,g=>{for(let l=0;l<21;l++)for(let m=0;m<10;m++){const L=l<11?l:l+3;if(has(L))drawFruit(g,L,40+m*62,32+l*61,27,0,{m});if(l<11)drawFruit(g,l,680+m*48,32+l*61,Math.min(22,RADIUS[l]*1.05),0,{m})}});
+if(on('mood'))sec('표정 0-9',21*62,g=>{for(let l=0;l<21;l++)for(let m=0;m<15;m++){const L=l<11?l:l+3;if(has(L))drawFruit(g,L,34+m*46,32+l*61,20,0,{m});if(l<11)drawFruit(g,l,730+m*29,32+l*61,14,0,{m});if(0)drawFruit(g,l,680+m*48,32+l*61,Math.min(22,RADIUS[l]*1.05),0,{m})}});
 if(on('char')){for(const m of [0,1]){const D=document.createElement('div');D.className='r';S.append(D);CHARS.forEach((_,i)=>{const c=document.createElement('canvas');D.append(c);drawChar(c,i,m)})}}
 if(on('item')){const D=document.createElement('div');D.className='r';S.append(D);ITEMS.forEach((_,i)=>{const c=document.createElement('canvas');D.append(c);drawItemIcon(c,i)})}
 document.title='ok';

@@ -11,19 +11,43 @@ const $ = (i) => document.getElementById(i),
   BOMB = 12,
   RAIN = 13,
   LIMIT = Infinity; // 한 라운드 시간(초). Infinity면 시간제한 없음(과일이 선을 넘어야 끝남). 3판 2선승
+/** 앱 버전. BUILD는 sw.js의 VERSION, index.html의 fp-build와 늘 같아야 한다(tests/ui.test.mjs가 확인) */
+const APP_VERSION = '2.5.0',
+  BUILD = 'suika-v25';
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
-/** 설정(이 기기에만 저장): shake 화면 흔들림, fx 강한 효과(번쩍임, 많은 파편), vib 진동, eco 절전(효과와 해상도 줄이기) */
-const OPT = { shake: true, fx: true, vib: true, eco: false };
+/**
+ * 설정(이 기기에만 저장): shake 화면 흔들림, fx 강한 효과(번쩍임, 많은 파편), vib 진동 세기(0 끔, 1 약, 2 중, 3 강),
+ * eco 절전(효과와 해상도 줄이기), omokConfirm 오목에서 '여기에 두기'로 한 번 더 확인
+ */
+const OPT = { shake: true, fx: true, vib: 2, eco: false, omokConfirm: true };
+/** 예전 저장값(진동이 켜짐/꺼짐뿐이던 때)도 그대로 읽는다. 모르는 값은 버리지 않고 둔다 */
+function readOpt(raw) {
+  let old = null;
+  try {
+    old = JSON.parse(raw || '{}');
+  } catch {}
+  if (!old || typeof old !== 'object' || Array.isArray(old)) return;
+  for (const k in old) if (!(k in OPT) || k === 'vib' || typeof old[k] === typeof OPT[k]) OPT[k] = old[k];
+  OPT.vib = OPT.vib === true ? 2 : OPT.vib === false ? 0 : [0, 1, 2, 3].includes(OPT.vib) ? OPT.vib : 2;
+}
 try {
-  Object.assign(OPT, JSON.parse(localStorage.getItem('suika-opt') || '{}'));
+  readOpt(localStorage.getItem('suika-opt'));
 } catch {}
+const saveOpt = () => {
+  try {
+    localStorage.setItem('suika-opt', JSON.stringify(OPT));
+  } catch {}
+};
 /** 기기가 버거워하면 low가 켜져 해상도와 효과를 줄인다 */
 const perf = { low: OPT.eco, avg: 16 };
+const VIB = [0, 0.6, 1, 1.6];
+/** 진동. ms는 길이나 [울림, 쉼, 울림…]. 못 쓰는 기기에서는 아무 일도 없다 */
 const buzz = (ms) => {
-  if (OPT.vib)
-    try {
-      navigator.vibrate?.(ms);
-    } catch {}
+  const k = VIB[OPT.vib] || 0;
+  if (!k) return;
+  try {
+    navigator.vibrate?.(Array.isArray(ms) ? ms.map((v, i) => (i % 2 ? v : Math.round(v * k))) : Math.max(5, Math.round(ms * k)));
+  } catch {}
 };
 const FRUITS = [
   ['블루베리', 14, '#7f93ff', '#3f51c9'],

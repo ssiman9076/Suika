@@ -796,7 +796,7 @@ class Board {
       }
     }
     if (this.env) this.stepEnv(dt);
-    if (this.skills || this.incoming.length || this.out.size) this.stepSkills(dt);
+    if (this.skills || this.incoming.length || this.out.size || this.coolOf.help > 0) this.stepSkills(dt);
     if (this.isLab) this.stepLab(dt);
     // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다
     if (this.magnet > 0 || (this.env?.on && this.env.k === 'magnet'))

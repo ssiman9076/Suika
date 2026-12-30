@@ -14,15 +14,26 @@ const EVENTS = {
 const eventFor = (n, seed) => (n <= 1 ? null : Object.keys(EVENTS)[(seed >>> 4) % 4]);
 
 /** 캐릭터 얼굴: 과일 그림 위에 왕관, 머리띠, 투구, 날개를 그린다 */
+// 모자와 날개가 그림판 밖으로 잘리지 않게 조금 작게, 아래로 내려 그린다. [배율, 내리는 정도]
+const charFit = (ch) => (ch === 4 || ch === 7 ? [0.87, 0.105] : [0.93, 0.045]);
+let charTmp = null;
 function drawChar(c, ch, mood = 0) {
-  const C = CHARS[ch];
-  drawIcon(c, C.f, { m: mood });
+  const C = CHARS[ch],
+    [z, dy] = charFit(ch);
+  charTmp ||= document.createElement('canvas');
+  Object.defineProperty(charTmp, 'clientWidth', { value: c.clientWidth || 60, configurable: true });
+  drawIcon(charTmp, C.f, { m: mood });
+  c.width = c.height = charTmp.width;
   const g = c.getContext('2d'),
     w = c.width,
     r = w / 2.65,
     x = w / 2,
     top = w / 2 - r;
+  g.imageSmoothingQuality = 'high';
   g.save();
+  g.translate((w * (1 - z)) / 2, w * (0.5 + dy - z / 2));
+  g.scale(z, z);
+  g.drawImage(charTmp, 0, 0);
   g.lineJoin = g.lineCap = 'round';
   if (ch === 0) {
     // 왕관
@@ -451,3 +462,171 @@ function drawTug(dt) {
   }
   game.tugZone = zone;
 }
+
+/* ---------- 대전 막대: 상대 판의 위험도, 필살 게이지, 다음 공격 예고 ---------- */
+/** 위험도 0 안전, 1 주의, 2 위험. d는 dangerOf(online.js)의 0~1. 경계에서 깜빡이지 않게 내려갈 때는 조금 더 기다린다 */
+const dangerLv = (d, was = 0) => (d > (was === 2 ? 0.54 : 0.62) ? 2 : d > (was ? 0.3 : 0.38) ? 1 : 0);
+const DANGER = ['', '주의', '위험!'];
+const chip = (id, txt, kind) => {
+  const e = $(id);
+  if (e.textContent !== txt) e.textContent = txt;
+  const k = 'fxc' + (txt ? ' ' + kind : '');
+  if (e.className !== k) e.className = k;
+};
+/** 콤보·피버 상태 한 마디. 급한 것부터 */
+const stateChip = (q) => (q.fever > 0 ? ['피버!', 'fv'] : q.combo >= 2 ? [`${q.combo}콤보`, 'cb' + Math.min(3, Math.floor(q.combo / 2))] : ['', '']);
+function drawHud(me, op) {
+  const g = game;
+  if (me.pend > 0) chip('myFx', `씨앗 ${me.pend}개`, me.pt >= BALANCE.counterFrom ? 'seed hot' : 'seed');
+  else chip('myFx', ...stateChip({ fever: me.fever, combo: me.ct > 0 ? me.combo : 0 }));
+  if (g.party) return;
+  // 온라인 상대는 online.js가 game.foe = {sp, fever, combo, danger, pend}로 알려 준다. 모르는 값은 표시하지 않는다
+  const f = op ? { sp: op.ch >= 0 ? op.sp : null, fever: op.fever, combo: op.ct > 0 ? op.combo : 0, danger: dangerOf(op) } : g.foe,
+    card = $('opp'),
+    dg = g.done ? 0 : dangerLv(f?.danger || 0, g.dg || 0),
+    sp = f?.sp ?? null,
+    ready = sp >= 100;
+  if (dg !== g.dg) {
+    g.dg = dg;
+    card.dataset.dg = dg;
+    setText('opDg', DANGER[dg]);
+  }
+  if (f) card.classList.toggle('fv', f.fever > 0);
+  if (ready) chip('opFx', '필살 준비!', 'sp');
+  else chip('opFx', ...stateChip(f || {}));
+  const bar = $('opSp');
+  bar.hidden = sp == null;
+  if (sp != null) {
+    const p = Math.min(100, Math.floor(sp)) + '%';
+    if (bar.dataset.p !== p) (bar.dataset.p = p), (bar.firstChild.style.height = p);
+    bar.classList.toggle('full', ready);
+    // 다음 공격 예고: 상대 필살기가 막 준비됐을 때 한 번 알려 준다
+    if (ready && !g.spTold && g.live && !g.done) {
+      const ch = op ? op.ch : series.chars[1];
+      me.label(me.W / 2, me.line + 60, `조심! 상대가 ${CHARS[ch]?.sp || '필살기'} 준비 중`);
+      sfx('tick', { rate: 0.8 });
+    }
+    g.spTold = ready;
+  }
+}
+
+/* ---------- 결과에 쓰는 경기 기록 ---------- */
+// 경기 하나(3판 2선승이면 모든 라운드) 동안 실제로 일어난 일만 센다. 레벨 경험치와 업적은 시작할 때와 끝났을 때를 견준다
+let mark = null;
+const newMark = () => ({ lv: levelNow(), ach: new Set(Object.keys(prog.ach)), n: {}, rounds: 0, time: 0, combo: 0, top: -1, gave: 0, sent: 0, up: [], shown: false });
+/** 판을 시작할 때마다 부른다. 라운드가 이어지는 중이면 그대로 둔다 */
+function startMark(was) {
+  if (!mark || mark.shown || (was !== 'game' && was !== 'mplay')) mark = newMark();
+  $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = true; // 지난 결과의 글이 남지 않게
+}
+const count = (k, n = 1) => mark && (mark.n[k] = (mark.n[k] || 0) + n);
+function addRound(b) {
+  if (!mark) return;
+  mark.rounds++;
+  mark.time += Math.max(0, game.t);
+  mark.combo = Math.max(mark.combo, b.maxCombo);
+  mark.top = Math.max(mark.top, b.topL);
+  mark.gave += b.gave || 0;
+  mark.sent += b.sent;
+}
+/** 결과 화면의 기록 칸. 한 번도 안 한 일은 0으로 보여 준다 */
+function fillStats(b, solo) {
+  if (mark && !mark.rounds) addRound(b); // 3~4명 대전처럼 라운드가 따로 없는 경기
+  const M = mark || newMark(),
+    local = game.mode === 'local',
+    top = local ? b.topL : M.top,
+    n = M.n,
+    tiles = [
+      ['<canvas></canvas>', top < 0 ? '합체 없음' : FRUITS[top][0] + '까지'],
+      [local ? b.maxCombo : M.combo, '최대 콤보'],
+      [formatTime(M.time), solo ? '버틴 시간' : '경기 시간'],
+    ];
+  if (local) tiles.push([b.sent, '보낸 씨앗']);
+  else if (!solo) tiles.push([n.attack || 0, '성공한 공격'], [n.seeds || 0, '보낸 씨앗'], [n.counter || 0, '반격']);
+  if (!solo && !local && b.skills) tiles.push([M.gave, '배달']);
+  if (!solo && !local && b.ch >= 0) tiles.push([n.special || 0, '필살기']);
+  const el = $('stats');
+  el.className = 'stats n' + tiles.length;
+  el.innerHTML = tiles.map(([v, k]) => `<div>${String(v).startsWith('<') ? v : `<b class="num">${v}</b>`}<span>${k}</span></div>`).join('') + (M.rounds > 1 && !local ? `<p>${M.rounds}라운드를 모두 더한 기록이에요</p>` : '');
+  drawIcon(el.querySelector('canvas'), Math.max(0, top), { m: 1 });
+}
+/** 얻은 경험치와 새 업적. 기록에서 바로 계산한 레벨의 앞뒤 차이라서 부풀릴 수 없다 */
+function drawGains() {
+  if (!mark || mark.shown) return;
+  mark.shown = true;
+  const a = mark.lv,
+    b = levelNow(),
+    got = b.xp - a.xp,
+    up = b.l > a.l,
+    pct = (x) => Math.max(0, Math.min(100, ((x - b.from) / (b.to - b.from)) * 100)) + '%';
+  $('xpBox').hidden = !got;
+  if (got) {
+    $('xpL').textContent = 'Lv ' + b.l;
+    $('xpG').textContent = `+${got} EXP${up ? ' · 레벨 업!' : ''}`;
+    $('xpBox').classList.toggle('up', up);
+    const s = $('xpS');
+    s.style.transition = 'none';
+    s.style.width = up ? '0%' : pct(a.xp);
+    void s.offsetWidth;
+    s.style.transition = '';
+    s.style.width = pct(b.xp);
+    if (up) setTimeout(() => sfx('record', { vary: false }), 500);
+  }
+  const news = [...mark.up, ...ACH.filter((q) => prog.ach[q[0]] && !mark.ach.has(q[0])).map((q) => ['새 업적', q[1], q[3]])],
+    box = $('eAch');
+  box.hidden = !news.length;
+  box.innerHTML = news.map(() => '<div><canvas></canvas><span><small></small><b></b></span></div>').join('');
+  news.forEach(([kind, name, l], i) => {
+    drawIcon(box.children[i].firstChild, l, { m: 1 });
+    box.children[i].querySelector('small').textContent = kind;
+    box.children[i].querySelector('b').textContent = name;
+  });
+  $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
+}
+
+/* ---------- 캐릭터 탭 ---------- */
+let mcAt = 0;
+function openChars() {
+  mcAt = myChar;
+  showScreen('mychar');
+  $('mcList').innerHTML = CHARS.map((c, i) => `<button data-c="${i}" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><small>Lv ${masterOf(i).l}</small></button>`).join('');
+  $('mcList').querySelectorAll('canvas').forEach((c, i) => drawChar(c, i, 0));
+  drawChars();
+}
+function drawChars() {
+  const C = CHARS[mcAt],
+    m = masterOf(mcAt),
+    r = prog.ch[mcAt] || { g: 0, w: 0 },
+    mine = mcAt === myChar;
+  $('mychar').style.setProperty('--c', C.c);
+  $('mcCnt').textContent = `${CHARS.filter((_, i) => prog.ch[i]?.x).length}/${CHARS.length}명과 놀았어요`;
+  drawChar($('mcC'), mcAt, 1);
+  $('mcN').textContent = C.name;
+  $('mcL').textContent = '숙련도 ' + m.l;
+  $('mcX').style.width = (m.to ? ((m.x - m.from) / (m.to - m.from)) * 100 : 100) + '%';
+  $('mcG').textContent = (r.g ? `${r.g}경기 ${r.w}승 · ` : '') + (m.to ? `다음 숙련도까지 ${m.to - m.x}점` : '숙련도를 모두 채웠어요');
+  $('mcS').textContent = C.sp;
+  $('mcD').textContent = C.desc;
+  $('mcGo').textContent = mine ? '지금 대표 캐릭터예요' : '대표 캐릭터로 정하기';
+  $('mcGo').disabled = mine;
+  for (const b of $('mcList').children) {
+    b.setAttribute('aria-pressed', +b.dataset.c === mcAt);
+    b.classList.toggle('mine', +b.dataset.c === myChar);
+  }
+}
+$('mcList').onclick = (e) => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  mcAt = +b.dataset.c;
+  drawChars();
+  bounceElement($('mcC'));
+};
+$('mcGo').onclick = () => {
+  setRandom(false);
+  setChar(mcAt);
+  drawChars();
+  drawChip();
+  themeSound(mcAt, 0.8);
+  bounceElement($('mcC'));
+};
+$('mcBack').onclick = () => showScreen('home');

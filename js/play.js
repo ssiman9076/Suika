@@ -34,6 +34,29 @@ function togglePeek(id) {
   sfx('click');
 }
 $('opp').onclick = () => togglePeek();
+/* 3~4명 대전의 상대 칸: 작은 판을 누르면 크게 보고, 나머지를 누르면 그 사람을 노린다. 다시 누르면 차례대로 공격 */
+const canAim = () => typeof setTarget === 'function' && !game.me.dead && !game.done;
+function aimAt(id) {
+  const g = game,
+    o = g.party.find((q) => q.id === id);
+  if (!o || isOut(id)) return;
+  setTarget(id);
+  sfx('tick', { rate: 1.3 });
+  tell(g.aimAt === id ? `이제 ${o.n}님만 공격해요` : '차례대로 돌아가며 공격해요');
+}
+$('rivals').onclick = (e) => {
+  const b = e.target.closest('button'),
+    id = b?.dataset.id;
+  if (!b || !game?.party) return;
+  if (game.me.dead && !game.done) return void (isOut(id) || (game.watch = id));
+  if (canAim() && !e.target.closest('.rb')) aimAt(id);
+  else togglePeek(id);
+};
+$('peekT').onclick = (e) => {
+  e.stopPropagation();
+  const id = game?.peek;
+  if (game?.party && canAim()) aimAt(id);
+};
 /** 상대 판에서 골라야 하면 판 전체를 덮는 큰 화면으로, 그냥 볼 때는 구석의 작은 창으로 */
 function drawPeek() {
   const g = game,
@@ -52,6 +75,8 @@ function drawPeek() {
     h = Math.round(v.H * k * d);
   if (c.width !== w || c.height !== h) (c.width = w), (c.height = h), (c.style.width = v.W * k + 'px'), (c.style.height = v.H * k + 'px');
   setText('peekN', need ? v.n + '의 판' : v.n);
+  $('peekT').hidden = need || !g.party || !canAim() || isOut(v.id);
+  if (!$('peekT').hidden) setText('peekT', g.aimAt === v.id ? '차례대로 공격' : '이 친구 노리기');
   const x = c.getContext('2d');
   x.setTransform(k * d, 0, 0, k * d, 0, 0);
   x.imageSmoothingQuality = 'high';
@@ -69,6 +94,7 @@ function drawPeek() {
   if (need) drawPicks(x, { W: v.W, H: v.H, t: g.me.t, sel: s, fs: v.fs }, 'op', v.fs, g.me);
 }
 $('peek').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
   e.preventDefault();
   e.stopPropagation();
   const g = game,
@@ -79,22 +105,80 @@ $('peek').addEventListener('pointerdown', (e) => {
   const v = foeView(g.peek),
     r = $('peekC').getBoundingClientRect(),
     f = fruitAt(v.fs, ((e.clientX - r.left) / r.width) * v.W, ((e.clientY - r.top) / r.height) * v.H, (q) => g.me.canPick(q, SKILLS[s.t]));
-  if (f) g.me.pickFor('op', f), sfx('pop');
+  if (f) g.me.pickFor('op', f), sfx('pop'), buzz(8);
+  else tellWhy(v.fs, ((e.clientX - r.left) / r.width) * v.W, ((e.clientY - r.top) / r.height) * v.H, SKILLS[s.t]);
 });
 
 /* ---------- 고르기: 안내 띠와 손가락 ---------- */
+const HELP_PICK = { key: 'help', min: 0, max: HELP.max };
+/** 고를 수 없는 까닭을 짧게. 고를 수 있으면 빈 글자 */
+function whyNot(f, S) {
+  if (f.l === SEED) return '씨앗은 고를 수 없어요';
+  if (f.l > SEED) return '아이템은 고를 수 없어요';
+  if (f.l > S.max) return `${FRUITS[f.l][0]}은 너무 커요. ${FRUITS[S.max][0]}까지 돼요`.replace(/^(사과|배|복숭아|딸기|체리|블루베리|자두)은/, '$1는');
+  if (f.l < S.min) return `너무 작아요. ${FRUITS[S.min][0]}부터 돼요`;
+  if (f.gift > 0 && S.key === 'deliver') return '방금 온 과일이에요. 조금 뒤에 돼요';
+  return '아직 자라는 중이에요. 잠깐 뒤에 눌러요';
+}
+let whyAt = 0;
+/** 고를 수 없는 과일을 눌렀으면 까닭을 띠에 보여 준다 */
+function tellWhy(list, X, Y, S) {
+  const f = fruitAt(list, X, Y, (q) => !q.gone);
+  setText('pickW', f ? whyNot(f, S) : '하얀 고리가 있는 과일을 눌러요');
+  whyAt = performance.now();
+  const el = $('pickBar');
+  el.classList.remove('bad');
+  void el.offsetWidth;
+  el.classList.add('bad');
+  sfx('thud', { vol: 0.8 });
+}
+const PICK_HINT = { deliver: '작은 과일만 보낼 수 있어요', fish: '상대 과일을 하나 가져와요', swap: '내 것과 상대 것을 바꿔요', split: '큰 과일을 둘로 나눠요', move: '두 과일의 자리를 바꿔요', help: '친구에게 필요한 것을 보내요' };
 function drawPickBar() {
   const g = game,
     b = g.me.sel || g.me.sendSel ? g.me : g.op && (g.two || g.mode === 'local') && (g.op.sel || g.op.sendSel) ? g.op : null,
-    el = $('pickBar');
+    el = $('pickBar'),
+    was = el.hidden;
   el.hidden = !b || g.done;
-  if (!b) return;
+  if (el.hidden) return void $('hand').setAttribute('hidden', '');
   el.classList.toggle('up', b === g.op);
-  document.querySelector('.tip2')?.remove();
-  const s = b.sel;
-  setText('pickT', s ? SKILLS[s.t].ask[s.got.length] : '친구에게 보낼 과일을 눌러요');
+  if (was) document.querySelector('.tip2')?.remove(), (whyAt = 0), (handAt = 0), keepBack();
+  const s = b.sel,
+    S = s ? SKILLS[s.t] : HELP_PICK,
+    k = s ? s.t : 'h';
+  if (el.dataset.k !== String(k) || was) (el.dataset.k = k), s ? drawAnyItem($('pickC'), s.t) : drawIcon($('pickC'), 1, { m: 1 });
+  setText('pickT', s ? S.ask[s.got.length] : '친구에게 보낼 과일을 눌러요');
+  if (performance.now() - whyAt > 1900) el.classList.remove('bad'), setText('pickW', PICK_HINT[S.key] || '');
   setText('pickS', s ? Math.max(0, Math.ceil(s.left)) + '초' : '');
+  $('pickL').parentNode.hidden = !s;
+  if (s) $('pickL').style.width = Math.max(0, (s.left / S.time) * 100) + '%';
+  pointHand(b, S);
 }
+/** 손가락 그림이 고를 수 있는 과일을 하나씩 짚어 준다. 한 번이라도 골라 본 사람에게는 처음 2초만 */
+let handAt = 0;
+function pointHand(b, S) {
+  const h = $('hand'),
+    now = performance.now(),
+    s = b.sel;
+  handAt ||= now;
+  const flip = b === game.op, // 한 폰 대전의 위쪽 사람에게는 손가락을 그리지 않는다(뒤집힌 판)
+    side = s ? S.pick[s.got.length] : 'me',
+    foe = side === 'op',
+    done = (prog.seen ||= {})['pick' + (s ? s.t : 'h')];
+  if (flip || (foe && game.mode === 'local') || (done && now - handAt > 2000)) return void h.setAttribute('hidden', '');
+  const v = foe ? foeView(game.peek) : b,
+    c = foe ? $('peekC') : $('c1'),
+    list = v.fs.filter((f) => b.canPick(f, S) && !s?.got.includes(f)).sort((p, q) => p.x - q.x),
+    f = list[Math.floor((now - handAt) / 1500) % Math.max(1, list.length)];
+  if (!f) return void h.setAttribute('hidden', '');
+  const r = c.getBoundingClientRect(),
+    x = r.left + (f.x / v.W) * r.width - 16,
+    y = r.top + ((f.y + (f.r || RADIUS[f.l]) * 0.35) / v.H) * r.height;
+  h.removeAttribute('hidden');
+  h.style.translate = `${x.toFixed(0)}px ${Math.min(innerHeight - 56, y).toFixed(0)}px`;
+}
+const picked = (t) => {
+  if (!(prog.seen ||= {})['pick' + t]) (prog.seen['pick' + t] = 1), saveProg();
+};
 $('pickX').onclick = () => {
   for (const b of [game?.me, game?.op]) b && (b.cancelSkill(), (b.sendSel = false));
 };
@@ -112,7 +196,8 @@ function touchPick(b, X, Y) {
   }
   if (b.sendSel) {
     const f = fruitAt(b.fs, X, Y, (q) => b.canPick(q, { key: 'help', min: 0, max: HELP.max }));
-    if (f && b.sendHelp(f)) b.sendSel = false;
+    if (f && b.sendHelp(f)) (b.sendSel = false), picked('h'), sfx('deliver');
+    else if (!f) tellWhy(b.fs, X, Y, HELP_PICK);
     return true;
   }
   // 한 폰 대전: 상대가 고르는 중이고 이 판에서 골라야 하면 이 판을 누른 것이 상대의 선택이다
@@ -124,7 +209,9 @@ function touchPick(b, X, Y) {
       continue;
     }
     const f = fruitAt(b.fs, X, Y, (q) => p.canPick(q, SKILLS[s.t]) && !s.got.includes(q));
-    if (f && p.pickFor(side, f)) sfx('pop'), buzz(8);
+    const t = s.t;
+    if (f && p.pickFor(side, f)) sfx('pop'), buzz(8), picked(t);
+    else if (!f) tellWhy(b.fs, X, Y, SKILLS[t]);
     return true;
   }
   return false;

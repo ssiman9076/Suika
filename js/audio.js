@@ -11,14 +11,44 @@ try {
   muted = (localStorage.getItem('suika-sfx') ?? (old ? '0' : '1')) === '0';
   musicOff = (localStorage.getItem('suika-bgm') ?? (old ? '0' : '1')) === '0';
 } catch {}
+/*
+ * 음량(0~100). all 전체, bgm 배경음악, sfx 효과음, sp 필살기 효과음.
+ * 기본값(80/30/70/65)에서 각 통로의 배율이 1이 되도록 맞춰서, 예전 버전에서 듣던 음악과 효과음의 비율이 그대로다.
+ * 잰 값: 음악만 -22.1, 효과음만 -16.6 LUFS로 예전과 같다(tools/music/mix.py). 100까지 올리면 VOL_MAX배
+ */
+const VOL0 = { all: 80, bgm: 30, sfx: 70, sp: 65 },
+  VOL_MAX = { all: 1.15, bgm: 2, sfx: 1.5, sp: 1.6 };
+const VOL = { ...VOL0 };
+try {
+  const v = JSON.parse(localStorage.getItem('fp-vol') || '{}');
+  for (const k in VOL0) if (Number.isFinite(v?.[k])) VOL[k] = Math.max(0, Math.min(100, Math.round(v[k])));
+} catch {}
+/** 막대 자리(0~100)를 실제 배율로. 작은 쪽은 귀에 고르게 들리도록 굽은 선으로 줄인다 */
+const gainOf = (k, v = VOL[k]) => (v <= VOL0[k] ? (v / VOL0[k]) ** 1.6 : 1 + ((v - VOL0[k]) / (100 - VOL0[k])) * (VOL_MAX[k] - 1));
+/*
+ * 목소리 수 제한: 합체가 한꺼번에 몰려도 0.06초 안에 8개, 울리는 것은 모두 합쳐 18개까지.
+ * 같은 소리는 0.09초 안에 3개까지만 낸다
+ */
 let voices = [];
+function voiceOk(name, now, dur) {
+  voices = voices.filter((v) => v.end > now || now - v.at < 0.1);
+  let burst = 0,
+    same = 0,
+    live = 0;
+  for (const v of voices) {
+    if (now - v.at < 0.06) burst++;
+    if (v.name === name && now - v.at < 0.09) same++;
+    if (v.end > now) live++;
+  }
+  if (burst >= 8 || live >= 18 || (same >= 3 && name !== 'tone')) return false;
+  voices.push({ name, at: now, end: now + dur });
+  return true;
+}
 const tone = (f, d = 0.12, v = 0.12, to = f * 1.6, type = 'sine') => {
-  if (muted || !audioCtx) return;
+  if (muted || !audioCtx || !mix) return;
   // 같은 소리가 겹쳐 시끄럽지 않게 0.06초에 10개까지만 내고, 음높이를 살짝씩 바꿔 덜 질리게 한다
   const now = audioCtx.currentTime;
-  voices = voices.filter((x) => now - x < 0.06);
-  if (voices.length >= 10) return;
-  voices.push(now);
+  if (!voiceOk('tone', now, d)) return;
   const k = 1 + (Math.random() - 0.5) * 0.03;
   f *= k;
   to *= k;
@@ -30,7 +60,7 @@ const tone = (f, d = 0.12, v = 0.12, to = f * 1.6, type = 'sine') => {
   o.frequency.exponentialRampToValueAtTime(to, t + d);
   g.gain.setValueAtTime(v, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + d);
-  o.connect(g).connect(master || audioCtx.destination);
+  o.connect(g).connect(mix.sfx);
   o.start();
   o.stop(t + d);
 };
@@ -55,7 +85,9 @@ const JINGLES = {
   round: [[67, 0], [72, 0.1], [79, 0.2]],
 };
 const jingle = (kind) =>
-  buffers[kind] && !muted
+  (kind === 'win' || kind === 'record') && game?.co && buffers.coop && !muted
+    ? sfx('coop', { vary: false })
+    : buffers[kind] && !muted
     ? sfx(kind, { vary: false })
     : JINGLES[kind].forEach(([m, at], i, all) =>
     setTimeout(() => {
@@ -69,48 +101,90 @@ const jingle = (kind) =>
 const whoosh = () => sfx('attack', { vol: 0.8 });
 /** 버튼을 누를 때 짧은 딸깍 */
 addEventListener('click', (e) => {
-  if (e.target.closest?.('button')) sfx('click');
+  if (e.target.closest?.('button:not([data-quiet])')) sfx('click');
 });
+let alarmed = false;
 // 위험할 때(선을 넘었을 때) 심장 박동
 setInterval(() => {
   const m = game?.me;
-  if (!game?.live || game.done || !m || m.over < 0.3) return;
+  if (!game?.live || game.done || !m || m.over < 0.3) return void (alarmed = false);
+  if (!alarmed) sfx('warn', { vary: false }); // 위험해진 순간 한 번 알리고, 그 뒤로는 심장 박동
+  alarmed = true;
   sfx('beat', { vary: false });
   setTimeout(() => sfx('beat', { rate: 0.85, vol: 0.7, vary: false }), 150);
 }, 620);
 /* ---------- 음원(CC0): Kenney 효과음. 배경음악은 이 게임을 위해 만든 곡(music/). audio/CREDITS.md 참고 ---------- */
-const SFX_NAMES = ['drop', 'pop', 'sparkle', 'thud', 'seed', 'item', 'use', 'attack', 'fever', 'bomb', 'click', 'tick', 'go', 'beat', 'special', 'shield', 'counter', 'hit', 'win', 'lose', 'draw', 'record', 'turn', 'round', 'mallet', 'bell', ...CHARS.map((_, i) => 'theme' + i)];
-const SFX_GAIN = { click: 0.5, tick: 0.6, thud: 0.8, pop: 0.9, drop: 0.8, beat: 0.9, seed: 0.7 };
+const SFX_NAMES = ['drop', 'pop', 'sparkle', 'thud', 'seed', 'item', 'use', 'attack', 'fever', 'bomb', 'click', 'tick', 'go', 'beat', 'special', 'shield', 'counter', 'hit', 'win', 'lose', 'draw', 'record', 'turn', 'round', 'mallet', 'bell', 'stone', 'big', 'deliver', 'combo', 'warn', 'coop', 'dna', ...CHARS.map((_, i) => 'theme' + i)];
+const SFX_GAIN = { click: 0.5, tick: 0.6, thud: 0.8, pop: 0.9, drop: 0.8, beat: 0.9, seed: 0.7, stone: 0.9, big: 0.62, deliver: 0.9, combo: 0.34, warn: 0.6, coop: 1, dna: 0.75 };
+const SPECIAL = new Set(['special', 'shield', ...CHARS.map((_, i) => 'theme' + i)]); // 필살기 음량을 따르는 소리
 // 과일 친구 주제음은 악기마다 크기가 달라서, 잰 값(LUFS)으로 -16에 맞춘다
 [0.74, 0.95, 0.67, 0.59, 0.6, 0.44, 0.79, 0.32].forEach((v, i) => (SFX_GAIN['theme' + i] = v));
 const buffers = {};
-let sfxBus, musicBus, master, soundsAsked = false;
+let mix = null,
+  musicBus,
+  soundsAsked = false;
+/**
+ * 소리 길: 음악·효과음·필살기 통로 → 눌러 주는 압축기 → 전체 음량 → 찢어짐 막이 → 스피커.
+ * 오프라인 측정(tools/music/mix.py)도 이 함수를 그대로 쓴다
+ */
+function buildMixer(ctx) {
+  const node = (v) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    },
+    comp = ctx.createDynamicsCompressor(),
+    out = node(0.86), // 압축기가 저절로 키우는 만큼 되돌린다
+    all = node(gainOf('all')),
+    guard = ctx.createWaveShaper(),
+    music = node(0),
+    bgm = node(gainOf('bgm')),
+    sfx = node(gainOf('sfx')),
+    sp = node(gainOf('sp'));
+  comp.threshold.value = -10;
+  comp.knee.value = 8;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.004;
+  comp.release.value = 0.16;
+  // 0.8까지는 그대로, 그 위는 둥글게 눌러 0.98을 넘지 않는다
+  const n = 2049,
+    curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1,
+      a = Math.abs(x);
+    curve[i] = a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
+  }
+  guard.curve = curve;
+  music.connect(bgm).connect(comp); // music은 상황에 따라 낮추는 곳, bgm은 설정한 음량
+  sfx.connect(comp);
+  sp.connect(comp);
+  comp.connect(out).connect(all).connect(guard).connect(ctx.destination);
+  return { music, bgm, sfx, sp, all };
+}
+/** 설정 막대를 움직이면 바로 들리게 한다 */
+function applyVolume() {
+  if (!mix) return;
+  const t = audioCtx.currentTime;
+  for (const k of ['all', 'bgm', 'sfx', 'sp']) mix[k].gain.setTargetAtTime(gainOf(k), t, 0.02);
+}
+function setVolume(k, v) {
+  VOL[k] = Math.max(0, Math.min(100, Math.round(v)));
+  applyVolume();
+  try {
+    localStorage.setItem('fp-vol', JSON.stringify(VOL));
+  } catch {}
+}
 const decode = (ab) => new Promise((ok, no) => audioCtx.decodeAudioData(ab, ok, no)); // 옛 사파리도 되게 콜백 방식
 async function loadSound(name) {
   try {
     const r = await fetch(TRACKS[name] ? `music/${TRACKS[name].file}.mp3` : `audio/${name}.mp3`);
-    buffers[name] = await decode(await r.arrayBuffer());
+    if (r.ok) buffers[name] = await decode(await r.arrayBuffer());
   } catch {}
 }
 /** 첫 터치 뒤(브라우저가 소리를 허락한 뒤)에 효과음을 받고, 배경음악은 필요할 때 받는다 */
 function loadSounds() {
-  if (soundsAsked || !audioCtx) return;
+  if (soundsAsked || !mix) return;
   soundsAsked = true;
-  sfxBus = audioCtx.createGain();
-  // 소리가 한꺼번에 몰려도 찢어지지 않게 마지막에 부드럽게 눌러 준다
-  master = audioCtx.createDynamicsCompressor();
-  master.threshold.value = -10;
-  master.knee.value = 8;
-  master.ratio.value = 6;
-  master.attack.value = 0.004;
-  master.release.value = 0.16;
-  const out = audioCtx.createGain();
-  out.gain.value = 0.86; // 압축기가 저절로 키우는 만큼 되돌린다
-  master.connect(out).connect(audioCtx.destination);
-  sfxBus.connect(master);
-  musicBus = audioCtx.createGain();
-  musicBus.gain.value = 0;
-  musicBus.connect(master);
   SFX_NAMES.forEach(loadSound);
 }
 // 음원을 못 받았을 때 대신 내는 합성음
@@ -130,27 +204,40 @@ const FALLBACK = {
   hit: () => tone(420, 0.3, 0.1, 110, 'sawtooth'),
   shield: () => tone(1200, 0.3, 0.06, 1800, 'triangle'),
   counter: () => (popSound(10), popSound(14)),
+  stone: () => tone(1100, 0.07, 0.16, 500, 'triangle'),
+  big: () => tone(150, 0.28, 0.2, 48),
+  deliver: () => (tone(380, 0.28, 0.05, 1250), setTimeout(() => popSound(12, 0.09), 240)),
+  warn: () => (tone(233, 0.16, 0.12, 233, 'triangle'), setTimeout(() => tone(196, 0.2, 0.12, 196, 'triangle'), 170)),
+  coop: () => [0, 2, 4, 5, 7].forEach((q, i) => setTimeout(() => (popSound(q + 5, 0.09), popSound(q + 7, 0.06)), i * 120)),
+  dna: () => [0, 2, 4, 6, 8, 10].forEach((q, i) => setTimeout(() => popSound(q + 4, 0.08), i * 60)),
   special: () => [0, 4, 7, 12].forEach((q, i) => setTimeout(() => popSound(q, 0.1), i * 60)),
 };
 /** 효과음 하나. rate로 음높이, vol로 크기. 같은 소리가 겹쳐도 시끄럽지 않게 제한한다 */
 function sfx(name, { rate = 1, vol = 1, vary = true } = {}) {
-  if (muted || !audioCtx) return;
+  if (muted || !audioCtx || !mix) return;
   const b = buffers[name];
   if (!b) return void FALLBACK[name]?.();
-  const now = audioCtx.currentTime;
-  voices = voices.filter((x) => now - x < 0.06);
-  if (voices.length >= 8) return;
-  voices.push(now);
+  if (!voiceOk(name, audioCtx.currentTime, b.duration / rate)) return;
   const src = audioCtx.createBufferSource(),
     g = audioCtx.createGain();
   src.buffer = b;
   src.playbackRate.value = rate * (vary ? 1 + (Math.random() - 0.5) * 0.05 : 1);
   g.gain.value = vol * (SFX_GAIN[name] ?? 1);
-  src.connect(g).connect(sfxBus);
+  src.connect(g).connect(SPECIAL.has(name) ? mix.sp : mix.sfx);
   src.start();
+}
+/** 콤보 단계 소리: 3콤보부터 한 단계마다 음이 올라간다. 음악이 나오면 그 화음을 밟는다 */
+function comboSound(combo) {
+  if (combo < 3) return;
+  const k = Math.min(9, combo - 3),
+    chord = nowChord(),
+    m = chord ? ladder(chord, 4 + k) : 72 + SCALE[k % 5] + 12 * Math.floor(k / 5);
+  setTimeout(() => sfx('combo', { rate: 2 ** ((m - 84) / 12) * (music.rate || 1), vol: 0.8 + k * 0.05, vary: false }), 55);
 }
 /** 합체 소리: 큰 과일일수록, 콤보가 이어질수록 음이 올라간다(5음계) */
 function mergeSound(L, combo) {
+  comboSound(combo);
+  if (L > 5) sfx('big', { rate: 1.25 - (L - 6) * 0.09, vol: 0.7 + (L - 6) * 0.08 }); // 사과부터는 묵직한 쿵이 깔린다
   const step = Math.min(14, Math.round(L * 0.6 + combo));
   const chord = nowChord();
   if (!chord || !buffers.mallet) {
@@ -315,73 +402,50 @@ setInterval(() => {
     music.heat?.g.gain.setTargetAtTime(playing ? heatNow() * 0.6 : 0, now, 0.5);
   }
 }, 250);
-for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
-  addEventListener(
-    e,
-    () => {
-      try {
-        audioCtx ??= new (window.AudioContext || webkitAudioContext)();
-        if (audioCtx.state !== 'running') audioCtx.resume();
-        loadSounds();
-      } catch {}
-    },
-    true,
-  );
-// 소리 버튼을 누르면 배경음악과 효과음을 따로 켜고 끄는 작은 창이 열린다
-const sndText = () => {
-  $('snd').classList.toggle('off', muted && musicOff);
-  $('bgmT').textContent = musicOff ? '꺼짐' : '켜짐';
-  $('sfxT').textContent = muted ? '꺼짐' : '켜짐';
-  $('bgm').setAttribute('aria-pressed', !musicOff);
-  $('sfx').setAttribute('aria-pressed', !muted);
-};
-sndText();
-const saveSound = () => {
-  sndText();
+/* ---------- 켜기와 되살리기 ---------- */
+const SoundCtx = window.AudioContext || window.webkitAudioContext; // 없는 기기에서는 소리 없이 그대로 논다
+function wakeSound() {
+  if (!SoundCtx) return;
+  try {
+    if (!audioCtx || audioCtx.state === 'closed') {
+      audioCtx = new SoundCtx({ latencyHint: 'interactive' });
+      mix = buildMixer(audioCtx);
+      musicBus = mix.music;
+      Object.assign(music, { name: null, src: null, gain: null, heat: null }); // 옛 소리판에서 나던 곡은 잊는다
+      // 전화가 끝나거나 블루투스가 바뀌면 상태가 바뀐다. 화면을 보고 있으면 바로 다시 켠다
+      audioCtx.addEventListener?.('statechange', reviveSound);
+    }
+    reviveSound();
+    loadSounds();
+  } catch {}
+}
+/** 멈춰 있으면(앱 전환, 전화, iOS의 'interrupted') 다시 켠다. 브라우저가 막으면 다음 터치 때 켜진다 */
+function reviveSound() {
+  if (!audioCtx || document.hidden || audioCtx.state === 'running' || audioCtx.state === 'closed') return;
+  audioCtx.resume().catch(() => {});
+}
+for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wakeSound, true);
+for (const e of ['visibilitychange', 'pageshow', 'focus']) addEventListener(e, () => setTimeout(reviveSound, 60), true);
+/* 켜져 있다고 하는데 시계가 멈춘 경우(전화 뒤 iOS에서 가끔): 껐다 켠다 */
+let clockSeen = -1,
+  stuck = 0;
+setInterval(() => {
+  if (!audioCtx || document.hidden) return void (clockSeen = -1);
+  if (audioCtx.state !== 'running') return reviveSound();
+  stuck = audioCtx.currentTime === clockSeen ? stuck + 1 : 0;
+  clockSeen = audioCtx.currentTime;
+  if (stuck < 2) return;
+  stuck = 0;
+  audioCtx.suspend().then(reviveSound, () => {});
+}, 1000);
+/** 켜고 끄기. 다음에 열어도 그대로다 */
+function setMute(kind, off) {
+  if (kind === 'bgm') musicOff = off;
+  else muted = off;
   try {
     localStorage.setItem('suika-bgm', musicOff ? '0' : '1');
     localStorage.setItem('suika-sfx', muted ? '0' : '1');
   } catch {}
-};
-// 나머지 설정
-const drawOpts = () => {
-  for (const b of $('sndBox').querySelectorAll('[data-o]')) {
-    const v = OPT[b.dataset.o];
-    b.lastChild.textContent = v ? '켜짐' : '꺼짐';
-    b.setAttribute('aria-pressed', !!v);
-  }
-};
-drawOpts();
-$('oVib').hidden = !navigator.vibrate; // 아이폰처럼 진동을 못 쓰는 기기에서는 숨긴다
-$('sndBox').addEventListener('click', (e) => {
-  const k = e.target.closest('[data-o]')?.dataset.o;
-  if (!k) return;
-  OPT[k] = !OPT[k];
-  try {
-    localStorage.setItem('suika-opt', JSON.stringify(OPT));
-  } catch {}
-  if (k === 'eco') {
-    perf.low = OPT.eco;
-    perf.avg = 16;
-    layout();
-  }
-  if (k === 'vib') buzz(30);
-  drawOpts();
-});
-$('snd').onclick = $('msnd').onclick = $('gear').onclick = (e) => {
-  e.stopPropagation();
-  $('sndBox').hidden = !$('sndBox').hidden;
-};
-$('bgm').onclick = () => {
-  musicOff = !musicOff;
-  saveSound();
-};
-$('sfx').onclick = () => {
-  muted = !muted;
-  saveSound();
-  if (!muted) popSound(7);
-};
-addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#sndBox, #snd, #msnd, #gear')) $('sndBox').hidden = true;
-});
-
+  $('snd').classList.toggle('off', muted && musicOff);
+}
+$('snd').classList.toggle('off', muted && musicOff);

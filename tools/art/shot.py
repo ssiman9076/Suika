@@ -10,10 +10,10 @@ try:
     with sync_playwright() as p:
         b=p.chromium.launch(executable_path=os.environ.get('CHROME','/usr/bin/google-chrome'))
         q=b.new_context(viewport={'width':1180,'height':700},device_scale_factor=dpr).new_page()
-        q.on('pageerror',lambda e:print('ERR',str(e)[:300]))
+        q.on('pageerror',lambda e:print('ERR',(e.stack or str(e))[:400]))
         ts=[]
         for _ in range(4):
-            q.goto(f'http://localhost:{PORT}/tools/art/sheet.html?part={part}');ts.append(round(q.evaluate('BUILD')))
+            q.goto(f'http://localhost:{PORT}/tools/art/sheet.html?part={part}');ts.append(round(q.evaluate('window.BUILDMS')))
         print('build ms',ts,q.title())
         q.screenshot(path=out,full_page=True,type='jpeg' if out.endswith('jpg') else 'png')
         b.close()

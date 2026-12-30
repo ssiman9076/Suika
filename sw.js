@@ -1,7 +1,7 @@
 /* 오프라인에서도 열리게 하는 서비스 워커.
  * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
  * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
-const VERSION = 'suika-v24';
+const VERSION = 'suika-v25';
 const APP = [
   './',
   'index.html',
@@ -15,7 +15,9 @@ const APP = [
   'js/omok-rules.js',
   'js/render.js',
   'js/scene.js',
+  'js/session.js',
   'js/online.js',
+  'js/net.js',
   'js/records.js',
   'js/battle.js',
   'js/party.js',
@@ -26,8 +28,10 @@ const APP = [
   'js/modes.js',
   'js/extra.js',
   'js/account.js',
+  'js/cloud.js',
   'js/profile.js',
   'js/play.js',
+  'js/settings.js',
   'js/game.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
@@ -35,6 +39,7 @@ const APP = [
   'vendor/matter.min.js',
   'vendor/peerjs.min.js',
   'vendor/mqtt.min.js',
+  'vendor/qrcode.js',
   'audio/drop.mp3',
   'audio/pop.mp3',
   'audio/sparkle.mp3',
@@ -61,6 +66,13 @@ const APP = [
   'audio/round.mp3',
   'audio/mallet.mp3',
   'audio/bell.mp3',
+  'audio/stone.mp3',
+  'audio/big.mp3',
+  'audio/deliver.mp3',
+  'audio/combo.mp3',
+  'audio/warn.mp3',
+  'audio/coop.mp3',
+  'audio/dna.mp3',
   'audio/theme0.mp3',
   'audio/theme1.mp3',
   'audio/theme2.mp3',
@@ -73,13 +85,25 @@ const APP = [
 const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches
+      .open(VERSION)
+      .then((c) => c.addAll(APP.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => caches.keys())
+      // v24까지의 화면은 '바꿔도 돼요' 신호를 보낼 줄 모르므로 예전처럼 바로 바꾼다. 그 화면은 첫 화면에 있을 때만 새로고침한다
+      .then((ks) => (ks.some((k) => +(k.match(/^suika-v(\d+)$/)?.[1] ?? 99) < 25) ? self.skipWaiting() : undefined)),
+  );
+});
+// 경기 중에는 새 버전이 기다린다. 화면이 첫 화면으로 돌아와 신호를 보내면 그때 바꾼다
+self.addEventListener('message', (e) => {
+  if (e.data === 'apply') self.skipWaiting();
+  if (e.data === 'version') e.source?.postMessage({ build: VERSION });
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^suika-/.test(k) && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -88,18 +112,18 @@ self.addEventListener('fetch', (e) => {
     url = new URL(req.url);
   if (req.method !== 'GET') return;
   if (url.origin === location.origin) {
-    e.respondWith(
-      // no-cache: 브라우저가 10분쯤 들고 있는 예전 파일 대신, 바뀌었는지 서버에 꼭 물어본다
-      fetch(req.url, { cache: 'no-cache' })
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true })),
-    );
+    // no-cache: 브라우저가 10분쯤 들고 있는 예전 파일 대신, 바뀌었는지 서버에 꼭 물어본다
+    const net = fetch(req.url, { cache: 'no-cache' }).then((res) => {
+      if (res.ok && res.status === 200) {
+        const copy = res.clone();
+        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    });
+    const saved = () => caches.match(req, { ignoreSearch: true });
+    // 인터넷이 붙어 있는 척하면서 멈춘 경우: 6초를 넘기면 저장본으로 연다
+    const late = new Promise((ok) => setTimeout(() => saved().then((hit) => hit && ok(hit)), 6000));
+    e.respondWith(Promise.race([net, late]).catch(() => saved().then((hit) => hit || Response.error())));
   } else if (CDN.includes(url.hostname)) {
     e.respondWith(
       caches.match(req).then(

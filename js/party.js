@@ -85,13 +85,6 @@ function setupParty(me) {
     drawChar(e.querySelector('.ra'), o.c, 0);
   });
 }
-$('rivals').onclick = (e) => {
-  const b = e.target.closest('button');
-  if (!b || !game?.party) return;
-  if (game.me.dead && !game.done) isOut(b.dataset.id) || (game.watch = b.dataset.id);
-  else togglePeek(b.dataset.id); // 살아 있을 때는 눌러서 크게 본다. 다른 칸을 누르면 그 사람으로 바뀐다
-};
-
 /** 다른 사람들의 점수, 판, 나를 향한 공격을 읽는다 */
 function readParty() {
   const myId = peerLink.id;
@@ -207,8 +200,8 @@ function drawRivals(dt) {
     const e = $('rivals').children[i],
       out = isOut(o.id),
       lost = match.host && !out && !!match.lostAt[o.id],
-      tag = out ? total - game.out.indexOf(o.id) + '등' : lost ? '연결 중' : o === next ? '다음' : '';
-    const cls = [out && 'out', o === next && 'next', o.v && !out && 'fv', game.watch === o.id && game.me.dead && 'watch', e.classList.contains('hit') && 'hit'].filter(Boolean).join(' ');
+      tag = out ? total - game.out.indexOf(o.id) + '등' : lost ? '연결 중' : game.aimAt === o.id ? '조준' : o === next ? '다음' : '';
+    const cls = [out && 'out', o === next && 'next', game.aimAt === o.id && !out && 'aim', !out && o.foe?.danger > 0.6 && 'dgr', !out && o.foe?.sp >= 100 && 'rdy', o.v && !out && 'fv', game.watch === o.id && game.me.dead && 'watch', e.classList.contains('hit') && 'hit'].filter(Boolean).join(' ');
     if (e.className !== cls) e.className = cls;
     const s = e.querySelector('b'),
       t = e.lastChild;

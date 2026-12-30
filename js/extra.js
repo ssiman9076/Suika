@@ -78,6 +78,8 @@ function checkAch() {
   for (const [id, name, , l, ok, gift] of ACH)
     if (!prog.ach[id] && ok(prog)) {
       prog.ach[id] = Date.now();
+      // 결과 화면이 곧 뜨는 때에는 거기서 한꺼번에 보여 준다(drawGains)
+      if ((game || mini)?.done) continue;
       toast('업적 달성! ' + name, gift ? gift + '을 열었어요' : ACH.find((a) => a[0] === id)[2], l);
     }
 }
@@ -101,7 +103,7 @@ function addGame(win, ch = -1, lv = -1) {
     c.g++;
     c.x += win ? 3 : 1;
     if (win) c.w++;
-    if (masterOf(ch).l > before) toast(CHARS[ch].name + ' 숙련도 ' + masterOf(ch).l, '더 친해졌어요!', CHARS[ch].f);
+    if (masterOf(ch).l > before) mark ? mark.up.push(['더 친해졌어요', `${CHARS[ch].name} 숙련도 ${masterOf(ch).l}`, CHARS[ch].f]) : toast(CHARS[ch].name + ' 숙련도 ' + masterOf(ch).l, '더 친해졌어요!', CHARS[ch].f);
   }
   checkAch();
   saveProg();
@@ -332,8 +334,10 @@ function drawQuick() {
   const k = dayKey(),
     d = prog.daily[k];
   $('qDay').querySelector('small').textContent = d ? `오늘 ${d}점` : prog.lastDay && prog.days > 1 ? `${prog.days}일 연속 중` : '모두 같은 순서';
-  $('qTime').querySelector('small').textContent = getBest('time') ? `최고 ${getBest('time')}점` : '2분 동안 점수 내기';
-  $('qDex').querySelector('small').textContent = `업적 ${ACH.filter((a) => prog.ach[a[0]]).length}/${ACH.length}`;
+  $('qDay').classList.toggle('new', !d);
+  $('qTime').querySelector('small').textContent = getBest('time') ? `최고 ${getBest('time')}점` : '2분 승부';
+  const L = levelNow();
+  $('chipX').style.width = ((L.xp - L.from) / (L.to - L.from)) * 100 + '%';
 }
 $('qDay').onclick = () => withTutorial(startDaily);
 $('qTime').onclick = () => withTutorial(startTime);

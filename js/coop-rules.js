@@ -4,10 +4,11 @@
 const COOP_TURN = 12; // 한 번 떨어뜨리는 제한 시간(초). 지나면 지금 조준한 자리에 저절로 떨어진다
 /** 번갈아 떨어뜨리는 차례. 방장만 가지고 있고, 번호가 맞는 입력만 한 번 받는다 */
 class TurnKeeper {
-  constructor(first = 0) {
+  constructor(first = 0, turn = COOP_TURN) {
     this.who = first;
     this.n = 1;
-    this.left = COOP_TURN;
+    this.turn = turn;
+    this.left = turn;
   }
   /** who가 n번째 차례의 입력을 보냈다. 받아들일 수 있으면 true */
   ok(who, n) {
@@ -16,16 +17,99 @@ class TurnKeeper {
   next() {
     this.who ^= 1;
     this.n++;
-    this.left = COOP_TURN;
+    this.left = this.turn;
   }
 }
 // id는 저장에 쓰이므로 바꾸거나 다시 쓰지 않는다. time은 [함께 만들기, 서로 돕기] 제한 시간(초)
 const MISSIONS = [
-  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [600, 420], unit: '개', get: (c) => c.w },
-  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [390, 240], unit: '개', get: (c) => c.p },
-  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [360, 200], unit: '점', get: (c) => c.s },
-  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [240, 150], unit: '콤보', get: (c) => c.c },
+  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [290, 230], unit: '개', get: (c) => c.w },
+  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [375, 155], unit: '개', get: (c) => c.p },
+  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [295, 127], unit: '점', get: (c) => c.s },
+  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [180, 78], unit: '콤보', get: (c) => c.c },
 ];
+/* ---------- 난이도 네 단계 ---------- */
+// 별은 깼을 때 받는 수. turn은 '함께 만들기'에서 한 번 떨어뜨리는 제한 시간(초)
+const COOP_LEVELS = [
+  { id: 'easy', name: '쉬움', star: 1, turn: 15, desc: '느긋하게, 많이 봐줘요' },
+  { id: 'normal', name: '보통', star: 2, turn: 12, desc: '둘이 손발을 맞춰요' },
+  { id: 'hard', name: '어려움', star: 3, turn: 10, desc: '도움이 줄고 시간이 빠듯해요' },
+  { id: 'expert', name: '전문가', star: 5, turn: 8, desc: '거의 봐주지 않아요' },
+];
+/*
+ * 미션·방식·난이도마다 다른 값(자동 플레이로 맞춤: docs/BALANCE_REPORT.md)
+ *   time 제한 시간(초), rescue 봐주는 횟수(서로 돕기는 한 사람마다), line 위험선 높이(클수록 판이 좁다. 처음 값 86)
+ *   sweep 봐줄 때 치워 주는 가장 큰 과일(처음 값 3 자두까지), pool 다음 과일 다섯 칸(난수 0~4를 이 과일로 바꾼다. 귤까지만)
+ *   start 깔고 시작하는 과일. 서로 돕기는 [내 판(a), 친구 판(b)]
+ */
+const COOP_BASE = {
+  melon: {
+    coop: {
+      easy: { time: 340, rescue: 8, sweep: 5, line: 76, start: [[9, 8]], pool: [2, 2, 3, 3, 4] },
+      normal: { time: 290, rescue: 5, sweep: 4, start: [[9, 8]], pool: [1, 2, 2, 3, 4] },
+      hard: { time: 235, rescue: 3, start: [[9, 8]] },
+      expert: { time: 180, rescue: 2, start: [[9, 8]], line: 96 },
+    },
+    help: {
+      easy: { time: 240, rescue: 3, start: [[8], [8]], pool: [2, 2, 3, 3, 4] },
+      normal: { time: 230, rescue: 2, start: [[8], [8]] },
+      hard: { time: 130, rescue: 1, start: [[8], [8]] },
+      expert: { time: 105, rescue: 1, start: [[8], [8]], line: 96 },
+    },
+  },
+  peach: {
+    coop: {
+      easy: { time: 440, rescue: 6 },
+      normal: { time: 375, rescue: 4 },
+      hard: { time: 320, rescue: 2 },
+      expert: { time: 285, rescue: 1, line: 96 },
+    },
+    help: {
+      easy: { time: 180, rescue: 3 },
+      normal: { time: 155, rescue: 2 },
+      hard: { time: 138, rescue: 1 },
+      expert: { time: 125, rescue: 1, line: 96 },
+    },
+  },
+  score: {
+    coop: {
+      easy: { time: 345, rescue: 6 },
+      normal: { time: 295, rescue: 4 },
+      hard: { time: 263, rescue: 2 },
+      expert: { time: 232, rescue: 1, line: 96 },
+    },
+    help: {
+      easy: { time: 148, rescue: 3 },
+      normal: { time: 127, rescue: 2 },
+      hard: { time: 112, rescue: 1 },
+      expert: { time: 100, rescue: 1, line: 96 },
+    },
+  },
+  combo: {
+    coop: {
+      easy: { time: 300, rescue: 6, pool: [0, 1, 2, 3, 3] },
+      normal: { time: 180, rescue: 4 },
+      hard: { time: 130, rescue: 2 },
+      expert: { time: 93, rescue: 1, line: 96 },
+    },
+    help: {
+      easy: { time: 122, rescue: 3, pool: [0, 1, 2, 3, 3] },
+      normal: { time: 78, rescue: 2 },
+      hard: { time: 56, rescue: 1 },
+      expert: { time: 40, rescue: 1, line: 96 },
+    },
+  },
+};
+/** 미션 하나의 설정을 모두 모아 준다. kind 'coop' 함께 만들기, 'help' 서로 돕기. 모르는 난이도는 보통으로 */
+function coopSetup(missionId, kind = 'coop', levelId = 'normal') {
+  const m = missionOf(missionId),
+    k = kind === 'help' ? 'help' : 'coop',
+    v = COOP_LEVELS.find((q) => q.id === levelId) || COOP_LEVELS[1],
+    c = COOP_BASE[m.id]?.[k]?.[v.id] || {};
+  return {
+    mission: m.id, kind: k, level: v.id, name: v.name, stars: v.star, turn: v.turn, goal: m.goal,
+    time: c.time || 600, rescue: c.rescue ?? (k === 'coop' ? 4 : 2), line: c.line || 86, sweep: c.sweep ?? 3, start: c.start || [[], []], pool: c.pool || null,
+  };
+}
 const missionOf = (id) => MISSIONS.find((m) => m.id === id) || MISSIONS[0];
 /** 두 판(함께 만들기는 한 판)의 기록을 합친다. 상대 판은 받은 숫자만 믿고 범위를 자른다 */
 function teamCount(list) {
@@ -40,25 +124,36 @@ function coopJudge(mission, best, left, dead) {
 }
 
 /* ---------- 협동 전용 성장: 공동 목표를 이룰 때마다 별이 쌓이고, 별로 새 수박이 열린다 ---------- */
+// 난이도마다 별을 1~5개 받으므로 1·3·6·10이던 문턱을 넓혔다. id는 저장에 쓰이므로 바꾸지 않는다
 const STAGES = [
-  { id: 'gold', name: '황금수박', art: 20, need: 1, hint: '미션을 한 번 성공하면' },
-  { id: 'rainbow', name: '무지개수박', art: 21, need: 3, hint: '함께 세 번 성공하면' },
-  { id: 'crystal', name: '크리스탈수박', art: 22, need: 6, hint: '함께 여섯 번 성공하면' },
-  { id: 'king', name: '왕수박', art: 23, need: 10, hint: '함께 열 번 성공하면' },
+  { id: 'gold', name: '황금수박', art: 20, need: 1, hint: '함께 미션을 처음 성공하면' },
+  { id: 'rainbow', name: '무지개수박', art: 21, need: 4, hint: '별을 4개 모으면' },
+  { id: 'crystal', name: '크리스탈수박', art: 22, need: 10, hint: '별을 10개 모으면' },
+  { id: 'king', name: '왕수박', art: 23, need: 20, hint: '별을 20개 모으면' },
 ];
 const cleanGrow = (o) => {
-  const ok = o && o.v === 1 && Number.isFinite(o.stars);
-  return { v: 1, stars: ok ? Math.max(0, o.stars | 0) : 0, claimed: ok && Array.isArray(o.claimed) ? o.claimed.filter((x) => typeof x === 'string').slice(-200) : [], at: ok && o.at && typeof o.at === 'object' ? { ...o.at } : {} };
+  const ok = o && o.v === 1 && Number.isFinite(o.stars),
+    at = ok && o.at && typeof o.at === 'object' ? { ...o.at } : {};
+  // 문턱이 낮던 때 이미 연 수박은 닫히지 않게, 별을 그 수박의 문턱까지 올려 준다
+  const had = ok ? Math.max(0, ...STAGES.filter((s) => at[s.id]).map((s) => s.need)) : 0;
+  const g = { v: 1, stars: ok ? Math.max(0, had, Math.min(99999, o.stars | 0)) : 0, claimed: ok && Array.isArray(o.claimed) ? o.claimed.filter((x) => typeof x === 'string').slice(-200) : [], at };
+  if (ok && o.rec && typeof o.rec === 'object') g.rec = { ...o.rec }; // 미션·난이도별 성공 횟수('melon|easy')와 함께 만든 가장 큰 과일('top')
+  return g;
 };
-/** 경기 번호마다 한 번만 별을 준다. {grow, got, open}: 새 저장값, 받았는지, 새로 열린 단계 */
-function claimStar(grow, matchId, now = Date.now()) {
+/**
+ * 경기 번호마다 한 번만 별을 준다. stars는 난이도의 별(1~5)
+ * {grow 새 저장값, got 받았는지, open 새로 열린 가장 높은 단계(없으면 null), opens 이번에 열린 단계 모두, stars 받은 별}
+ */
+function claimStar(grow, matchId, now = Date.now(), stars = 1) {
   const g = cleanGrow(grow);
-  if (typeof matchId !== 'string' || !matchId || g.claimed.includes(matchId)) return { grow: g, got: false, open: null };
+  if (typeof matchId !== 'string' || !matchId || g.claimed.includes(matchId)) return { grow: g, got: false, open: null, opens: [], stars: 0 };
   g.claimed = [...g.claimed, matchId].slice(-200);
-  g.stars++;
-  const open = STAGES.find((s) => s.need === g.stars) || null;
-  if (open) g.at[open.id] = now;
-  return { grow: g, got: true, open };
+  const n = Math.max(1, Math.min(5, stars | 0)),
+    was = g.stars;
+  g.stars += n;
+  const opens = STAGES.filter((s) => s.need > was && s.need <= g.stars);
+  for (const s of opens) g.at[s.id] = now;
+  return { grow: g, got: true, open: opens.at(-1) || null, opens, stars: n };
 }
 const topStage = (stars) => [...STAGES].reverse().find((s) => stars >= s.need) || null;
 
@@ -70,20 +165,40 @@ Object.assign(Board.prototype, {
     this.rescue--;
     this.over = 0;
     for (const f of this.fs)
-      if (f.l <= 3) this.remove(f), this.burst(f.x, f.y, 14, FRUITS[f.l][3], 5, '#ffffff');
+      if (f.l <= (this.sweep ?? 3)) this.remove(f), this.burst(f.x, f.y, 14, FRUITS[f.l][3], 5, '#ffffff');
     this.fs = this.fs.filter((f) => !f.gone);
     this.say(this.rescue ? `괜찮아요! ${this.rescue}번 더 봐줄게요` : '마지막으로 봐줬어요!');
     this.snd && sfx('shield');
   },
-  /** 협동 판을 준비한다. 수박 미션은 큰 과일 몇 개를 깔고 시작한다(둘이 해도 시간 안에 될 만하게) */
-  setupCoop(mission, shared) {
-    this.rescue = shared ? 4 : 2;
-    if (mission.id !== 'melon') return;
-    for (const l of shared ? [9, 8] : [this.side === 'a' ? 9 : 8]) {
-      const f = this.add(l, l === 9 ? RADIUS[9] + 3 : this.W - RADIUS[8] - 3, this.H - RADIUS[l]);
-      f.age = 3;
-      f.hit = true;
+  /**
+   * 협동 판을 준비한다. level은 COOP_LEVELS의 id(빼면 보통), coopSetup의 결과를 바로 줘도 된다
+   * 서로 돕기에서는 판의 side(a, b)에 따라 다른 과일이 깔린다. 준비에 쓴 설정을 돌려준다
+   */
+  setupCoop(mission, shared, level = 'normal') {
+    const S = typeof level === 'object' && level ? level : coopSetup(mission.id, shared ? 'coop' : 'help', level);
+    this.rescue = S.rescue;
+    this.line = S.line;
+    this.sweep = S.sweep;
+    if (S.pool) {
+      // 난수는 그대로 하나씩 쓰므로 두 사람의 과일 순서가 어긋나지 않는다
+      const mix = (l) => S.pool[l] ?? l;
+      this.pick = () => mix(Board.prototype.pick.call(this));
+      this.cur = mix(this.cur);
+      this.next = mix(this.next);
     }
+    const list = S.start[this.side === 'b' ? 1 : 0] || [];
+    let L = 0,
+      R = this.W;
+    // 큰 것부터 왼쪽 벽, 오른쪽 벽, 그 안쪽 순서로 놓는다. 바닥에 자리가 없으면 두 과일 사이에 얹는다
+    list.forEach((l, i) => {
+      const r = RADIUS[l],
+        room = R - L > 2 * r + 6,
+        x = !room ? (L + R) / 2 : i % 2 ? R - r - 3 : L + r + 3;
+      if (room && i % 2) R = x - r;
+      else if (room) L = x + r;
+      Object.assign(this.add(l, x, landingY(this, x, r)), { age: 3, hit: true });
+    });
+    return S;
   },
   /** 친구에게 과일 f를 보낸다. 아이템은 쓰지 않는다 */
   sendHelp(f) {

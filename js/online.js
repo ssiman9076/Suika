@@ -608,6 +608,7 @@ const clean = {
   rq: null,
   ra: null,
   mi: null,
+  ml: null,
   gen: null,
   fp: null,
   wm: null,
@@ -615,6 +616,7 @@ const clean = {
   ht: null,
 };
 function leaveRoom() {
+  tab.set('fp-room', null); // 스스로 나간 방에는 새로고침해도 저절로 돌아가지 않는다(첫 화면의 돌아가기 단추로만)
   sendState(clean);
   peerLink.close();
   Object.assign(match, {
@@ -652,7 +654,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ver: PROTO, nv: NETV, fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -840,9 +842,10 @@ function waitDraw(msg) {
   $('wGn').textContent = MODES[gm].sub;
   const co = gm === 'coop' || gm === 'help';
   if (!host && MISSIONS.some((m) => m.id === findPeer(match.to)?.presence.mi)) coopMission = findPeer(match.to).presence.mi;
+  if (!host && COOP_LEVELS.some((v) => v.id === findPeer(match.to)?.presence.ml)) coopLevel = findPeer(match.to).presence.ml;
   $('wMis').hidden = !co || $('wGame').hidden;
   if (co) drawMissions($('wMis'));
-  for (const b of $('wMis').children) if (b.dataset?.mi) b.disabled = !host;
+  for (const b of $('wMis').querySelectorAll('button')) b.disabled = !host;
   // 두 명 전용이거나 새 놀이인데 친구 앱이 옛 버전이면 시작할 수 없다
   const stop = host ? startBlock(gm) : '';
   for (let i = 0; i < PARTY_MAX; i++) {

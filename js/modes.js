@@ -27,7 +27,7 @@ const MODES = {
   },
 };
 const GONE = { run: '과일 달리기', tower: '과일탑 쌓기' }; // 없앤 게임. 옛 버전 방장이 고른 방에 들어왔을 때 알려 준다
-const PROTO = 24; // 새 놀이를 할 수 있는 버전이라는 표시. 방에 들어올 때 서로 알린다
+const PROTO = 25; // 새 놀이를 할 수 있는 버전이라는 표시. 방에 들어올 때 서로 알린다
 
 /* ---------- 대전 규칙(팡팡 / 클래식) ---------- */
 let ruleKey = store.get('fp-rule', 'pang') === 'classic' ? 'classic' : 'pang';
@@ -94,7 +94,7 @@ $('mhM').onclick = (e) => {
     else startOmok('ai', { seats: [me, { id: 'b0', n: OMOK_AI[m[2]], c: other }], lv: +m[2] });
     return;
   }
-  if (kind === 'coop' || kind === 'help') return startCoop(kind, m, { mission: coopMission });
+  if (kind === 'coop' || kind === 'help') return startCoop(kind, m, { mission: coopMission, level: coopLevel });
   if (m === 'solo') return startGame('solo', { names: ['나', '최고 기록'], sub: kind, rule: MODES[kind].rule });
   if (m === 'local') return startLocal(MODES[kind].rule, 'mhome');
   openLevels(MODES[kind].rule, 'mhome');
@@ -105,3 +105,156 @@ $('newMenu').onclick = (e) => {
   if (k) openMode(k);
 };
 $('mOmok').onclick = () => openMode('omok');
+
+/* ---------- 첫 화면 단추 그림: 과일 그림과 도형을 섞어 놀이마다 다른 모양으로 ---------- */
+function drawModeIcon(c, k) {
+  const n = c.clientWidth || 56,
+    d = Math.max(2, Math.min(3, devicePixelRatio || 1)),
+    s = (c.width = c.height = n * d),
+    g = c.getContext('2d'),
+    round = (x, y, w, h, r, f, st, lw = 4) => {
+      g.beginPath();
+      g.roundRect(x, y, w, h, r);
+      if (f) (g.fillStyle = f), g.fill();
+      if (st) (g.strokeStyle = st), (g.lineWidth = lw), g.stroke();
+    },
+    dot = (x, y, r, f) => {
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.fillStyle = f;
+      g.fill();
+    },
+    line = (w, col, ...p) => {
+      g.strokeStyle = col;
+      g.lineWidth = w;
+      g.beginPath();
+      for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.stroke();
+    },
+    fruit = (l, x, y, r, a = 0, m = 1) => drawFruit(g, l, x, y, r, a, { m }),
+    star = (x, y, r, f, st) => {
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * TAU) / 10 - TAU / 4,
+          q = i % 2 ? r * 0.5 : r;
+        g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+      }
+      g.closePath();
+      if (st) (g.strokeStyle = st), (g.lineWidth = 7), g.stroke();
+      g.fillStyle = f;
+      g.fill();
+    };
+  g.scale(s / 100, s / 100);
+  g.lineCap = g.lineJoin = 'round';
+  g.imageSmoothingQuality = 'high';
+  const ink = '#3a2430';
+  if (k === 'solo') {
+    // 왕관을 쓴 멜론: 기록에 도전
+    fruit(9, 50, 58, 34);
+    g.beginPath();
+    for (const [x, y] of [[28, 32], [23, 8], [39, 19], [50, 3], [61, 19], [77, 8], [72, 32]]) g.lineTo(x, y);
+    g.closePath();
+    g.strokeStyle = '#8a5200';
+    g.lineWidth = 6;
+    g.stroke();
+    g.fillStyle = '#ffcf3a';
+    g.fill();
+    for (const [x, f] of [[37, '#ff5f7a'], [50, '#4cc3ff'], [63, '#ff5f7a']]) dot(x, 26, 3.4, f);
+  } else if (k === 'local') {
+    // 폰 하나를 사이에 두고 마주 본 둘
+    round(27, 6, 46, 88, 11, '#4b3a56', '#fff', 5);
+    round(33, 14, 34, 72, 5, '#d9f1ff');
+    line(3, '#ffffff', 35, 50, 65, 50);
+    g.save();
+    g.translate(50, 32);
+    g.rotate(Math.PI);
+    drawFruit(g, 3, 0, 0, 19, 0, { m: 1 });
+    g.restore();
+    fruit(7, 50, 69, 20);
+  } else if (k === 'ai') {
+    // 새싹 안테나를 단 귤 로봇
+    line(6, '#2f7d3a', 50, 26, 50, 13);
+    g.fillStyle = '#58c26b';
+    for (const q of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(50 + q * 11, 11, 11, 6, q * -0.4, 0, TAU);
+      g.fill();
+    }
+    round(6, 48, 14, 24, 6, '#c96a00');
+    round(80, 48, 14, 24, 6, '#c96a00');
+    const f = g.createLinearGradient(0, 24, 0, 92);
+    f.addColorStop(0, '#ffd27a');
+    f.addColorStop(1, '#ff9a1f');
+    round(15, 25, 70, 65, 24, f, '#fff', 5);
+    round(24, 38, 52, 32, 14, '#3b2f55');
+    for (const x of [39, 61]) round(x - 5, 46, 10, 15, 5, '#7df0ff');
+    line(5, '#9a4a00', 40, 79, 60, 79);
+  } else if (k === 'omok') {
+    // 나무판 위의 과일 돌 다섯
+    round(8, 8, 84, 84, 14, '#f3cf95', '#fff', 5);
+    for (const q of [28, 50, 72]) line(2.6, '#a8713a', 16, q, 84, q), line(2.6, '#a8713a', q, 16, q, 84);
+    for (const [x, y, l] of [[28, 72, 0], [50, 50, 0], [72, 28, 0], [28, 28, 2], [72, 72, 2]]) drawFruit(g, l, x, y, 13, 0, { m: 0 });
+  } else if (k === 'coop') {
+    fruit(4, 28, 62, 25, -0.12);
+    fruit(7, 72, 62, 25, 0.12);
+    star(50, 22, 20, '#ffd84a', '#a86a00');
+  } else if (k === 'chaos') {
+    // 고리를 두른 과일 행성
+    g.strokeStyle = '#ffd84a';
+    g.lineWidth = 8;
+    g.beginPath();
+    g.ellipse(50, 54, 47, 14, -0.35, Math.PI * 0.95, Math.PI * 2.05);
+    g.stroke();
+    fruit(3, 50, 52, 29, 0, 2);
+    g.beginPath();
+    g.ellipse(50, 54, 47, 14, -0.35, -0.1, Math.PI * 1.05);
+    g.stroke();
+    star(16, 18, 8, '#fff');
+    star(86, 84, 7, '#fff');
+  } else if (k === 'lab') {
+    round(39, 5, 22, 30, 5, '#eafffb', '#0b6f64', 5);
+    dot(50, 62, 33, '#eafffb');
+    g.save();
+    g.beginPath();
+    g.arc(50, 62, 30, 0, TAU);
+    g.clip();
+    g.fillStyle = '#ff8fb0';
+    g.fillRect(10, 62, 80, 40);
+    fruit(2, 50, 63, 21);
+    g.restore();
+    g.strokeStyle = '#0b6f64';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(50, 62, 33, 0, TAU);
+    g.stroke();
+    round(33, 3, 34, 9, 4, '#0b6f64');
+  } else if (k === 'day') {
+    round(12, 18, 76, 72, 14, '#fff', ink, 5);
+    g.save();
+    g.beginPath();
+    g.roundRect(12, 18, 76, 72, 14);
+    g.clip();
+    g.fillStyle = '#ff5668';
+    g.fillRect(12, 18, 76, 22);
+    g.restore();
+    line(8, ink, 32, 10, 32, 26);
+    line(8, ink, 68, 10, 68, 26);
+    fruit(2, 50, 65, 18);
+  } else if (k === 'time') {
+    round(41, 3, 18, 15, 5, ink);
+    line(9, ink, 78, 22, 85, 29);
+    dot(50, 56, 38, '#ffcf3a');
+    dot(50, 56, 31, '#fff');
+    g.strokeStyle = ink;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(50, 56, 38, 0, TAU);
+    g.stroke();
+    g.fillStyle = '#ff5668';
+    g.beginPath();
+    g.moveTo(50, 56);
+    g.arc(50, 56, 27, -TAU / 4, TAU * 0.12);
+    g.fill();
+    dot(50, 56, 5, ink);
+  }
+}

@@ -1,6 +1,9 @@
 /**
  * 과일 그림: 캔버스로 과일, 표정, 아이템 아이콘을 그린다
- * 빛은 언제나 왼쪽 위에서 온다. 왼쪽 위에 광택, 오른쪽 아래에 과육 속에서 번지는 빛과 가는 테두리 빛이 있다
+ * 빛은 언제나 왼쪽 위에서 온다. 과일이 굴러도 빛은 돌지 않도록 그림을 세 장으로 나눈다
+ *   몸(fruitSprites): 색, 무늬, 테두리. 과일과 함께 돈다
+ *   빛(lightOf): 광택, 그늘, 테두리 빛. 화면에 고정된다
+ *   잎(leafOf): 꼭지와 잎. 과일과 함께 돌지만 움직임보다 조금 늦게 따라온다
  */
 /* ---------- 과일 그림 ---------- */
 // iOS 15에는 roundRect가 없어서 만들어 준다(장면, 캐릭터, 스킨 그림도 함께 쓴다)
@@ -32,7 +35,7 @@ const SHAPE = (() => {
     square: (a) => 1 - 0.028 * (1 + Math.cos(4 * a)) - 0.02 * bump(a, T, 0.3),
     apple: (a) => 1 - 0.12 * bump(a, T, 0.3) - 0.04 * bump(a, B, 0.22) - 0.03 * sides(a, 0.95, 0.5),
     peach: (a) => 1 - 0.09 * bump(a, T + 0.1, 0.17) - 0.022 * sides(a, 0.8, 0.5),
-    pear: (a) => 1 - 0.05 * (bump(a, T - 0.8, 0.5) + bump(a, T + 0.8, 0.5)),
+    pear: (a) => 1 - 0.085 * (bump(a, T - 0.86, 0.46) + bump(a, T + 0.86, 0.46)),
     heart: (a) => 1 - 0.24 * bump(a, T, 0.3) - 0.15 * sides(a, 0.82, 0.52),
     gem: (a) => Math.cos(Math.PI / 12) / Math.cos((((a + TAU) % (TAU / 12)) + TAU / 12) % (TAU / 12) - TAU / 24),
   };
@@ -186,12 +189,15 @@ const CORAL = '#ff7d7a',
   RAINBOW = ['#ff7f8f', '#ffb05e', '#ffe46b', '#7fdc93', '#74c0ff', '#b79bff'];
 /**
  * 과일마다의 그림. c: [밝은 곳, 가운데, 그늘, 테두리, 속에서 번지는 빛]
- * under: 몸 뒤, skin: 겉면 무늬(몸 안에만), over: 몸 앞(잎, 꼭지, 장식)
+ * under: 몸 뒤, skin: 겉면 무늬(몸 안에만), over: 몸 앞(장식), leaf: 흔들리는 잎과 꼭지, shine: 화면에 고정된 반짝임
+ * mat 재질: jelly 또렷한 광택, wax 넓고 은은한 광택, fuzz 솜털(광택 없이 뽀얀 빛), pore 껍질 구멍에 끊긴 광택
+ * sway 잎이 흔들리는 정도
  */
 const ART = {
   0: {
-    c: ['#c6d3ff', '#7a92ff', '#4a62e6', '#2c3aa6', '#5c8cff'],
-    skin: (b) => (b.glow(-30, 44, 62, '#dfe7ff', '66'), b.glow(62, -20, 46, '#dfe7ff', '55')), // 하얀 분
+    c: ['#d3ddff', '#7d95ff', '#4a62e6', '#2c3aa6', '#7fb2ff'],
+    skin: (b) => (b.glow(-36, 50, 58, '#e6ecff', '70'), b.glow(62, -20, 46, '#dfe7ff', '60'), b.glow(-58, -44, 40, '#dfe7ff', '50')), // 하얀 분
+    shine: (b) => (b.spark(58, -50, 17), b.spark(78, -20, 8), b.spark(-80, 22, 8)),
     over: (b) => {
       b.star(0, -85, 40, 5, 0.6, '#4a5bd8', '#26328f', 6, TAU / 4, 0.5);
       b.star(0, -87, 33, 5, 0.6, '#8b9dfb', 0, 0, TAU / 4, 0.44);
@@ -202,8 +208,9 @@ const ART = {
     sh: SHAPE.cherry,
     c: ['#ffa3a8', '#f73a55', '#cf123c', '#8a0a2a', '#ff5040'],
     gloss: 1.25,
-    over: (b) => {
-      b.ell(0, -86, 20, 7, '#7c0a2680');
+    sway: 1.5,
+    over: (b) => b.ell(0, -86, 20, 7, '#7c0a2680'),
+    leaf: (b) => {
       b.stem(7, '#6cb24a', '#2f6b34', 0, -86, 2, -116, 34, -122);
       b.leaf(20, -117, 0.42, 62, 16);
     },
@@ -220,7 +227,10 @@ const ART = {
           b.ell(x - 1.2, y - 2, 1.5, 2.2, '#ffffffcc');
         }
     },
-    over: (b) => {
+    mat: 'wax',
+    sway: 0.4,
+    over: (b) => b.ell(0, -84, 52, 13, '#a3143a55'),
+    leaf: (b) => {
       for (const [r, n] of [[0.22, 58], [2.92, 58], [0.82, 48], [2.32, 48], [1.57, 42]]) b.leaf(0, -94, r, n, 15);
       b.stem(8, '#7cc25a', '#1d7340', 0, -92, 0, -106, 7, -116);
     },
@@ -234,7 +244,7 @@ const ART = {
       b.curve(9, '#5b249455', 4, -100, 44, -62, 26, -24);
       b.curve(3, '#ecd0ff88', 0, -98, 38, -62, 21, -26);
     },
-    over: (b) => {
+    leaf: (b) => {
       b.stem(8, '#a0703f', '#5d3719', 2, -86, 2, -106, -8, -118);
       b.leaf(4, -100, -0.12, 44, 13);
     },
@@ -246,7 +256,10 @@ const ART = {
       b.dots(46, 14.5, (x, y) => (b.ell(x + 0.8, y + 0.9, 2.7, 2.7, '#d8690077'), b.ell(x - 0.6, y - 0.6, 1.5, 1.5, '#fff2c088')));
       for (const a of [-0.7, -0.25, 0.25, 0.7]) b.curve(5, '#e2780a44', 0, -92, Math.sin(a) * 34, -86, Math.sin(a) * 78, -62 + Math.abs(a) * 12);
     },
-    over: (b) => {
+    mat: 'pore',
+    sway: 1.2,
+    over: (b) => b.ell(0, -88, 26, 8, '#c9610a55'),
+    leaf: (b) => {
       b.leaf(4, -96, -0.32, 56, 17);
       b.star(0, -92, 20, 5, 0.5, '#6cc25a', '#1d7340', 5, TAU / 4, 0.62);
       b.ell(0, -93, 5, 3.4, '#d9efb0');
@@ -259,7 +272,10 @@ const ART = {
       for (const a of [-1, 1]) b.curve(9, '#b63c0644', a * 6, -100, a * 74, -52, a * 66, 24), b.curve(3, '#ffd6a866', a * 2, -100, a * 68, -52, a * 60, 24);
       b.curve(8, '#b63c0633', 0, 100, 2, 86, 0, 70);
     },
-    over: (b) => {
+    mat: 'wax',
+    sway: 0.25,
+    over: (b) => b.ell(0, -80, 58, 13, '#9e350855'),
+    leaf: (b) => {
       const c = ['#a9c96a', '#6f9440', '#40601f'];
       for (const r of [-0.02, Math.PI + 0.02, 0.72, 2.42]) b.leaf(0, -90, r, r > 0.5 && r < 3 ? 50 : 62, 22, c);
       b.ell(0, -91, 15, 7.5, '#40601f');
@@ -275,8 +291,8 @@ const ART = {
       for (let i = -4; i < 5; i++) b.curve(i % 2 ? 3 : 5, '#ffd9a022', i * 9, -92, i * 34, -20, i * 22, 90);
       for (const [x, y] of [[-72, 14], [70, -30], [58, 66], [-50, 70], [80, 16], [-22, 84]]) b.ell(x, y, 2.4, 2.4, '#ffe6bb99');
     },
-    over: (b) => {
-      b.ell(0, -84, 24, 8, '#8d0f2277');
+    over: (b) => b.ell(0, -84, 24, 8, '#8d0f2277'),
+    leaf: (b) => {
       b.stem(9, '#a0703f', '#5d3719', 0, -82, 0, -104, 12, -120);
       b.leaf(5, -98, -0.22, 58, 17);
     },
@@ -285,13 +301,16 @@ const ART = {
     sh: SHAPE.peach,
     c: ['#fff6ea', '#ffcfbe', '#ffa0a8', '#d95c78', '#ffb080'],
     gloss: 0.8,
+    mat: 'fuzz',
+    sway: 0.9,
     skin: (b) => {
       b.glow(54, 34, 84, '#ff5f86', '88');
       b.glow(-70, 40, 46, '#ff7f96', '55');
       b.curve(10, '#ea5f7c55', 8, -100, 52, -58, 30, -14);
       b.curve(3.5, '#fff4ec99', 3, -98, 45, -58, 24, -16);
     },
-    over: (b) => {
+    over: (b) => b.ell(4, -88, 26, 7, '#d95c7866'),
+    leaf: (b) => {
       b.leaf(4, -96, Math.PI + 0.3, 50, 16);
       b.leaf(6, -97, -0.3, 60, 19);
       b.stem(8, '#a0703f', '#5d3719', 5, -86, 5, -102, 10, -112);
@@ -301,34 +320,38 @@ const ART = {
     sh: SHAPE.pear,
     c: ['#fff8cf', '#ffdc78', '#eeb03c', '#a8701a', '#ffd060'],
     skin: (b) => b.dots(58, 13.4, (x, y, i) => b.ell(x, y, i % 3 ? 2 : 3, i % 3 ? 2 : 3, '#b9802a88')),
-    over: (b) => {
-      b.ell(0, -90, 24, 7, '#8a5c1a66');
+    mat: 'wax',
+    sway: 0.5,
+    over: (b) => b.ell(0, -88, 24, 7, '#8a5c1a66'),
+    shine: (b) => (b.spark(62, -52, 12), b.spark(79, -28, 6)),
+    leaf: (b) => {
       b.stem(12, '#9a6a3c', '#54331a', 0, -88, -2, -108, 14, -122);
       b.ell(15, -122, 8, 5, '#c79a66', 0.5);
-      b.spark(62, -52, 12);
-      b.spark(79, -28, 6);
     },
   },
   9: {
     c: ['#f8ffd8', '#cdee8c', '#93d05a', '#4b9440', '#b8e860'],
     skin: (b) => (b.net('#f8fde0', '#7cab4a88'), faceGlow(b, '#dcf4a4')),
-    over: (b) => {
+    mat: 'wax',
+    sway: 0.3,
+    shine: (b) => (b.spark(62, -56, 12), b.spark(80, -32, 6)),
+    over: (b) => b.ell(0, -92, 22, 7, '#4b944066'),
+    leaf: (b) => {
       b.stem(11, '#8cbf5a', '#43722c', 0, -94, 1, -106, 0, -116);
       b.stem(10, '#8cbf5a', '#43722c', -25, -121, 0, -114, 25, -121);
-      b.spark(62, -56, 12);
-      b.spark(80, -32, 6);
     },
   },
   10: {
     c: ['#d2f9a8', '#74de74', '#35bd5f', '#0c6638', '#7ade58'],
     gloss: 1.1,
     skin: (b) => (b.stripes(['#138048']), faceGlow(b, '#86e684')),
-    over: (b) => {
-      b.leaf(4, -100, 0.02, 46, 15);
+    sway: 0.8,
+    shine: (b) => (b.spark(60, -58, 14), b.spark(80, -34, 7)),
+    over: (b) => b.ell(0, -92, 20, 6, '#0c663877'),
+    leaf: (b) => {
+      b.leaf(4, -100, 0.02, 50, 17);
       b.stem(9, '#6cb24a', '#1f6334', 0, -92, -2, -110, -16, -116);
       b.curve(4.5, '#1f6334', -14, -115, -34, -126, -38, -112);
-      b.spark(60, -58, 13);
-      b.spark(80, -34, 6.5);
     },
   },
   // 수박씨: 물방울처럼 위가 살짝 뾰족한 반들반들한 씨앗. 못마땅한 눈
@@ -635,95 +658,283 @@ function grumpy(b, y) {
     b.poly([s * 60, y - 34, s * 6, y - 14, s * 6, y - 26, s * 60, y - 46], '#fff');
   }
 }
-/** 과일 그림 한 장을 그린다. k: 과일 반지름 100을 몇 배로 그릴지(또렷함) */
-function paintSprite(l, k = 1) {
-  const A = ART[l],
-    [hi, mid, deep, rim, glow] = A.c,
-    c = document.createElement('canvas');
-  c.width = c.height = Math.round(SPRITE_HALF * 2 * k);
-  const g = c.getContext('2d'),
-    b = brushes(g),
-    P = shapePath(A.sh || SHAPE.round),
-    N = shapePath(A.sh || SHAPE.round, 0.915),
-    full = () => g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_HALF * 2, SPRITE_HALF * 2);
-  g.scale(c.width / (SPRITE_HALF * 2), c.width / (SPRITE_HALF * 2));
-  g.translate(SPRITE_HALF, SPRITE_HALF);
+const SPRITE_FULL = SPRITE_HALF * 2;
+/** 과일 반지름 100을 k배로 그리는 빈 그림판. 반으로 줄이기 좋게 16의 배수로 만든다 */
+function blankSprite(k, w = SPRITE_FULL, h = SPRITE_FULL, ox = SPRITE_HALF, oy = SPRITE_HALF) {
+  const c = document.createElement('canvas'),
+    n = Math.max(16, Math.round((SPRITE_FULL * k) / 16) * 16),
+    z = n / SPRITE_FULL;
+  c.width = Math.round(w * z);
+  c.height = Math.round(h * z);
+  const g = c.getContext('2d');
+  g.scale(z, z);
+  g.translate(ox, oy);
   g.lineCap = g.lineJoin = 'round';
+  return [c, g, brushes(g)];
+}
+/** 몸: 어느 쪽으로 굴러도 어색하지 않게 빛의 방향이 없는 색과 무늬만 그린다 */
+function paintBody(l, k) {
+  const A = ART[l],
+    [hi, mid, deep, rim] = A.c,
+    [c, g, b] = blankSprite(k),
+    P = shapePath(A.sh || SHAPE.round),
+    full = () => g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_FULL, SPRITE_FULL);
+  // 이웃 과일과 배경에 드리우는 옅은 그늘. 몸 그림에 담아 두면 따로 찍지 않아도 된다
+  let q = g.createRadialGradient(0, 0, 84, 0, 0, 124);
+  q.addColorStop(0, '#3a1c3450');
+  q.addColorStop(0.45, '#3a1c3420');
+  q.addColorStop(1, '#3a1c3400');
+  g.fillStyle = q;
+  full();
   A.under?.(b);
-  // 바닥이나 이웃 과일에 닿는 옅은 그늘
-  g.strokeStyle = '#4a1e1809';
-  for (const w of [16, 11, 6]) (g.lineWidth = w), g.stroke(P);
   g.save();
   g.clip(P);
-  let q = g.createRadialGradient(-34, -44, 4, -6, -8, 118);
-  q.addColorStop(0, hi);
-  q.addColorStop(0.42, mid);
+  q = g.createRadialGradient(0, 0, 0, 0, 0, 104);
+  q.addColorStop(0, mid);
+  q.addColorStop(0.6, mid);
   q.addColorStop(1, deep);
   g.fillStyle = q;
   full();
   A.skin?.(b);
   // 가장자리로 갈수록 어두워지는 두께
-  q = g.createRadialGradient(-7, -9, 58, -3, -4, 107);
+  q = g.createRadialGradient(0, 0, 58, 0, 0, 104);
   q.addColorStop(0, rim + '00');
-  q.addColorStop(0.55, rim + '1f');
-  q.addColorStop(1, rim + 'a0');
+  q.addColorStop(0.6, rim + '18');
+  q.addColorStop(1, rim + '90');
   g.fillStyle = q;
   full();
   g.strokeStyle = rim + '24';
-  for (const w of [22, 15, 9]) (g.lineWidth = w), g.stroke(P);
-  // 과육을 지나 오른쪽 아래로 번진 빛
-  g.globalCompositeOperation = 'screen';
-  b.glow(40, 48, 62, glow, 'a8');
-  g.globalCompositeOperation = 'source-over';
-  // 테두리 빛: 오른쪽 아래는 또렷하게, 왼쪽 위는 은은하게
-  g.lineWidth = 6;
-  g.strokeStyle = b.lin(-70, -70, 72, 72, '#ffffff60', '#ffffff00', '#ffffff00', '#ffffff10', '#ffffffe0');
-  g.stroke(N);
-  // 젤리 광택
-  const s = A.gloss || 1;
-  g.save();
-  g.translate(-41, -57);
-  g.rotate(-0.66);
-  g.fillStyle = b.lin(0, -17, 0, 17, '#fffffff5', '#ffffff48');
-  g.globalAlpha = Math.min(1, 0.86 * s);
-  g.beginPath();
-  g.ellipse(0, 0, 32, 14.5, 0, 0, TAU);
-  g.fill();
-  g.restore();
-  b.ell(-73, -22, 6, 9, `rgba(255,255,255,${0.75 * Math.min(1.2, s)})`, 0.35);
-  b.ell(52, 72, 9, 4.5, '#ffffff66', -0.7);
+  for (const w of [20, 13, 8]) (g.lineWidth = w), g.stroke(P);
   g.restore();
   g.lineWidth = 5;
-  g.strokeStyle = b.lin(-70, -70, 70, 70, rim + 'b0', rim);
+  g.strokeStyle = rim;
   g.stroke(shapePath(A.sh || SHAPE.round, 0.975));
-  A.over?.(b);
+  if (l < SEED) A.over?.(b);
   return c;
 }
-/** 화면에 그려질 크기에 맞춘 또렷함. 판은 2배, 아이콘은 3배 화면까지 맞춘다 */
+/** 빛: 화면에 고정된 광택과 그늘. 과일이 어느 쪽으로 돌아도 몸 밖으로 새지 않게 가장자리에서 사라진다 */
+function paintLight(l, k) {
+  const A = ART[l],
+    [hi, , , rim, glow] = A.c,
+    [c, g, b] = blankSprite(k),
+    s = A.gloss || 1,
+    mat = A.mat || 'jelly',
+    full = () => g.fillRect(-SPRITE_HALF, -SPRITE_HALF, SPRITE_FULL, SPRITE_FULL);
+  // 왼쪽 위의 넓은 빛
+  let q = g.createRadialGradient(-36, -46, 0, -24, -30, 98);
+  q.addColorStop(0, hi + (mat === 'fuzz' ? 'f0' : 'c4'));
+  q.addColorStop(0.45, hi + '4c');
+  q.addColorStop(1, hi + '00');
+  g.fillStyle = q;
+  full();
+  // 오른쪽 아래로 넘어가는 그늘
+  q = g.createRadialGradient(-34, -42, 62, -26, -34, 150);
+  q.addColorStop(0, rim + '00');
+  q.addColorStop(0.5, rim + '30');
+  q.addColorStop(1, rim + 'b8');
+  g.fillStyle = q;
+  full();
+  // 과육을 지나 오른쪽 아래로 번진 빛
+  b.glow(42, 50, 56, glow, mat === 'fuzz' ? '60' : '9c');
+  // 바닥에서 되비친 가는 빛: 초승달 모양이라 끝이 자연스럽게 사라진다
+  g.beginPath();
+  g.arc(0, 0, 91, TAU / 8 - 1.61, TAU / 8 + 1.61);
+  g.arc(-4.6, -4.6, 91, TAU / 8 + 1.53, TAU / 8 - 1.53, true);
+  g.closePath();
+  const edge = mat === 'fuzz' ? '80' : 'd8';
+  g.fillStyle = b.lin(68, -68, -68, 68, '#ffffff00', '#ffffff30', '#ffffff' + edge, '#ffffff' + edge, '#ffffff30', '#ffffff00');
+  g.fill();
+  // 재질마다 다른 광택
+  g.save();
+  g.translate(-41, -55);
+  g.rotate(-0.68);
+  g.globalAlpha = Math.min(1, 0.88 * s);
+  if (mat === 'fuzz') {
+    // 솜털: 또렷한 광택 대신 뽀얗게 번진다
+    g.scale(1, 0.6);
+    b.glow(2, 6, 44, '#ffffff', 'b0');
+  } else if (mat === 'wax') {
+    g.fillStyle = b.lin(0, -17, 0, 15, '#ffffffd8', '#ffffff10');
+    g.beginPath();
+    g.ellipse(0, 0, 37, 14, 0, 0, TAU);
+    g.fill();
+  } else {
+    // 젤리: 콩 모양으로 휘어진 또렷한 광택
+    g.fillStyle = b.lin(0, -18, 0, 16, '#fffffffa', '#ffffff50');
+    g.beginPath();
+    g.moveTo(-34, 7);
+    g.bezierCurveTo(-34, -15, -12, -18, 4, -17);
+    g.bezierCurveTo(24, -16, 35, -4, 33, 5);
+    g.bezierCurveTo(31, 13, 18, 7, 2, 8);
+    g.bezierCurveTo(-12, 9, -32, 19, -34, 7);
+    g.fill();
+    if (mat === 'pore') {
+      g.globalCompositeOperation = 'destination-out';
+      for (const [x, y, r] of [[-20, 0, 2.6], [-8, -9, 2.3], [4, -2, 2.8], [15, -9, 2.2], [22, 0, 2.6], [-4, 5, 2]]) b.ell(x, y, r, r, '#000000a0');
+      g.globalCompositeOperation = 'source-over';
+    }
+  }
+  g.restore();
+  if (mat !== 'fuzz') {
+    b.ell(-74, -20, 5.5, 9, `rgba(255,255,255,${0.8 * Math.min(1.2, s)})`, 0.35);
+  }
+  A.shine?.(b);
+  // 몸 밖으로 새지 않게 다듬는다. 14번부터는 거의 돌지 않으므로 겉모양대로 자른다
+  g.globalCompositeOperation = 'destination-in';
+  if (l >= RAIN) {
+    g.fillStyle = '#000';
+    g.fill(shapePath(A.sh || SHAPE.round, 0.965));
+  } else {
+    q = g.createRadialGradient(0, 0, 88, 0, 0, 97);
+    q.addColorStop(0, '#000');
+    q.addColorStop(1, '#0000');
+    g.fillStyle = q;
+    full();
+  }
+  return c;
+}
+const LIT_SIZE = 98 / SPRITE_HALF,
+  LIT_EDGE = (1 - LIT_SIZE) / 2;
+const LEAF_BOX = [-88, -134, 176, 96], // 잎 그림이 차지하는 자리(x, y, 너비, 높이)
+  FULL_BOX = [-SPRITE_HALF, -SPRITE_HALF, SPRITE_FULL, SPRITE_FULL]; // 특별 과일은 왕관, 메달, 눈까지 빛 위에 얹는다
+/** 화면에 그려질 크기에 맞춘 또렷함. 판은 2.5배, 아이콘은 3배 화면까지 맞춘다 */
 const spriteScale = (l) => {
   const d = Math.max(1, devicePixelRatio || 1);
-  return Math.max(1, ((RADIUS[l] || 60) * 1.05 * Math.min(2, d)) / 100, 0.45 * Math.min(3, d));
+  return Math.max(1, ((RADIUS[l] || 60) * 1.05 * Math.min(2.4, d)) / 100, 0.45 * Math.min(3, d));
 };
+/* 작은 크기: 큰 그림을 한 번에 몇 배로 줄이면 흐리고 지글거린다. 반씩 줄인 그림을 만들어 두고 가장 가까운 것을 쓴다 */
+const mipCache = new WeakMap();
+function mip(c, px) {
+  if (c.width < px * 1.96) return c;
+  let m = mipCache.get(c);
+  if (!m) mipCache.set(c, (m = []));
+  let p = c;
+  for (let i = 0; p.width >= px * 1.96 && p.width > 24; i++) {
+    if (!m[i]) {
+      const h = (m[i] = document.createElement('canvas'));
+      h.width = Math.ceil(p.width / 2);
+      h.height = Math.ceil(p.height / 2);
+      const g = h.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(p, 0, 0, h.width, h.height);
+    }
+    p = m[i];
+  }
+  return p;
+}
+let spriteVer = 0; // 스킨이 바뀔 때마다 늘어난다. 이 그림으로 만들어 둔 것들을 다시 만들게 한다
 const fruitSprites = FRUITS.slice(0, 14).map((f, l) => {
-  const c = paintSprite(l, spriteScale(l)),
+  const c = paintBody(l, spriteScale(l)),
     g = c.getContext('2d'),
-    k = c.width / (SPRITE_HALF * 2),
-    move = g.translate;
+    k = c.width / SPRITE_FULL,
+    move = g.translate,
+    wipe = g.clearRect;
   g.setTransform(1, 0, 0, 1, 0, 0);
   // 스킨(extra.js)은 가운데로 옮긴 뒤 반지름 100 단위로 덧그린다. 그림이 더 촘촘해도 그대로 맞게 배율을 넣어 준다
   g.translate = (x, y) => {
     move.call(g, x * k, y * k);
     if (x === SPRITE_HALF && y === SPRITE_HALF) g.scale(k, k);
   };
+  // 스킨을 갈아입히려고 지우는 순간, 줄여 둔 그림도 버린다
+  g.clearRect = (...a) => {
+    wipe.apply(g, a);
+    mipCache.delete(c);
+    spriteVer++;
+  };
   return c;
 });
-const specialSprites = new Map(); // 14번부터의 특별 과일은 처음 쓸 때 그린다
-const spriteOf = (l) => {
-  if (fruitSprites[l]) return fruitSprites[l];
-  if (!ART[l]) l = 0;
-  if (!specialSprites.has(l)) specialSprites.set(l, paintSprite(l, spriteScale(l)));
-  return specialSprites.get(l);
+const specialSprites = new Map(), // 14번부터의 특별 과일은 처음 쓸 때 그린다
+  lightSprites = new Map(),
+  leafSprites = new Map();
+const lazy = (m, l, make) => {
+  if (!m.has(l)) m.set(l, make());
+  return m.get(l);
 };
+const spriteOf = (l) => fruitSprites[l] || (ART[l] ? lazy(specialSprites, l, () => paintBody(l, spriteScale(l))) : fruitSprites[0]);
+const lightOf = (l) => lazy(lightSprites, l, () => paintLight(l, spriteScale(l)));
+/** 빛 위에 얹는 것을 그리는 함수(잎과 꼭지, 특별 과일의 장식). 없으면 null */
+const topOf = (l) => ART[l].leaf || (l >= SEED ? ART[l].over : null) || null;
+const leafOf = (l) =>
+  lazy(leafSprites, l, () => {
+    const top = topOf(l);
+    if (!top) return null;
+    const [x, y, n, h] = l < SEED ? LEAF_BOX : FULL_BOX,
+      [c, , b] = blankSprite(spriteScale(l), n, h, -x, -y);
+    top(b);
+    return c;
+  });
+/* 게임 중에 처음 그리느라 멈칫하지 않게, 앱이 뜬 뒤 쉬는 틈에 한 장씩 미리 만들어 둔다 */
+(function warm(l) {
+  if (l > RAIN) return;
+  setTimeout(() => (lightOf(l), leafOf(l), warm(l + 1)), l ? 70 : 900);
+})(0);
+/** 왕관(2)이나 산타 모자(4)를 쓰면 잎은 모자에 가려진다 */
+const skinNow = () => {
+  try {
+    return prog.skin || 0;
+  } catch {
+    return 0; // 아직 기록을 읽기 전
+  }
+};
+/* 첫 화면처럼 과일을 아주 크게 그릴 때는 그 크기로 새로 그린다(작은 그림을 늘리면 흐리다). 세 장까지만 담는다 */
+const bigSprites = new Map();
+function bigOf(l, px) {
+  const n = Math.min(1040, Math.ceil(px / 208) * 208),
+    key = l * 2000 + n;
+  let v = bigSprites.get(key);
+  if (!v) {
+    if (bigSprites.size > 2) bigSprites.delete(bigSprites.keys().next().value);
+    const [c, , b] = blankSprite(n / SPRITE_FULL),
+      top = topOf(l);
+    if (top) top(b);
+    bigSprites.set(key, (v = [paintBody(l, n / SPRITE_FULL), paintLight(l, n / SPRITE_FULL), c]));
+  }
+  return v;
+}
+/** 얼굴을 뺀 과일을 g의 원점에 그린다. px 화면에서 그림의 너비(픽셀), w 잎이 늦게 따라오는 각도 */
+function drawLayers(g, l, r, a, w, px) {
+  const k = (r * SPRITE_HALF) / 100,
+    z = r / 100,
+    leaf = leafOf(l),
+    hat = leaf && l <= 10 ? skinNow() : 0;
+  if (px > 380 && px > spriteOf(l).width * 1.2 && !(l <= 10 && skinNow())) {
+    const [body, light, top] = bigOf(l, px),
+      s = w ? w * (ART[l].sway ?? 1) : 0;
+    if (a) g.rotate(a);
+    g.drawImage(body, -k, -k, k * 2, k * 2);
+    if (a) g.rotate(-a);
+    g.drawImage(light, -k, -k, k * 2, k * 2);
+    if (a) g.rotate(a);
+    if (s) g.translate(0, -88 * z), g.rotate(s), g.translate(0, 88 * z);
+    g.drawImage(top, -k, -k, k * 2, k * 2);
+    if (s) g.translate(0, -88 * z), g.rotate(-s), g.translate(0, 88 * z);
+    return;
+  }
+  if (a) g.rotate(a);
+  g.drawImage(mip(spriteOf(l), px), -k, -k, k * 2, k * 2);
+  if (a) g.rotate(-a);
+  // 빛은 몸 안쪽(반지름의 98%)에만 있다. 빈 가장자리까지 찍지 않는다
+  const lit = mip(lightOf(l), px),
+    e = lit.width * LIT_EDGE,
+    n0 = lit.width - e * 2;
+  g.drawImage(lit, e, e, n0, n0, -k * LIT_SIZE, -k * LIT_SIZE, k * 2 * LIT_SIZE, k * 2 * LIT_SIZE);
+  if (a) g.rotate(a);
+  if (leaf && hat !== 2 && hat !== 4) {
+    const [x, y, n, h] = l < SEED ? LEAF_BOX : FULL_BOX,
+      s = w && l < SEED ? w * (ART[l].sway ?? 1) : 0;
+    if (s) g.translate(0, -88 * z), g.rotate(s), g.translate(0, 88 * z);
+    g.drawImage(mip(leaf, (px * n) / SPRITE_FULL), x * z, y * z, n * z, h * z);
+    if (s) g.translate(0, -88 * z), g.rotate(-s), g.translate(0, 88 * z);
+  }
+}
+/** 예전 이름: 몸, 빛, 잎을 한 장에 담은 그림(앱 아이콘 도구가 쓴다) */
+function paintSprite(l, k = 1) {
+  const [c, g] = blankSprite(k);
+  g.drawImage(paintBody(l, k), -SPRITE_HALF, -SPRITE_HALF, SPRITE_FULL, SPRITE_FULL);
+  g.drawImage(paintLight(l, k), -SPRITE_HALF, -SPRITE_HALF, SPRITE_FULL, SPRITE_FULL);
+  topOf(l)?.(brushes(g));
+  return c;
+}
 
 /* ---------- 표정 ---------- */
 /**
@@ -731,17 +942,17 @@ const spriteOf = (l) => {
  * q 특징(성격), mouth 평소 입
  */
 const FACE = {
-  0: { cheek: '#ff7fa8c8', z: 1.52, gap: 27, rx: 14.5, ry: 16, w: 1, ink: '#1a1450', q: 'sleepy', lid: '#6a80f4' },
-  1: { z: 1.42, gap: 27, rx: 12.5, ry: 15, w: 1, ink: '#3d0518', q: 'lash' },
-  2: { z: 1.3, gap: 28, rx: 12, ry: 15, ink: '#4a0a22', q: 'freckle', mouth: 'open' },
-  3: { z: 1.22, gap: 28, rx: 13, ry: 14, w: 1, ink: '#260c48', q: 'cocky', mouth: 'smirk' },
-  4: { z: 1.16, gap: 32, rx: 11, ry: 14, ink: '#4a1d0a', q: 'tongue' },
-  5: { z: 1.08, gap: 34, rx: 10.5, ry: 12, ink: '#451405', q: 'thick', mouth: 'flat' },
-  6: { z: 1.04, gap: 32, rx: 11.5, ry: 15, ink: '#43060f', q: 'fang' },
-  7: { z: 1, gap: 32, rx: 11, ry: 15, ink: '#5a1f30', q: 'lash', blush: 1.4, mouth: 'small' },
+  0: { cheek: '#ff7fa8d8', z: 1.52, gap: 27, rx: 15, ry: 17.5, w: 1, ink: '#1a1450', q: 'sparkle', mouth: 'open', blush: 1.1 },
+  1: { z: 1.42, gap: 27, rx: 12.5, ry: 15, w: 1, ink: '#3d0518', q: 'lash', mouth: 'cheeky' },
+  2: { z: 1.3, gap: 28, rx: 12, ry: 15, ink: '#4a0a22', q: 'shy', mouth: 'shy', blush: 1.45, dx: 2.5, dy: 2 },
+  3: { z: 1.22, gap: 29, rx: 14, ry: 14, w: 1, ink: '#260c48', q: 'calm', lid: '#a566e6', hl: 'star', mouth: 'smirk' },
+  4: { z: 1.16, gap: 32, rx: 11.5, ry: 15, ink: '#4a1d0a', q: 'beam', mouth: 'laugh' },
+  5: { z: 1.08, gap: 35, rx: 10, ry: 11.5, ink: '#451405', q: 'thick', mouth: 'flat' },
+  6: { z: 1.04, gap: 32, rx: 11.5, ry: 14.5, ink: '#43060f', q: 'proud', mouth: 'side' },
+  7: { z: 1, gap: 33, rx: 11, ry: 15, ink: '#5a1f30', q: 'lash', blush: 1.6, mouth: 'small' },
   8: { z: 1, gap: 31, rx: 9.5, ry: 12, ink: '#452a0d', q: 'glasses' },
-  9: { cheek: '#ff908cd8', z: 1, gap: 34, rx: 10.5, ry: 15, ink: '#24401a', q: 'cat', mouth: 'cat' },
-  10: { cheek: '#ff908cd8', z: 1, gap: 32, rx: 11.5, ry: 14.5, ink: '#122f1c', q: 'brave', mouth: 'open' },
+  9: { cheek: '#ff908cd8', z: 1, gap: 35, rx: 11, ry: 14.5, ink: '#24401a', q: 'gentle', mouth: 'cat', blush: 1.25 },
+  10: { cheek: '#ff908ce0', z: 1.04, gap: 33, rx: 12.5, ry: 16, ink: '#122f1c', q: 'brave', mouth: 'laugh', blush: 1.15 },
   13: { z: 1.2, gap: 30, rx: 11.5, ry: 15, ink: '#43306b', mouth: 'open' },
   14: { z: 1.08, gap: 30, rx: 12.5, ry: 15, ink: '#4a0620', q: 'lash', hl: 'heart', mouth: 'open' },
   15: { cheek: '#ff7fa8c8', z: 1.14, gap: 29, rx: 13, ry: 14.5, w: 1, ink: '#181248', q: 'bolt', mouth: 'grin' },
@@ -756,11 +967,11 @@ const FACE = {
 };
 /** 평소 얼굴에 붙는 과일마다의 특징 */
 function quirk(F, b, line, lx, ly) {
-  const { g, ell } = b,
+  const { g, ell, curve } = b,
     q = F.q,
     e = F.gap,
     both = (fn) => (fn(-1), fn(1));
-  if (q === 'sleepy' || q === 'cool')
+  if (q === 'calm' || q === 'cool')
     both((s) => {
       // 졸린(도도한) 눈꺼풀
       g.save();
@@ -768,14 +979,22 @@ function quirk(F, b, line, lx, ly) {
       g.ellipse(s * e, 11, F.rx + 4, F.ry + 3, 0, 0, TAU);
       g.clip();
       g.fillStyle = F.lid || '#7ddcd2';
-      g.fillRect(s * e - 24, -14, 48, q === 'cool' ? 15 : 18);
+      g.fillRect(s * e - 24, -14, 48, q === 'cool' ? 15 : 17);
       g.restore();
-      const y = q === 'cool' ? 1 : 4;
+      const y = q === 'cool' ? 1 : 3;
       line(5, s * e - F.rx - 4, y, s * e + F.rx + 4, y);
       if (q === 'cool') line(4, s * (e + F.rx + 3), y, s * (e + F.rx + 10), y - 7);
     });
   if (q === 'lash' || q === 'fanglash') both((s) => line(4.5, s * (e + 11), 2, s * (e + 20), -5, s * (e + 7), -4, s * (e + 13), -13)); // 속눈썹
-  if (q === 'freckle') both((s) => [[-15, 28], [-7, 23], [0, 28]].forEach(([x, y]) => ell(s * (e + 20 + x) + s * 3, y + 1, 2.8, 2.8, '#b3183fcc'))); // 주근깨
+  if (q === 'shy')
+    both((s) => {
+      // 발그레한 볼의 빗금과 살짝 처진 눈썹
+      line(3, s * (e + 13), 36, s * (e + 17), 28, s * (e + 21), 37, s * (e + 25), 29, s * (e + 29), 36, s * (e + 32), 30);
+      line(4.5, s * (e + 10), -10, s * (e - 6), -15);
+    });
+  if (q === 'beam') both((s) => curve(6, F.ink, s * (e - 11), -13, s * (e + 1), -22, s * (e + 13), -14)); // 활짝 올라간 눈썹
+  if (q === 'gentle') both((s) => (curve(5, F.ink, s * (e - 13), -1, s * (e + 1), -9, s * (e + 16), 4), curve(4.5, F.ink + 'aa', s * (e - 8), -19, s * (e + 4), -24, s * (e + 15), -16))); // 순하게 처진 눈매
+  if (q === 'proud') curve(7.5, F.ink, -47, -20, -32, -20, -18, -11), curve(7.5, F.ink, 18, -13, 32, -26, 47, -22); // 자신 있게 올린 눈썹
   if (q === 'cocky') line(6.5, -44, -9, -20, -9, 18, -17, 42, -13); // 한쪽만 치켜올린 눈썹
   if (q === 'thick') line(9, -48, -14, -22, -13, 22, -13, 48, -14); // 진한 일자 눈썹
   if (q === 'brave') line(9, -48, -16, -21, -20 + 6, 21, -14, 48, -16); // 늠름한 눈썹
@@ -810,6 +1029,8 @@ function quirk(F, b, line, lx, ly) {
   if (q === 'cat') both((s) => line(3.6, s * 52, 22, s * 69, 18, s * 52, 30, s * 69, 32)); // 고양이 수염
 }
 // 표정: 0 기본, 1 기쁨, 2 놀람, 3 걱정, 4 잠, 5 찡그림, 6 기대, 7 별눈(수박 완성), 8 땀(위험선 근처), 9 읏(떨어지는 중)
+//       10 눌림(끙), 11 눈물, 12 깜짝(세게 부딪힘), 13 당황(날아가는 중), 14 승리
+// b: 1 두 눈 깜박임, 2 한쪽 눈 윙크
 const drawFace = (g, l, o) => {
   const m = o?.m || 0,
     F = FACE[l] || FACE[4],
@@ -817,8 +1038,9 @@ const drawFace = (g, l, o) => {
     e = F.gap,
     b = brushes(g),
     { ell, curve } = b,
-    lx = o?.lx || 0,
-    ly = o?.ly || 0,
+    calm = m === 0,
+    lx = (o?.lx || 0) + (calm ? F.dx || 0 : 0),
+    ly = (o?.ly || 0) + (calm ? F.dy || 0 : 0),
     both = (fn) => (fn(-1), fn(1)),
     line = (w, ...p) => {
       g.lineWidth = w;
@@ -835,7 +1057,7 @@ const drawFace = (g, l, o) => {
       g.stroke();
     },
     /** 활짝 벌린 입과 혀 */
-    openMouth = (y, r) => {
+    openMouth = (y, r, teeth) => {
       g.save();
       g.fillStyle = ink;
       g.beginPath();
@@ -849,14 +1071,43 @@ const drawFace = (g, l, o) => {
       g.fill();
       g.clip();
       ell(0, y + r * 0.95, r * 0.72, r * 0.5, '#ff7a88');
+      if (teeth) (g.fillStyle = '#fff'), g.fillRect(-r * 0.72, y - 1, r * 1.44, r * 0.32);
       g.restore();
+    },
+    /** 물방울(땀, 눈물) */
+    dropAt = (x, y, z) => {
+      g.save();
+      g.translate(x, y);
+      g.scale(z, z);
+      g.beginPath();
+      g.moveTo(3, -19);
+      g.bezierCurveTo(16, 0, 14, 13, 0, 13);
+      g.bezierCurveTo(-14, 13, -11, 0, 3, -19);
+      g.closePath();
+      g.lineWidth = 5;
+      g.strokeStyle = '#1f7fc4';
+      g.stroke();
+      g.fillStyle = b.lin(-8, -12, 8, 12, '#e2f7ff', '#6cc8ff');
+      g.fill();
+      ell(-4, 2, 2.8, 4.4, '#fff', 0.3);
+      g.restore();
+    },
+    wavy = (y, w, h, lw = 6) => {
+      g.beginPath();
+      g.moveTo(-w, y);
+      g.quadraticCurveTo(-w * 0.66, y - h, -w * 0.33, y);
+      g.quadraticCurveTo(0, y + h, w * 0.33, y);
+      g.quadraticCurveTo(w * 0.66, y - h, w, y);
+      g.lineWidth = lw;
+      g.strokeStyle = ink;
+      g.stroke();
     };
   g.translate(0, F.z > 1.15 ? -5 : 0);
   g.scale(F.z, F.z);
   g.lineCap = g.lineJoin = 'round';
   const cheek = e + 21 - (F.z > 1.35 ? 5 : 0),
     cw = 11.5 * (F.blush || 1);
-  both((s) => (ell(s * cheek, 32, cw, cw * 0.62, F.cheek || (m === 9 || m === 1 ? '#ff4f71a6' : '#ff4f717a')), ell(s * cheek - 3, 29.5, 3, 1.8, '#ffffff77')));
+  both((s) => (ell(s * cheek, 32, cw, cw * 0.62, F.cheek || (m === 9 || m === 1 || m === 10 || m === 14 ? '#ff4f71a6' : '#ff4f717a')), ell(s * cheek - 3, 29.5, 3, 1.8, '#ffffff77')));
   // ---- 눈
   if (o?.shade && m !== 7) {
     // 선글라스 스킨을 쓰면 눈은 안 보인다
@@ -869,8 +1120,36 @@ const drawFace = (g, l, o) => {
       line(5.5, s * (e + 11), -13, s * (e - 7), -19);
     });
   else if (m === 7) both((s) => b.star(s * e, 8, 22, 5, 0.46, '#ffdb45', '#c97a00', 5));
-  else if (m === 1) both((s) => arc(s * e, 18, 12.5, Math.PI * 1.08, Math.PI * 1.92, 7.5));
-  else if (m === 4 || o?.b) both((s) => arc(s * e, 6, 12, 0.35, Math.PI - 0.35, 6.5));
+  else if (m === 10)
+    both((s) => {
+      // 끙: 한쪽은 질끈, 한쪽은 가늘게 뜨고 버틴다
+      if (s < 0) curve(8, ink, s * (e + 14), 16, s * (e + 2), 4, s * (e - 12), 14);
+      else {
+        ell(s * e, 11, F.rx + 1, 7.5, ink);
+        ell(s * e - 3, 9, 3.2, 2.6, '#fff');
+        line(6, s * (e - 13), 3, s * (e + 14), 3);
+      }
+      line(6, s * (e + 14), -14, s * (e - 9), -7);
+    });
+  else if (m === 11)
+    both((s) => {
+      // 눈물이 그렁그렁
+      ell(s * e, 12, 14, 15, ink);
+      ell(s * e - 4, 6, 5, 5.5, '#fff');
+      ell(s * e + 4, 19, 6.5, 4.5, '#a9e2ff');
+      line(6, s * (e + 14), -11, s * (e - 8), -20);
+    });
+  else if (m === 12 || m === 13) {
+    both((s) => {
+      const r = m === 12 ? 17 : 15 + s * 2;
+      if (!o?.tiny) ell(s * e, 9, r + 3.5, r + 4.5, ink);
+      ell(s * e, 9, r, r + 1, '#fff');
+      ell(s * e + (m === 13 ? s * 3 : 0), m === 13 ? 6 : 10, 5, 5.5, ink);
+      if (m === 12) line(5, s * (e + 9), -22, s * (e + 14), -31, s * (e - 4), -24, s * (e - 5), -33);
+      else line(5.5, s * (e + 14), -16, s * (e - 7), -24);
+    });
+  } else if (m === 1 || m === 14) both((s) => arc(s * e, 18, 12.5, Math.PI * 1.08, Math.PI * 1.92, 7.5));
+  else if (m === 4 || o?.b === 1) both((s) => arc(s * e, 6, 12, 0.35, Math.PI - 0.35, 6.5));
   else if (m === 8) {
     both((s) => {
       if (!o?.tiny) ell(s * e, 11, 17, 18, ink);
@@ -885,6 +1164,7 @@ const drawFace = (g, l, o) => {
       const x = s * e,
         rx = F.rx * k,
         ry = F.ry * k;
+      if (o?.b === 2 && s > 0) return arc(x, 17, 11, Math.PI * 1.08, Math.PI * 1.92, 7); // 윙크
       if (F.w) {
         // 짙은 과일은 흰자를 두어 작아도 또렷하다
         // 아주 작게 그릴 때는 테두리를 빼서 흰자와 눈동자만 남긴다(테두리가 섞이면 회색으로 뭉갠다)
@@ -898,7 +1178,8 @@ const drawFace = (g, l, o) => {
       else if (F.hl === 'star') b.star(hx + 1, hy + 1, rx * 0.58, 5, 0.5, '#fff6b0');
       else ell(hx, hy, rx * 0.4, ry * 0.36, '#fff');
       if (!o?.tiny) ell(x + rx * 0.3 + lx, 11 + ry * 0.42 + ly, rx * 0.22, rx * 0.22, '#ffffffc0');
-      if (m === 6) ell(x + rx * 0.2 + lx, 11 + ry * 0.3 + ly, rx * 0.34, rx * 0.34, '#fff'); // 기대: 눈이 반짝
+      if (m === 6 && !o?.tiny) b.spark(x + rx * 0.3 + lx, 11 + ry * 0.34 + ly, rx * 0.62, '#fff'); // 기대: 눈이 반짝
+      else if (m === 6 || F.q === 'sparkle') ell(x + rx * 0.24 + lx, 11 + ry * 0.36 + ly, rx * 0.27, rx * 0.27, '#fff');
     });
     if (m === 0 || m === 6) quirk(F, b, line, lx, ly);
     if (m === 3) both((s) => line(6.5, s * (e + 13), -12, s * (e - 9), -20));
@@ -932,28 +1213,55 @@ const drawFace = (g, l, o) => {
     g.lineWidth = 6;
     g.strokeStyle = ink;
     g.stroke();
-    // 땀방울
-    const x = Math.min(54, 75 / F.z),
-      y = -26;
-    g.beginPath();
-    g.moveTo(x + 3, y - 19);
-    g.bezierCurveTo(x + 16, y, x + 14, y + 13, x, y + 13);
-    g.bezierCurveTo(x - 14, y + 13, x - 11, y, x + 3, y - 19);
-    g.closePath();
-    g.lineWidth = 5;
-    g.strokeStyle = '#1f7fc4';
-    g.stroke();
-    g.fillStyle = b.lin(x - 8, y - 12, x + 8, y + 12, '#e2f7ff', '#6cc8ff');
-    g.fill();
-    ell(x - 4, y + 2, 2.8, 4.4, '#fff', 0.3);
+    dropAt(Math.min(54, 75 / F.z), -26, 1); // 땀방울
   } else if (m === 7) openMouth(25, 23);
+  else if (m === 10) {
+    wavy(37, 15, 7);
+    if (!o?.tiny) dropAt(-Math.min(56, 76 / F.z), -20, 0.7);
+  } else if (m === 11) {
+    arc(0, 48, 12, Math.PI * 1.12, Math.PI * 1.88);
+    both((s) => dropAt(s * (e + 7), 41, o?.tiny ? 0.8 : 0.62));
+  } else if (m === 12) ell(0, 42, 8, 11, ink), ell(0, 48, 5, 4, '#ff7a88');
+  else if (m === 13) {
+    g.beginPath();
+    g.ellipse(0, 41, 13, 9, 0, 0, TAU);
+    g.fillStyle = ink;
+    g.fill();
+    ell(0, 45, 7, 3.6, '#ff7a88');
+    dropAt(Math.min(56, 76 / F.z), -24, 0.85);
+  } else if (m === 14) openMouth(25, 20, 1);
   else if (m === 1) openMouth(26, 17);
-  else if (m === 6) ell(0, 34, 9.5, 8, ink), ell(0, 37.5, 5.5, 3.5, '#ff7a88');
+  else if (m === 6) openMouth(28, 11);
   else if (m === 2) ell(0, 37, 8.5, 11.5, ink), ell(0, 42.5, 5, 4, '#ff7a88');
   else if (m === 3) arc(0, 46, 12, Math.PI * 1.15, Math.PI * 1.85);
   else if (m === 4) ell(0, 31, 5.5, 4.5, ink);
   else if (F.q === 'king') ell(0, 42, 7, 4.5, ink);
-  else if (F.mouth === 'open') openMouth(26, 13);
+  else if (F.mouth === 'open') openMouth(26, F.q === 'sparkle' ? 9 : 13);
+  else if (F.mouth === 'laugh') openMouth(25, 17, 1);
+  else if (F.mouth === 'shy') wavy(31, 8.5, 5, 5);
+  else if (F.mouth === 'cheeky') {
+    // 한쪽으로 내민 혀
+    g.save();
+    g.translate(7, 34);
+    g.rotate(-0.35);
+    ell(0, 5, 8.5, 10, ink);
+    ell(0, 5, 6, 7.5, '#ff7a88');
+    g.restore();
+    curve(6.5, ink, -14, 26, 2, 39, 16, 23);
+  } else if (F.mouth === 'side') {
+    // 한쪽 입꼬리를 올린 자신 있는 웃음
+    g.beginPath();
+    g.moveTo(-13, 31);
+    g.quadraticCurveTo(4, 33, 18, 23);
+    g.quadraticCurveTo(17, 44, 1, 42);
+    g.quadraticCurveTo(-9, 41, -13, 31);
+    g.closePath();
+    g.lineWidth = 4;
+    g.strokeStyle = g.fillStyle = ink;
+    g.stroke();
+    g.fill();
+    b.poly([-8, 32.5, 5, 32, 15, 26.5, 14, 32, 4, 37, -6, 36.5], '#fff');
+  }
   else if (F.mouth === 'cat') arc(-7.5, 25, 7.5, 0.1, Math.PI - 0.1, 5.5), arc(7.5, 25, 7.5, 0.1, Math.PI - 0.1, 5.5);
   else if (F.mouth === 'smirk') curve(6.5, ink, -11, 32, 6, 39, 15, 26);
   else if (F.mouth === 'small') arc(0, 26, 7.5, 0.2, Math.PI - 0.2, 5.5);
@@ -973,28 +1281,22 @@ const drawFace = (g, l, o) => {
   }
 };
 /* 얼굴은 선을 여러 번 그려야 해서 비싸다. 표정·눈 방향·화면 크기별로 한 번 그린 그림을 저장해 두고 찍어 쓴다 */
-const faceCache = new Map(),
-  FACE_SIZES = [32, 48, 64, 96, 128, 192, 256, 384];
+const faceCache = new Map();
 let faceBytes = 0;
+/** 화면 크기와 거의 같은 크기로 그려야 또렷하다. 작을수록 촘촘하게 나눈다 */
 const faceSize = (px) => {
-  for (const s of FACE_SIZES) if (s >= px) return s;
-  return 384;
-};
-const wearsShades = (l) => {
-  try {
-    return l <= 10 && prog.skin === 3;
-  } catch {
-    return false; // 아직 기록을 읽기 전
-  }
+  const s = px < 64 ? 8 : px < 160 ? 16 : 32;
+  return Math.max(24, Math.min(736, Math.ceil(px / s) * s));
 };
 function faceImage(l, o, px) {
   const m = o?.m || 0,
-    b = o?.b ? 1 : 0,
-    lx = Math.round((o?.lx || 0) / 2.5) * 2.5,
-    ly = Math.round((o?.ly || 0) / 2.5) * 2.5,
-    size = faceSize(px * 0.9),
-    shade = wearsShades(l),
-    key = ((((l * 10 + m) * 2 + b) * 2 + (shade ? 1 : 0)) * 1024 + size) * 256 + (lx / 2.5 + 8) * 16 + ly / 2.5 + 8;
+    b = +(o?.b || 0),
+    // 눈 방향은 아홉 가지면 충분하다. 더 잘게 나누면 눈을 굴릴 때마다 얼굴을 새로 그리느라 느려진다
+    lx = Math.round((o?.lx || 0) / 4) * 4,
+    ly = Math.round((o?.ly || 0) / 4) * 4,
+    size = faceSize(px),
+    shade = l <= 10 && skinNow() === 3,
+    key = ((((l * 16 + m) * 3 + b) * 2 + (shade ? 1 : 0)) * 1024 + size) * 256 + (lx / 4 + 8) * 16 + ly / 4 + 8;
   let c = faceCache.get(key);
   if (!c) {
     // 24MB까지만 담고, 넘치면 먼저 담은 것부터 버린다
@@ -1003,19 +1305,27 @@ function faceImage(l, o, px) {
       faceBytes -= v.width * v.height * 4;
       faceCache.delete(k);
     }
+    // 얼굴이 있는 가운데만 담는다(빈 곳까지 찍으면 그만큼 느리다)
     c = document.createElement('canvas');
-    c.width = c.height = size;
-    faceBytes += size * size * 4;
+    c.width = size;
+    c.height = Math.round(size * FACE_RATIO);
+    faceBytes += c.width * c.height * 4;
     const g = c.getContext('2d');
-    g.scale(size / 200, size / 200);
-    g.translate(100, 100);
-    drawFace(g, l, { m, b, lx, ly, shade, tiny: size <= 64 });
+    g.scale(size / 180, size / 180);
+    g.translate(90, 75);
+    drawFace(g, l, { m, b, lx, ly, shade, tiny: size <= 60 });
     faceCache.set(key, c);
   }
   return c;
 }
+const FACE_RATIO = 150 / 180;
+const hasFace = (l) => l < SEED || l >= RAIN;
+/**
+ * 과일 한 개. o: m 표정, b 깜박임, lx·ly 눈 방향, s·n 찌그러짐과 그 방향, w 잎이 늦게 따라오는 각도,
+ * k 화면 배율(알면 넘긴다), pic 미리 합쳐 둔 그림(가만히 있는 과일), bare 얼굴 없이
+ */
 const drawFruit = (g, l, x, y, r, a = 0, o) => {
-  const k = (r * SPRITE_HALF) / 100;
+  if (!ART[l]) l = 0;
   g.save();
   g.translate(x, y);
   if (o?.s) {
@@ -1024,16 +1334,17 @@ const drawFruit = (g, l, x, y, r, a = 0, o) => {
     g.scale(1 - o.s, 1 + 0.6 * o.s);
     g.rotate(-o.n);
   }
-  g.rotate(a);
-  g.drawImage(spriteOf(l), -k, -k, k * 2, k * 2);
-  if (l < SEED || l >= RAIN) {
-    const t = g.getTransform(),
-      px = 2 * r * Math.hypot(t.a, t.b); // 화면에서 과일 지름(픽셀)
-    // 얼굴이 있는 가운데만 찍는다(빈 곳까지 찍으면 그만큼 느리다)
-    const f = faceImage(l, o, px),
-      n = f.width;
-    g.drawImage(f, n * 0.05, n * 0.125, n * 0.9, n * 0.75, -r * 0.9, -r * 0.75, r * 1.8, r * 1.5);
+  let k = o?.k;
+  if (!k) {
+    const t = g.getTransform();
+    k = Math.hypot(t.a, t.b);
   }
+  if (o?.pic) {
+    const h = (o.pic.half * r) / o.pic.r;
+    g.drawImage(o.pic.c, -h, -h, h * 2, h * 2);
+    if (a) g.rotate(a);
+  } else drawLayers(g, l, r, a, o?.w || 0, r * 2.6 * k);
+  if (hasFace(l) && !o?.bare) g.drawImage(faceImage(l, o, 1.8 * r * k), -r * 0.9, -r * 0.75, r * 1.8, r * 1.5);
   g.restore();
 };
 /** 아이콘 아래에 깔리는 부드러운 그림자 */
@@ -1048,10 +1359,14 @@ const iconShadow = (g, w, y = 0.89, rx = 0.27) => {
   g.fillRect(-w / 2, -w / 2, w, w);
   g.restore();
 };
+/** 아이콘이 화면에서 차지하는 크기(CSS px). 아직 숨어 있는 화면이면 스타일에 적힌 크기를 읽는다 */
+const iconSize = (c) => {
+  if (c.clientWidth) return c.clientWidth;
+  const w = c.isConnected ? getComputedStyle(c).width : '';
+  return /^[\d.]+px$/.test(w) && parseFloat(w) > 8 ? parseFloat(w) : 60;
+};
 const drawIcon = (c, l, o) => {
-  const n = c.clientWidth || 60,
-    d = Math.min(3, devicePixelRatio || 1);
-  c.width = c.height = n * d;
+  c.width = c.height = Math.round(iconSize(c) * (perf.low ? 2 : Math.max(2, Math.min(3, devicePixelRatio || 1))));
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
   if (l != null) {

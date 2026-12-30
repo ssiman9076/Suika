@@ -88,7 +88,7 @@ with Env() as E:
     after=[A.evaluate("peerLink.status(match.guest)"),A.evaluate("game.done"),B.evaluate("game.done")]
     rec(8,'인터넷 연결이 끊겼다가 복구되기',mid[0] and after[0]=='direct' and not after[1] and not after[2],f'끊긴 동안 안내 표시 {mid}, 복구 후 연결 {after[0]}, 게임 계속 진행')
     # 7 상대가 나가기
-    B.click('#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='이겼어요!','방장 화면: '+A.inner_text('#eS'))
+    B.click('#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='상대가 나가서 끝났어요' and '부전승' in A.inner_text('#eS'),'방장 화면: '+A.inner_text('#eS'))
     A.context.close();B.context.close()
     # 13 친구도 과일 친구를 고르고 준비해야 시작
     A,B=room(E)
