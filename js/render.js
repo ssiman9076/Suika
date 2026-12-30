@@ -127,7 +127,7 @@ const artOfFruit = (f, now) => {
 function feel(b, f, S, A, v, now) {
   const top = f.y - f.r;
   if (b.won) return [20, now - A.deadAt > S.k * 0.5 ? 14 : 1, 9];
-  if (b.dead) {
+  if (b.dead || b.lost) {
     // 한꺼번에 울지 않고 하나씩 시무룩해지다가, 절반쯤은 눈물을 보인다
     const q = now - A.deadAt - S.k * 0.7;
     return q < 0 ? [20, 12, 0] : [20, q > 0.7 && S.k < 0.6 ? 11 : 3, 0];
@@ -167,7 +167,7 @@ function weighFruits(b, A) {
       S = FRUIT_ART.get(f);
     if (S) {
       S.load = own / mass(f);
-      S.press = S.load > (S.press ? 1.4 : 2) && f.still > 0.3 ? 1 : 0; // 경계에서 표정이 깜박이지 않게 여유를 둔다
+      S.press = S.load > (S.press ? 2.4 : 3.2) && f.still > 0.3 ? 1 : 0; // 경계에서 표정이 깜박이지 않게 여유를 둔다
     }
     if (!U) continue;
     const onFloor = b.H - f.y - f.r < 3 ? 0.25 : 1; // 바닥에 닿은 과일은 대부분을 바닥이 받친다
@@ -198,8 +198,8 @@ function liveFruits(b, A) {
   A.at = now;
   A.dt = dt;
   A.n++;
-  if ((b.dead || b.won) && !A.deadAt) A.deadAt = now;
-  if (!b.dead && !b.won) A.deadAt = 0;
+  if ((b.dead || b.won || b.lost) && !A.deadAt) A.deadAt = now;
+  if (!b.dead && !b.won && !b.lost) A.deadAt = 0;
   if (A.fs !== b.fs && b.frozen) {
     // 구경하는 판은 과일 객체가 매번 새로 온다. 번호로 이어 줘야 표정과 눈 깜박임이 끊기지 않는다
     const old = new Map(A.fs?.map((f) => [f.id, f]));

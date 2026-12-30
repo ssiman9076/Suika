@@ -550,6 +550,11 @@ function finishGame(w, why, final = false) {
   if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
   game.me.frozen = game.me.closed = true;
   if (game.op) game.op.frozen = game.op.closed = true;
+  if (game.mode !== 'solo' && w < 2) {
+    // 이긴 판은 폴짝폴짝, 진 판은 하나씩 시무룩
+    game.me[w ? 'lost' : 'won'] = true;
+    if (game.op) game.op[w ? 'won' : 'lost'] = true;
+  }
   const m = game.mode,
     n = game.names,
     score = game.me.score,
@@ -856,7 +861,7 @@ function drawHero(dt) {
     }
     hero.hop = Math.max(0, hero.hop - dt * 1.9);
   }
-  const d = Math.min(2, devicePixelRatio || 1),
+  const d = Math.min(perf.low ? 1.5 : 3, devicePixelRatio || 1),
     w = Math.round(c.clientWidth * d),
     h = Math.round(c.clientHeight * d);
   if (c.width !== w || c.height !== h) (c.width = w), (c.height = h), (hero.key = '');

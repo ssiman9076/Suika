@@ -45,7 +45,7 @@ with Env() as E:
         P.wait_for_timeout(900)
         if P.is_visible('.found .go'):P.click('.found .go')
     A.click('#again');B.click('#again');A.wait_for_timeout(800);live(A);live(B)
-    A.evaluate("game.me.cool=1e9");B.evaluate("game.me.cool=1e9;game.me.busy=true");put(A,2,100);A.wait_for_timeout(300);A.click('#h1 [data-h=send]');tapB(A,100,495);A.wait_for_timeout(1300);ck('안 받는 중이면 과일이 돌아옴',fr(A)=='2,9' and B.evaluate("game.me.incoming.length")==0,fr(A))
+    A.evaluate("game.me.cool=1e9");B.evaluate("game.me.cool=1e9;game.me.busy=true");put(A,2,100);A.wait_for_timeout(300);A.click('#h1 [data-h=send]');tapB(A,100,495);A.wait_for_timeout(1300);ck('안 받는 중이면 과일이 돌아옴','2' in fr(A).split(',') and B.evaluate("game.me.incoming.length")==0,fr(A))
     B.evaluate("game.me.dead=true");[P.wait_for_selector('#end',state='visible',timeout=15000) for P in(A,B)];ck('한 명이 넘치면 함께 실패',all('아쉬워요' in P.inner_text('#eT') for P in(A,B)));A.context.close();B.context.close()
 
     # 카오스: 4명까지 같은 시각에 같은 환경

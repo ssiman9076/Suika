@@ -222,7 +222,7 @@ function applySkin(k) {
   stonePics.clear();
 }
 /* ---------- 꾸미기: 계절 배경 ---------- */
-const THEMES = { auto: '계절 따라', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', love: '하트' };
+const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트' };
 const themeOpen = (k) => k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0; // 하트는 친구와 한 번이라도 대전하면 열린다
 const themeNow = () => {
   if (prog.theme !== 'auto') return prog.theme;
@@ -231,7 +231,7 @@ const themeNow = () => {
 };
 
 /* ---------- 도감 화면 ---------- */
-const DEX = ['늘 졸린 막내. 굴러다니며 낮잠 잘 곳을 찾아요.', '속눈썹이 자랑인 멋쟁이. 둘이 붙어 있는 걸 좋아해요.', '주근깨가 매력인 웃음보. 콤보가 이어지면 신나요.', '한쪽 눈썹을 올리는 자신만만한 친구예요.', '장난꾸러기. 혀를 내밀고 상대를 놀려요.', '말수는 적지만 믿음직한 친구예요.', '덧니가 귀여운 개구쟁이예요.', '부끄러움이 많아서 볼이 늘 발그레해요.', '안경 쓴 척척박사. 다음 과일을 다 알고 있대요.', '고양이를 닮은 새침데기. 사실은 다정해요.', '모두가 되고 싶어 하는 늠름한 대장이에요.'];
+const DEX = ['눈이 반짝이는 통통한 막내예요.', '속눈썹이 자랑인 멋쟁이. 둘이 붙어 있는 걸 좋아해요.', '수줍음이 많아서 눈이 마주치면 살짝 피해요.', '느긋하고 차분한 신비주의자예요.', '기운이 넘쳐서 가장 높이 폴짝 뛰어요.', '말수는 적지만 믿음직한 친구예요.', '자신만만해요. 가끔 윙크도 해요.', '부끄러움이 많아서 볼이 늘 발그레해요.', '안경 쓴 척척박사. 다음 과일을 다 알고 있대요.', '느리고 포근해요. 곁에 있으면 마음이 놓여요.', '모두가 되고 싶어 하는 늠름한 대장이에요.'];
 let dexTab = 'fruit';
 function openDex(tab = dexTab) {
   dexTab = tab;
@@ -257,7 +257,7 @@ function openDex(tab = dexTab) {
     const lock = (id) => ACH.find((a) => a[0] === id)?.[1];
     el.innerHTML = `<h2>과일 스킨</h2><div class="opts">${SKINS.map(([n, id], i) => `<button data-s="${i}" aria-pressed="${prog.skin === i}"${skinOpen(i) ? '' : ' disabled'}>${n}${skinOpen(i) ? '' : `<small>업적 "${lock(id)}"</small>`}</button>`).join('')}</div><canvas id="dxP"></canvas><h2>배경</h2><div class="opts">${Object.entries(THEMES).map(([k, n]) => `<button data-b="${k}" aria-pressed="${prog.theme === k}"${themeOpen(k) ? '' : ' disabled'}>${n}${themeOpen(k) ? '' : '<small>친구와 대전하면 열려요</small>'}</button>`).join('')}</div>`;
     const c = $('dxP'),
-      d = Math.min(2, devicePixelRatio || 1);
+      d = Math.min(3, devicePixelRatio || 1);
     c.width = c.clientWidth * d;
     c.height = c.clientHeight * d;
     const g = c.getContext('2d'),

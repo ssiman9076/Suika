@@ -298,13 +298,16 @@ function paintNight(K, W, H, moon, tints = ['#25285c', '#454081', '#5a5695']) {
 }
 /** 시간대의 빛: 아침은 복숭아빛, 해 질 녘은 주황빛, 밤은 라벤더빛이 아주 옅게 */
 function paintHour(K, W, H, part) {
-  const t = [['#ffc9b0', '#fff0c0', 0.2], null, ['#ff9a6a', '#ffd08a', 0.26], ['#8f8fe0', '#c9b8f0', 0.24]][part];
+  const t = [['#ffd0a8', '#ffe9b0', 0.4], null, ['#ff8f5a', '#ffc27a', 0.55], ['#8f8fe0', '#c9b8f0', 0.24]][part];
   if (!t) return;
   const { g } = K;
+  // 그냥 덮으면 푸른 하늘과 섞여 회색이 되므로, 아침과 저녁은 원래 색을 살리는 섞기를 쓴다
+  if (part !== 3) g.globalCompositeOperation = 'soft-light';
   g.globalAlpha = t[2];
   g.fillStyle = K.grad(0, H, t[0], t[1]);
   g.fillRect(0, 0, W, H);
   g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
 }
 
 /* ---------- 화면 전체 배경 ---------- */
@@ -547,7 +550,8 @@ function buildAmbient(W, H, q, th, P, dark) {
   if (W > 700) cloud(0.36, 0.2, 1.1, 4, 0.9), cloud(0.68, 0.32, 0.7, 2.6, 0.8);
   // 오른쪽 위에서 드리운 가까운 가지: 바람에 살짝 흔들린다
   const z = Math.max(0.9, Math.min(1.6, W / 420));
-  list.push({
+  // 겨울의 마른 가지는 단추 뒤에서 지저분해 보여 뺀다
+  if (!P.snow) list.push({
     ...piece(190 * z, 150 * z, q, (g) => {
       g.scale(z, z);
       g.lineCap = 'round';

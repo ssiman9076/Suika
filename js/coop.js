@@ -76,7 +76,9 @@ function startCoop(kind, net, o = {}) {
     b.onMelon = () => OPT.fx && confetti();
   }
   if (op) for (const [p, q] of [[me, op], [op, me]]) p.onTx = (tx) => p.handleAck(q.handleTx(tx));
+  $('rope').hidden = $('netBox').hidden = true; // 앞서 한 대전의 줄다리기와 연결 표시가 남지 않게
   for (const i of [1, 2]) $('t' + i).dataset.k = '';
+  for (const i of [0, 1]) $('gn' + i).parentNode.querySelector('i').textContent = '';
   $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = $('rivals').hidden = $('watch').hidden = $('ranks').hidden = true;
   $('net').hidden = $('netMsg').hidden = true;
   $('opp').classList.remove('fv');
@@ -497,6 +499,8 @@ function finishCoop(ph, why = '') {
   store.set('suika-play', null);
   if (g.net === 'online' && match.host) sendState({ pl: null });
   const win = ph === 'win';
+  if (win) g.me.won = true;
+  if (win && g.op) g.op.won = true;
   let open = null,
     got = 0;
   // 함께 만든 가장 큰 과일은 성공하지 못한 판에서도 남긴다
