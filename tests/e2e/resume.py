@@ -86,6 +86,22 @@ def tabs(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
     A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);B.reload();ok(B);A.reload();ok(A);ok(B);ck('같은 브라우저 탭 두 개: 둘 다 새로고침해도 역할과 이름이 섞이지 않음',A.evaluate("match.host") and not B.evaluate("match.host") and n==[P.evaluate('myNick()') for P in(A,B)] and n[0]!=n[1],n)
 @test
+def omok(E):
+    L="(mini?.live&&!mini.done&&!match.gone&&!(mini.holdTo>Date.now()))";G="JSON.stringify(mini.log)"
+    A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');link=A.inner_text('#link');A.click('#wGs [data-g=omok]')
+    B=E.page(h=844);B.goto(link);B.wait_for_selector('#wRdy:visible',timeout=25000);B.click('#wRdy');A.wait_for_function("!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
+    for P in(A,B):P.wait_for_function(L,timeout=25000)
+    def turn():
+        # 지금 차례인 사람이 다음 빈자리에 둔다
+        n=A.evaluate("mini.log.length");c=[[6,6],[7,6],[6,8],[8,6],[4,4],[9,9],[2,2],[10,3]][n]
+        for P in(A,B):
+            if P.evaluate("omokMine()>=0"):P.evaluate(f"omokPut({c[1]}*13+{c[0]},mini.my);0");break
+        for P in(A,B):P.wait_for_function(f"mini.log.length=={n+1}",timeout=8000)
+    turn();turn();turn()
+    for n,Rs in(('친구',[B]),('방장',[A]),('둘 다',[A,B])):
+        a=A.evaluate(G);s=time.time();[P.reload() for P in Rs];[P.wait_for_function(L,timeout=45000) for P in(A,B)];ck('오목: '+n+' 새로고침',A.evaluate(G)==a==B.evaluate(G) and A.evaluate("match.host"),f'{time.time()-s:.1f}초');turn()
+    a=A.evaluate(G);A.close();s=time.time();B.wait_for_function("match.host",timeout=40000);ck('오목: 방장이 사라지면 이어받음',B.evaluate(G)==a and not B.evaluate("mini.done"),f'{time.time()-s:.1f}초')
+@test
 def split(E):
     A,(B,)=room(E,'coop');A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1500)
     A.context.set_offline(True);A.evaluate("[...peerLink.conns].forEach(c=>c.close?.())");B.wait_for_function("match.host",timeout=40000);A.wait_for_timeout(1500);A.context.set_offline(False);A.evaluate("dispatchEvent(new Event('online'))");A.wait_for_function("!match.host",timeout=40000);ok(A,60);ok(B,30);ck('방장이 둘이 되면 옛 방장이 친구로 내려감',B.evaluate("match.host") and A.evaluate("game.co.turn.n")==B.evaluate("game.co.turn.n"))

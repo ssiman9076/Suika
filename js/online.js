@@ -847,7 +847,8 @@ function waitDraw(msg) {
   if (co) drawMissions($('wMis'));
   for (const b of $('wMis').querySelectorAll('button')) b.disabled = !host;
   // 두 명 전용이거나 새 놀이인데 친구 앱이 옛 버전이면 시작할 수 없다
-  const stop = host ? startBlock(gm) : '';
+  const hp = !host && findPeer(match.to)?.presence,
+    stop = host ? startBlock(gm) : hp && MODES[gm].neo && !(hp.ver >= PROTO) ? '방장의 앱이 옛 버전이에요. 방장에게 새로고침해 달라고 하거나 클래식을 골라 달라고 해 주세요' : '';
   for (let i = 0; i < PARTY_MAX; i++) {
     const q = seats[i];
     $('d' + i).classList.toggle('off', !q);
@@ -876,6 +877,7 @@ function waitDraw(msg) {
   $('wGo').disabled = !ready || !!stop;
   $('wGo').textContent = !ok || ready ? (ready > 1 ? `${ready + 1}명이서 시작하기` : '시작하기') : '친구가 준비하는 중이에요';
   $('wRdy').hidden = host || !ok;
+  $('wRdy').disabled = !host && !!stop && !peerLink.mine.rdy;
   $('wRdy').textContent = peerLink.mine.rdy ? '준비 취소' : '준비 완료';
   $('wRdy').classList.toggle('on', !!peerLink.mine.rdy);
   $('wSub').textContent =
@@ -936,6 +938,7 @@ $('wGs').onclick = (e) => {
   waitDraw();
 };
 $('wRdy').onclick = () => {
+  if ($('wRdy').disabled) return;
   sendState({ rdy: !peerLink.mine.rdy, ch: myChar });
   sfx('click');
   waitDraw();
