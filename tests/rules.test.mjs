@@ -362,3 +362,14 @@ test('연구소: 대전에서도 수박이 판에 남아 황금수박을 만들 
   assert.equal(b.labConfirm().id, 'gold');
   assert.equal(b.sent - sent, 8);
 });
+
+test('자두 방패끼리: 같은 방해가 끝없이 오가지 않고 한 번 되돌린 뒤 사라진다', () => {
+  const G2 = loadGame(), a = new G2.Board(360, 520, 1, { ch: 2, rule: 'pang', side: 'a' }), b = new G2.Board(360, 520, 1, { ch: 2, rule: 'pang', side: 'b' });
+  let n = 0;
+  a.shield = b.shield = 6;
+  a.onSend = (t) => (n++, b.suffer(t));
+  b.onSend = (t) => (n++, a.suffer(t));
+  a.onAtk = (k) => (n++, b.recv(k)), b.onAtk = (k) => (n++, a.recv(k));
+  for (const t of [3, 6, 9, 10]) a.suffer(t);
+  assert.ok(n > 0 && n < 20, String(n));
+});

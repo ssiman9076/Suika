@@ -29,7 +29,7 @@ for (const rule of [...new Set(rows.map((r) => r.rule))])
         rate[c] = w;
         console.log(`| ${n} | ${q.length} | ${pc(w)}% | ${pc(lo)}–${pc(hi)} | ${m('t').toFixed(0)}초 | ${med(q.map((p) => p.t)).toFixed(0)}초 | ${m('score').toFixed(0)} | ${m('combo').toFixed(1)} | ${m('sp').toFixed(1)} | ${m('sent').toFixed(0)} | ${m('block').toFixed(1)} | ${m('counter').toFixed(1)} | ${pc(avg(l.map((p) => p.w)))}% (${l.length}) |`);
       });
-      console.log('\n가로 캐릭터가 세로 캐릭터를 이긴 비율(%)\n| | ' + N.join(' | ') + ' |\n|---' + '|---'.repeat(8) + '|');
+      console.log('\n왼쪽 캐릭터가 위쪽 캐릭터를 이긴 비율(%)\n| | ' + N.join(' | ') + ' |\n|---' + '|---'.repeat(8) + '|');
       M.forEach((r, a) => console.log(`| ${N[a]} | ${r.map((v) => (v == null ? '·' : Math.round(v * 100))).join(' | ')} |`));
       const pairs = []; M.forEach((r, a) => r.forEach((v, b) => b > a && v != null && pairs.push([v, a, b])));
       const per = R.length / pairs.length; pairs.sort((p, q) => Math.abs(q[0] - 0.5) - Math.abs(p[0] - 0.5));

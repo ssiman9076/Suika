@@ -410,6 +410,9 @@ class Board {
     if (this.dead) return;
     // 자두 방패: 방해를 그대로 되돌려 보낸다
     if (this.shield > 0 && t >= 3 && t <= 10) {
+      // 둘 다 방패를 켰을 때 같은 방해가 끝없이 오가지 않게, 방금 되돌린 것이 다시 오면 여기서 없어진다
+      if (this.t - (this.bounceAt?.[t] ?? -9) < 1.5) return;
+      (this.bounceAt ||= {})[t] = this.t;
       this.label(this.W / 2, this.line + 60, '반사!');
       this.snd && sfx('shield');
       if (t === 6) {
@@ -532,7 +535,7 @@ class Board {
       if (cut) this.label(this.W / 2, this.line + 60, `철벽! 씨앗 ${cut}개 막음`);
       n -= cut;
     }
-    if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed * BALANCE.spRate[this.ch]);
+    if (this.ch >= 0) this.sp = Math.min(100, this.sp + n * BALANCE.spPerSeed * (this.spRate || BALANCE.spRate)[this.ch]);
     if (!this.pend) this.pt = 0;
     this.pend = Math.min(BALANCE.maxPending, this.pend + n);
     this.snd && sfx('hit', { vol: 0.45, rate: 1.4 });
@@ -613,7 +616,7 @@ class Board {
     n = l === 10 ? 8 : Math.min(BALANCE.maxPerMerge, n);
     if (this.solo || this.peace) n = 0;
     if (this.ch >= 0 && !this.solo)
-      this.sp = Math.min(100, this.sp + (BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3)) * BALANCE.spRate[this.ch]);
+      this.sp = Math.min(100, this.sp + (BALANCE.spPerMerge + BALANCE.spPerSize * Math.max(0, L - 3)) * (this.spRate || BALANCE.spRate)[this.ch]);
     // 대전 특혜: 멜론과 수박은 만들기 어려운 만큼 크게 보상한다
     if (!this.solo && L === 9) {
       n = this.fever > 0 ? BALANCE.melonFever : BALANCE.melonAttack;

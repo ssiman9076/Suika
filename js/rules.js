@@ -7,7 +7,7 @@
  */
 const RULES = {
   classic: { name: '클래식', sub: '처음부터 있던 규칙 그대로' },
-  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true },
+  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true, spRate: [0.81, 1.2, 1, 0.88, 0.9, 1.13, 1.85, 0.39] },
   chaos: { name: '카오스', sub: '빙판, 태풍, 화산이 번갈아 와요', env: true },
   lab: { name: '연구소', sub: '두 과일을 조합해 새 과일 발견', lab: true, keepMelon: true },
   coop: { name: '협동', sub: '한 팀이 되어 미션을 깨요', keepMelon: true },
@@ -31,7 +31,7 @@ const SKILLS = {
   13: { key: 'split', name: '과일 분열', desc: '과일 하나를 한 단계 작은 과일 둘로 나눠요', pick: ['me'], min: 1, max: 7, cool: 4, guard: 0, warn: 0, time: 8, ask: ['나눌 과일을 눌러요'] },
   14: { key: 'move', name: '자리 바꾸기', desc: '내 판의 두 과일 자리를 서로 바꿔요', pick: ['me', 'me'], min: 0, max: 9, cool: 4, guard: 0, warn: 0, time: 10, ask: ['첫 번째 과일을 눌러요', '자리를 바꿀 과일을 눌러요'] },
 };
-const PANG_POOL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 11, 11, 12, 13, 14, 14];
+const PANG_POOL = [0, 1, 2, 3, 4, 4, 5, 5, 6, 7, 8, 9, 9, 10, 10, 10, 11, 11, 12, 13, 14];
 const TX_WAIT = 12; // 이 시간(초) 동안 답이 없으면 취소를 요청한다
 const WHY_NOT = { over: '이미 끝난 판이에요', guard: '친구가 보호받는 중이에요', gone: '그 과일은 벌써 사라졌어요', full: '친구에게 배달이 밀려 있어요', busy: '친구가 지금은 받을 수 없대요', late: '연결이 늦어 취소했어요' };
 
@@ -42,6 +42,7 @@ Object.assign(Board.prototype, {
     this.skills = !!R.skills;
     this.soft = !!R.soft;
     this.keepMelon = !!R.keepMelon;
+    this.spRate = R.spRate || BALANCE.spRate; // 필살 게이지가 차는 빠르기(과일 친구마다)
     this.isLab = !!R.lab;
     this.sel = null; // 고르는 중인 스킬
     this.incoming = []; // 곧 도착할 과일 {l, x, left, from}
