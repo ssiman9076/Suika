@@ -393,7 +393,7 @@ const peerLink = {
   join(code) {
     this.tries = 0;
     this.want = code;
-    this.rt = setTimeout(() => this.knock?.(), 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
+    this.rt = setTimeout(() => this.knock?.(), tab.get('fp-via') === 'relay' ? 200 : 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
     const dial = (p) => {
       if (this.peer !== p || match.to) return;
       this.tries++;
@@ -445,6 +445,7 @@ addEventListener('pagehide', () => {
   if (!peerLink.peer || !(match.host || match.to)) return;
   // 새로고침이나 앱 전환일 수 있으므로 '나갔다'가 아니라 '잠깐 자리를 비웠다'고 알린다. 나가기 단추만 진짜로 나간 것이다
   savePlay(true);
+  if (match.to) tab.set('fp-via', peerLink.status(match.to)); // 중계로 하던 중이었으면 돌아올 때 바로 중계부터
   sendState({ aw: 1 });
   for (const c of peerLink.conns) if (c.put) {
     c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
@@ -583,6 +584,7 @@ const clean = {
   pw: null,
   tg: null,
   aw: null,
+  rj: null,
   who: null,
   g: null,
   s: null,
@@ -795,6 +797,7 @@ function joinRoom(id) {
     who: match.who,
     nick: myNick(),
     m: 'join',
+    rj: match.back && !match.back.lobby ? 1 : null, // 하던 판으로 돌아가는 중: 방장이 옛 연결의 끊김을 기다리지 않고 바로 자리를 넘긴다
     ver: PROTO,
     nv: NETV,
     fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
@@ -1011,6 +1014,7 @@ function onPeers(ps) {
   const myId = peerLink.id;
   if (match.host) {
     welcomeBack(ps, myId);
+    ps = roomPeers; // 자리를 넘겨준 옛 주소는 빠져 있다
     for (const id of match.guests) {
       const o = findPeer(id);
       if (o?.presence.aw) match.lostAt[id] ||= Date.now(); // 잠깐 나감: 돌아올 때까지 기다린다

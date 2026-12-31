@@ -244,6 +244,7 @@ function resumeGuest(p, seats) {
   if (k < 0) return;
   Object.assign(match, { seats, seat: k, marks: p.wm || [] });
   resumePlay({ ...b, seat: k });
+  sendState({ rj: null });
 }
 /** 상대가 없는 동안과 돌아온 직후 3초는 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
 function holdOnline(now) {
@@ -342,7 +343,7 @@ function welcomeBack(ps, myId) {
     const k = match.marks.indexOf(ticketMark(o.presence.who)),
       old = match.seats[k]?.id;
     if (k < 0 || !old || old === myId) continue;
-    if (findPeer(old) && !match.lostAt[old]) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
+    if (findPeer(old) && !match.lostAt[old] && !o.presence.rj) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
     for (const c of [...peerLink.conns])
       if (c.peer === old) {
         peerLink.conns.delete(c);
