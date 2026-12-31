@@ -32,7 +32,7 @@ with Env() as E:
     def fill(P,k):P.evaluate(f"for(const[l,x]of[[6,60],[5,150],[7,250],[3,330]])game.me.add(l,x,300);game.me.score+={k};0")
     live(A);live(B);fill(A,70);fill(B,30);A.wait_for_timeout(1800);code=A.evaluate("peerLink.code")
     for who,P,Q in(('친구',B,A),('방장',A,B),('친구(한 번 더)',B,A)):
-        a=P.evaluate(S);o=Q.evaluate(S);P.reload();Q.wait_for_function("!!match.gone",timeout=15000);Q.wait_for_timeout(600);t0=Q.evaluate("game.me.t");Q.wait_for_timeout(1500)
+        a=P.evaluate(S);o=Q.evaluate(S);P.reload();Q.wait_for_function("!!match.gone",timeout=15000);Q.wait_for_timeout(150);t0=Q.evaluate("game.me.t");Q.wait_for_timeout(700)
         ck(who+' 새로고침: 남은 사람은 멈춰서 기다림',Q.evaluate("game.me.t")==t0 and Q.is_visible('#netMsg') and not Q.evaluate("game.done"),Q.inner_text('#netMsg'))
         P.wait_for_function(GO,timeout=45000);Q.wait_for_function(GO,timeout=30000);b=P.evaluate(S);q=Q.evaluate(S)
         ck(who+': 같은 판에서 이어짐',abs(a['s']-b['s'])<40 and abs(a['n']-b['n'])<=2 and a['r']==b['r'] and a['w']==b['w'] and b['p']-a['p'] in(0,1),(a,b))

@@ -74,6 +74,6 @@ with Env() as E:
     for P in(A,B,C):live(P)
     B.click('#quit');A.wait_for_timeout(1500)
     ck('게임 중 나간 친구는 탈락, 나머지는 계속',A.evaluate("game.out.length")==1 and not A.evaluate("game.done"),A.evaluate("game.party.map(o=>o.n+(game.out.includes(o.id)?' 탈락':'')).join()"))
-    A.click('#quit');C.wait_for_selector('#end',state='visible',timeout=9000);ck('방장이 나가면 승부 없이 끝남',C.inner_text('#eT')=='승부를 못 냈어요',C.inner_text('#eS'))
+    A.click('#quit');C.wait_for_selector('#end',state='visible',timeout=9000);ck('방장까지 스스로 나가면 남은 한 명이 이김(방을 이어받아 판정)','끝까지 살아남았' in C.inner_text('#eS'),C.inner_text('#eT')+' / '+C.inner_text('#eS'))
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

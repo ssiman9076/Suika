@@ -26,11 +26,11 @@ function lookX(G, b, noise, K) {
   plans.sort((p, q) => q.v - p.v);
   const top = [];
   for (const p of plans) if (top.length < K && !top.some((q) => Math.abs(q.x - p.x) < 14)) top.push(p);
-  const now = b.save();
+  const now = JSON.stringify(b.save()); // 글자로 바꿔 복사한다. 그냥 넘기면 만든 과일 수(made)를 진짜 판과 함께 쓰게 된다
   let bx = top[0].x, bv = -1e9;
   for (const p of top) {
     const c = new Board(b.W, b.H, 1, { solo: true, rule: 'coop', noItems: true, side: b.side });
-    c.load(now);
+    c.load(JSON.parse(now));
     c.aim(p.x);
     c.drop();
     const m0 = c.merges, s0 = c.made.reduce((s, n, L) => s + n * L, 0), R0 = c.rescue, M0 = c.maxCombo = 0;

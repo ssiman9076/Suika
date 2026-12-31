@@ -728,7 +728,7 @@ function dropNow(b) {
   if (!c?.turn) return void b.drop();
   if (!coopMine() || game.done || !game.live) return;
   if (game.net === 'online' && !match.host) {
-    if (b.cool <= 0) c.sent = { n: c.turn.n, a: Math.round(b.x), d: +b.x.toFixed(1) }; // 방장이 받아 줄 때까지 같은 번호로 계속 보낸다
+    c.sent = { n: c.turn.n, a: Math.round(b.x), d: +b.x.toFixed(1) }; // 방장이 받아 줄 때까지 같은 번호로 계속 보낸다
   } else coopDrop(c.turn.who, c.turn.n, b.x);
 }
 const heldKeys = new Set();
