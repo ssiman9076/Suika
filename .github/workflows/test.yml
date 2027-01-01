@@ -27,9 +27,9 @@ jobs:
         set:
           - boot upgrade keep rescue install
           - relay quick league net login friends
-          - ui sizes
+          - ui sizes axe
           - pang party lab
-          - coop five resume
+          - coop five resume soak
           - dare fest pals omok extra
     steps:
       - uses: actions/checkout@v4

@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=5b1c49ef5e">
+<link rel="stylesheet" href="css/style.css?h=dfa6c7bcc8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v29">
-<meta name="fp-stamp" content="a6cb599e36">
+<meta name="fp-stamp" content="d682977206">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -63,9 +63,9 @@
 <div id="topEdge" aria-hidden="true"></div><script>try{document.getElementById("topEdge").style.backgroundColor=localStorage.getItem("fp-edge")||""}catch(e){}</script>
 <canvas id="scene" aria-hidden="true"></canvas>
 <main id="home" data-tab="home">
-  <div class="hd"><button class="chip" id="chip" aria-label="내 프로필"><canvas id="chipC"></canvas><span><b id="chipN"></b><small id="chipL"></small><u><s id="chipX"></s></u></span></button><div class="hdr"><button id="mHelp" class="rb_" aria-label="놀이 방법"><b>?</b></button><button id="gear" class="rb_" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.500h3.400l.5 2.7 1.7.7 2.3-1.6 2.4 2.4-1.6 2.3.7 1.7 2.7.5v3.400l-2.7.5-.7 1.7 1.6 2.3-2.4 2.4-2.3-1.6-1.7.7-.5 2.700h-3.400l-.5-2.7-1.7-.7-2.3 1.6-2.4-2.4 1.6-2.3-.7-1.7-2.7-.5v-3.400l2.7-.5.7-1.7-1.6-2.3 2.4-2.4 2.3 1.6 1.7-.7z"/><circle cx="12" cy="12.9" r="3.4"/></svg></button></div></div>
+  <div class="hd"><button class="chip" id="chip"><canvas id="chipC"></canvas><span><b id="chipN"></b> <small id="chipL"></small><u><s id="chipX"></s></u></span><i class="sr">내 기록 보기</i></button><div class="hdr"><button id="mHelp" class="rb_" aria-label="놀이 방법"><b>?</b></button><button id="gear" class="rb_" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.500h3.400l.5 2.7 1.7.7 2.3-1.6 2.4 2.4-1.6 2.3.7 1.7 2.7.5v3.400l-2.7.5-.7 1.7 1.6 2.3-2.4 2.4-2.3-1.6-1.7.7-.5 2.700h-3.400l-.5-2.7-1.7-.7-2.3 1.6-2.4-2.4 1.6-2.3-.7-1.7-2.7-.5v-3.400l2.7-.5.7-1.7-1.6-2.3 2.4-2.4 2.3 1.6 1.7-.7z"/><circle cx="12" cy="12.9" r="3.4"/></svg></button></div></div>
   <h1 class="logo" aria-label="후르츠팡팡"><i class="g">후</i><i class="g">르</i><i class="g">츠</i><i class="p">팡</i><i class="p">팡</i></h1>
-  <div class="world"><canvas id="hero" role="img" aria-label="내 과일 친구와 과일들이 노는 모습. 누르면 인사해요"></canvas><div id="heroSay" hidden></div><button id="festBtn"><canvas></canvas><em>축제</em><b></b><small></small><u hidden></u></button></div>
+  <div class="world"><canvas id="hero" role="img" aria-label="내 과일 친구와 과일들이 노는 모습. 누르면 인사해요"></canvas><div id="heroSay" hidden></div><button id="festBtn"><canvas></canvas><em>축제</em><b></b><small></small><u hidden></u><span class="sr"></span></button></div>
   <div class="land"><svg class="edge" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 30V14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1V30z"/><path class="l" d="M0 14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1"/></svg><div class="in">
     <button class="rejoin" id="rejoin" hidden><i>↩</i><span></span></button>
     <button class="cta" id="mOnline"><canvas data-c="0"></canvas><span><b>온라인 대전</b><small id="ctaSub">링크만 보내면 바로 시작</small></span><canvas data-c="1"></canvas></button>
@@ -335,7 +335,7 @@
 <script src="js/fruits.js?h=cabf595125"></script>
 <script src="js/audio.js?h=264c584469"></script>
 <script src="js/board.js?h=68e9f5955b"></script>
-<script src="js/rules.js?h=b6950f1265"></script>
+<script src="js/rules.js?h=b614f96acf"></script>
 <script src="js/coop-rules.js?h=abdfb5ecf4"></script>
 <script src="js/fest-rules.js?h=f4ef617b94"></script>
 <script src="js/omok-rules.js?h=341a7eb3d3"></script>
@@ -363,7 +363,7 @@
 <script src="js/profile.js?h=f8535373fe"></script>
 <script src="js/social.js?h=c8a475770c"></script>
 <script src="js/dare.js?h=49f10981ec"></script>
-<script src="js/fest.js?h=26c2ffc082"></script>
+<script src="js/fest.js?h=ca8f31c871"></script>
 <script src="js/league.js?h=febfe01586"></script>
 <script src="js/keep.js?h=18ccb40ddb"></script>
 <script src="js/grow.js?h=ce15317e76"></script>

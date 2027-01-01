@@ -388,7 +388,7 @@ function drawFestBtn() {
   b.querySelector('small').textContent = 'D-' + d;
   b.querySelector('b').innerHTML = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">${STAR}</i>`).join('');
   b.querySelector('u').hidden = store.get('fp-fest', -1) === weekNo(); // 이번 주에 아직 안 했다는 점
-  b.setAttribute('aria-label', `이번 주 ${F.name}, 별 ${n}개, ${d}일 남음`);
+  b.querySelector('.sr').textContent = ` 이번 주 ${F.name}, 별 ${n}개, ${d}일 남음`;
 }
 function openFest() {
   showScreen('fest');

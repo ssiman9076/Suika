@@ -10,7 +10,7 @@ def ready(P):P.wait_for_function('window.gameReady');P.wait_for_timeout(500)
 def live(P):P.wait_for_function('game?.live&&!game.done',timeout=9000)
 with Env() as E:
     P=E.page(h=797,scale=2,init=CLOCK);P.goto(U);ready(P);P.wait_for_timeout(900)
-    f=P.evaluate("festNow().id");ck('첫 화면에 이번 주 축제 단추',P.is_visible('#festBtn') and P.evaluate("festNow().name") in P.get_attribute('#festBtn','aria-label'),P.get_attribute('#festBtn','aria-label'));ck('아직 안 했다는 점',P.is_visible('#festBtn u'));shot(P,'fest-home')
+    f=P.evaluate("festNow().id");ck('첫 화면에 이번 주 축제 단추',P.is_visible('#festBtn') and P.evaluate("festNow().name") in P.inner_text('#festBtn .sr'),P.inner_text('#festBtn .sr'));ck('아직 안 했다는 점',P.is_visible('#festBtn u'));shot(P,'fest-home')
     P.evaluate("document.querySelector('#festBtn').click()");P.wait_for_timeout(600);shot(P,'fest-page');ck('축제 화면: 규칙과 별 점수',P.is_visible('#fest') and P.evaluate("festNow().rule")==P.inner_text('#fsRule') and len(P.query_selector_all('#fsGoal div'))==3,P.inner_text('#fsLeft'));ck('남은 시간: 수요일 낮이면 4일 11~12시간',P.inner_text('#fsLeft').startswith('4일 1'),P.inner_text('#fsLeft'))
     P.click('#fsGo');live(P);ck('3분짜리 판이 축제 규칙으로 시작',P.evaluate("[game.limit,game.me.fest,game.key]")==[180,f,'fest-'+f],P.evaluate("[game.limit,game.me.fest,game.key]"));ck('별 막대가 보임',P.is_visible('#festBar') and len(P.query_selector_all('#festBar i'))==3)
     s=P.evaluate("festNow().star");P.evaluate(f"game.me.score={s[0]};0");P.wait_for_timeout(500);shot(P,'fest-star');ck('별 점수를 넘으면 별이 켜짐',len(P.query_selector_all('#festBar i.on'))==1 and P.inner_text('#gn1')=='다음 별')
