@@ -466,6 +466,10 @@ $('qDay').onclick = () => withTutorial(startDaily);
 $('qTime').onclick = () => withTutorial(startTime);
 $('qDex').onclick = () => openDex('fruit');
 $('share').onclick = () => game && shareText(`후르츠팡팡 오늘의 도전(${game.o.day}) ${game.me.score}점! 같은 과일 순서로 겨뤄 봐요\n${location.origin + location.pathname}?daily=1`, $('share'));
-if (!SKINS[prog.skin] || !skinOpen(prog.skin)) prog.skin = 0;
-if (!THEMES[prog.theme] || !themeOpen(prog.theme)) prog.theme = 'auto';
+/** 저장된 스킨과 배경을 지금도 쓸 수 있는지. 레벨(levelNow)을 알아야 하므로 profile.js가 부른다.
+ *  v25~v26은 여기서 바로 확인하다가, 레벨 보상을 고른 사람은 게임이 켜지지 않았다 */
+function checkWear() {
+  if (!SKINS[prog.skin] || !skinOpen(prog.skin)) prog.skin = 0;
+  if (!THEMES[prog.theme] || !themeOpen(prog.theme)) prog.theme = 'auto';
+}
 if (checkAch()) saveProg();

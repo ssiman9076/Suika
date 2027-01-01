@@ -1272,3 +1272,5 @@ if (q && !resuming) {
 
 afterScreen(view);
 window.gameReady = true;
+// 여기까지 왔으면 게임은 할 수 있다. 중간에 작은 오류가 있었더라도(기록은 남는다) 안내로 화면을 막지 않는다
+if (!window.loadFail) $('fatal').hidden = true;

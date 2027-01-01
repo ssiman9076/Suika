@@ -36,6 +36,8 @@ function levelNow() {
   return { l, xp, from: at(l), to: at(l + 1) };
 }
 
+checkWear();
+
 /* ---------- 프로필 화면 ---------- */
 let me_ = null; // 서버 프로필(로그인했을 때만)
 function drawChip() {
