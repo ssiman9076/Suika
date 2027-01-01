@@ -3,7 +3,7 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v28';
-const STAMP = '29352a407f';
+const STAMP = '85b7483abf';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=5560759b6d',
@@ -31,7 +31,7 @@ const CODE = [
   'js/party.js?h=db7be493b5',
   'js/boardfx.js?h=b8b6855850',
   'js/omok.js?h=b0796a91a4',
-  'js/coop.js?h=2bade4bf6c',
+  'js/coop.js?h=958fc9e164',
   'js/lab.js?h=64ddf4a76a',
   'js/modes.js?h=c1d3d1b3b8',
   'js/extra.js?h=71efb6da09',
@@ -44,7 +44,7 @@ const CODE = [
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
   'js/settings.js?h=bb4f51866b',
-  'js/game.js?h=42e9a773ef',
+  'js/game.js?h=96c9c30814',
 ];
 const FILES = [
   'index.html',

@@ -76,6 +76,17 @@ function placePerch(area, w, h) {
     if (faces[i]) faces[i].key = null;
   }
 }
+/** 판 위에 앉는 친구의 그림판을 새로 만든다. 사파리 계열은 숨겼다가 바로 다시 보인 그림판에 예전 친구가 겹쳐 남는다 */
+function freshPerch() {
+  for (const i of [0, 1]) {
+    const old = $('pe' + i),
+      c = old.cloneNode(false);
+    c.hidden = true;
+    c.className = 'perch';
+    old.replaceWith(c);
+    if (faces[i]) faces[i].key = null;
+  }
+}
 function layout() {
   if (!game) return;
   const two = game.mode === 'local' || !!game.two,
@@ -290,6 +301,7 @@ function startGame(mode, o = {}) {
   for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
   if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = o.sub === 'daily' ? prog.daily[o.day] || 0 : getBest(game.key);
   delete $('a1').dataset.yank;
+  freshPerch();
   layout();
   readColors();
   drawIcon($('next'), me.next);

@@ -86,6 +86,7 @@ function startCoop(kind, net, o = {}) {
   $('gn1').textContent = names[1];
   faces.forEach((f) => ((f.key = null), (f.until = 0)));
   $('coMis').textContent = `${M.name} · ${S.name}`;
+  freshPerch();
   layout();
   readColors();
   drawIcon($('next'), me.next);
