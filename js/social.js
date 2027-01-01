@@ -71,6 +71,8 @@ function newsNow() {
     if (q.best == null && !q.off) list.push({ k: 'd' + q.k, f: CHARS[d.c].f, t: `${d.n}님의 도전장`, s: `${DARE_KIND[d.m]} ${d.p.toLocaleString()}점을 넘어 보세요`, b: '도전', go: () => withTutorial(() => startDare(q.k)), x: () => keepDare(q.k, { off: 1 }) });
   }
   for (const q of pals.incoming) list.push({ k: 'f' + q.publicId, f: q.fruit, t: `${q.nickname}님의 친구 신청`, s: '친구가 되면 바로 초대할 수 있어요', b: '수락', go: () => befriend(q.publicId) });
+  // 몇 판 해 본 사람에게만, 첫 화면에서, 한 번만 권한다
+  if (view === 'home' && prog.games >= 3 && canAdd() && !store.get('fp-add-off', 0)) list.push({ k: 'add', f: 10, t: '앱처럼 바로 열어 볼까요?', s: '홈 화면에 추가하면 주소창 없이 열려요', b: '추가', go: addHome, x: () => store.set('fp-add-off', 1) });
   return list.find((x) => !pals.hidden.has(x.k));
 }
 let newsItem = null;

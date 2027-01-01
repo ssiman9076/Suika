@@ -31,6 +31,6 @@ with sync_playwright() as p:
         try:q.wait_for_function("v=>window.gameReady&&BUILD===v&&document.getElementById('fatal').hidden",arg=new,timeout=15000);ok=True
         except Exception:ok=False
         ck(f'{name}: {was} → {new}'+(' (멈춰 있던 화면에서)' if stuck else ''),ok and q.is_visible('#mOnline'),f'{time.time()-t:.1f}초')
-        if prog:ck('기록과 꾸미기는 그대로',q.evaluate("[prog.skin,prog.merges,prog.wins,myNick()].join()")=='5,5200,21,율떵이')
+        if prog:v=q.evaluate("[prog.skin,prog.merges,prog.wins,localStorage.getItem('suika-nick')].join()");ck('기록과 꾸미기는 그대로',v=='5,5200,21,율떵이',v)
         q.wait_for_timeout(5000);q.reload();q.wait_for_function("window.gameReady",timeout=15000);ck('다시 열어도 새 버전',q.evaluate('BUILD')==new);b.close();srv.shutdown()
 shutil.rmtree(BOX);print('실패',bad);sys.exit(bad>0)

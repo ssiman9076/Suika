@@ -283,7 +283,55 @@ $('stUp').onclick = async () => {
   }
   b.disabled = false;
 };
-/* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
+/* ---------- 홈 화면에 추가 ---------- */
+// 홈 화면에 두면 주소창 없이 앱처럼 열리고, 인터넷이 없어도 혼자 놀 수 있다. 안드로이드는 바로 추가하고, 아이폰은 방법을 알려 준다
+const onHome = matchMedia('(display-mode:standalone)').matches || navigator.standalone === true,
+  isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let addEvt = null;
+const canAdd = () => !onHome && (!!addEvt || isIOS);
+const drawAdd = () => (($('stAdd').hidden = !canAdd()), drawNews());
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // 브라우저가 아무 때나 띄우지 않게 하고, 단추를 누르면 연다
+  addEvt = e;
+  drawAdd();
+});
+addEventListener('appinstalled', () => {
+  addEvt = null;
+  drawAdd();
+  tell('홈 화면에 추가했어요');
+});
+async function addHome() {
+  store.set('fp-add-off', 1); // 권하는 것은 한 번만
+  if (!addEvt) return addHelp();
+  const e = addEvt;
+  addEvt = null; // 한 번만 쓸 수 있다
+  e.prompt();
+  await e.userChoice?.catch(() => {});
+  drawAdd();
+}
+/** 아이폰: 사파리의 공유 단추에서만 추가할 수 있어 순서를 알려 준다 */
+function addHelp() {
+  const e = document.createElement('div'),
+    steps = IN_APP
+      ? ['지금은 다른 앱 안에서 열린 화면이라 추가할 수 없어요', '메뉴에서 ‘다른 브라우저로 열기’를 눌러 사파리로 열어요', '사파리에서 이 단추를 다시 눌러요']
+      : ['사파리의 공유 단추(네모에서 화살표가 나가는 그림)를 눌러요', '‘홈 화면에 추가’를 골라요', '홈 화면에 생긴 수박을 눌러 열어요'];
+  document.querySelector('.notice')?.remove();
+  e.className = 'notice addhow';
+  e.setAttribute('role', 'dialog');
+  e.setAttribute('aria-modal', 'true');
+  e.innerHTML = `<div class="card"><canvas></canvas><b>홈 화면에 추가하기</b><ol>${steps.map((t) => `<li>${t}</li>`).join('')}</ol><p></p><button class="go">알겠어요</button></div>`;
+  e.querySelector('p').textContent = IN_APP ? '' : me_ ? '새로 생긴 앱에서 구글 로그인을 한 번 더 하면 기록이 그대로 이어져요.' : ACCOUNT.ready ? '아이폰은 사파리와 앱의 기록을 따로 둬요. 먼저 로그인해 두면 기록을 옮길 수 있어요.' : '';
+  document.body.append(e);
+  drawIcon(e.querySelector('canvas'), 10, { m: 1 });
+  e.querySelector('button').onclick = () => e.remove();
+  e.querySelector('button').focus();
+}
+$('stAdd').onclick = () => {
+  closeSettings();
+  addHome();
+};
+setTimeout(drawAdd); // 모든 파일을 읽은 다음에
+/* 인터넷이 없어도 열리게 하고, 새 버전을 미리 받아 둔다 */
 if ('serviceWorker' in navigator && isSecureContext) {
   const had = !!navigator.serviceWorker.controller;
   /** 그 워커가 가진 파일 묶음이 지금 화면과 같은지. 화면은 늘 새것을 먼저 받으므로 이미 새 버전일 때가 많다 */
