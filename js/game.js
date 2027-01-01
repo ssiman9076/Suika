@@ -3,8 +3,16 @@
  */
 /* ---------- 화면 ---------- */
 let view = 'home',
-  game = null;
+  game = null,
+  /** 첫 화면에 안 보이는 그림 그리기. 첫 화면이 뜬 다음 하나씩 하고, 다른 화면으로 가면 바로 다 한다 */
+  laterJobs = [];
+const doLater = (all) => {
+  do laterJobs.shift()?.();
+  while (all && laterJobs.length);
+  if (laterJobs.length) setTimeout(doLater, 30);
+};
 const showScreen = (v) => {
+  if (v !== 'home') doLater(true);
   const was = view;
   view = v;
   for (const e of document.querySelectorAll('main')) e.hidden = e.id !== v;
@@ -1219,17 +1227,21 @@ readColors();
 drawScene();
 drawRejoin();
 if (prog.skin) applySkin(prog.skin);
-drawSteps($('homeSteps'));
-// 첫 화면 과일 친구 소개와 로비의 과일 친구 고르기
+// 놀이 방법의 과일 친구 소개와 로비의 과일 친구 고르기
 $('homeChars').innerHTML = CHARS.map((c, i) => `<div class="ch" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><em>${c.sp}</em><small>${c.desc}</small></div>`).join('');
-$('homeChars').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, 1));
-function drawPicker() {
-  for (const id of ['myCh', 'wCh']) {
-    $(id).innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
-    $(id).querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, i === myChar ? 1 : 0));
-  }
-}
-drawPicker();
+laterJobs.push(
+  () => drawSteps($('homeSteps')),
+  () => $('homeChars').querySelectorAll('canvas').forEach((cv, i) => drawChar(cv, i, 1)),
+);
+const PICKERS = ['myCh', 'wCh'];
+for (const id of PICKERS) $(id).innerHTML = CHARS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === myChar}" style="--c:${c.c}"><canvas></canvas>${c.name}</button>`).join('');
+const paintPicker = (id) =>
+  [...$(id).children].forEach((b, i) => {
+    b.setAttribute('aria-pressed', i === myChar);
+    drawChar(b.firstChild, i, i === myChar ? 1 : 0);
+  });
+const drawPicker = () => PICKERS.forEach(paintPicker);
+laterJobs.push(...PICKERS.map((id) => () => paintPicker(id)));
 setRandom(randCh);
 $('myCh').onclick = $('wCh').onclick = (e) => {
   const b = e.target.closest('[data-c]');
@@ -1238,7 +1250,7 @@ $('myCh').onclick = $('wCh').onclick = (e) => {
   sfx('click');
 };
 for (const c of document.querySelectorAll('canvas[data-mi]')) drawModeIcon(c, c.dataset.mi);
-for (const c of document.querySelectorAll('canvas[data-i]')) drawAnyItem(c, +c.dataset.i);
+laterJobs.push(() => document.querySelectorAll('canvas[data-i]').forEach((c) => drawAnyItem(c, +c.dataset.i)));
 drawChip();
 setRule(ruleKey);
 match.gm = ruleKey === 'classic' ? 'suika' : 'pang';
@@ -1271,6 +1283,6 @@ if (q && !resuming) {
 }
 
 afterScreen(view);
-window.gameReady = true;
-// 여기까지 왔으면 게임은 할 수 있다. 중간에 작은 오류가 있었더라도(기록은 남는다) 안내로 화면을 막지 않는다
-if (!window.loadFail) $('fatal').hidden = true;
+setTimeout(doLater, 120);
+window.gameReady = true; // 여기까지 왔으면 게임은 할 수 있다. 중간에 작은 오류가 있었더라도 화면을 막지 않는다(index.html의 check)
+if (window.safeBoot) toast('꾸미기와 설정을 기본으로 놓고 켰어요', '지난번에 켜지다 멈춰서 그랬어요. 기록은 그대로예요', 2);

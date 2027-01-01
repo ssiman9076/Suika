@@ -710,6 +710,7 @@ html,body{overscroll-behavior:none}
 #fatal b{font:400 26px Jua,Pretendard,sans-serif}
 #fatal span{color:var(--sub)}
 #fatal button{max-width:260px}
+#fatal small{color:var(--sub);font-size:12px;opacity:.75;word-break:break-all}
 
 /* ---------- 과일 친구 고르기 ---------- */
 .chars{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}

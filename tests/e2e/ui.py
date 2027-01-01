@@ -27,30 +27,62 @@ SCREENS={
  '나가기 확인':"askLeave()",
 }
 def sw_test():
-    """앱 업데이트: 임시 폴더에 복사한 앱을 새 버전으로 바꿔, 경기 중에는 안 바뀌고 첫 화면에서만 바뀌는지"""
+    """앱 업데이트: 임시 폴더에 복사한 앱을 새 버전으로 바꿔, 경기 중에는 안 바뀌고 첫 화면에서만 바뀌는지. 서버가 오류를 내거나 꺼져도 열리는지"""
     from playwright.sync_api import sync_playwright
     d=tempfile.mkdtemp();app=d+'/app';shutil.copytree(ROOT,app,ignore=shutil.ignore_patterns('node_modules','.git','docs','tests','tools'))
-    srv=subprocess.Popen([sys.executable,'-m','http.server','8129','-d',app],stdout=-3,stderr=-3);time.sleep(.8)
+    srv=subprocess.Popen([sys.executable,os.path.join(ROOT,'tests/e2e/flaky.py'),'8129',app],stdout=-3,stderr=-3);time.sleep(.8)
+    def mode(m):open(app+'/.mode','w').write(m)
     def bump(a,b):
         for f in('sw.js','js/core.js','index.html'):
             s=open(app+'/'+f).read();open(app+'/'+f,'w').write(s.replace(a,b))
+        subprocess.run(['node',os.path.join(ROOT,'tools/stamp.mjs'),app],check=True,stdout=-3)
+    hits=lambda:open(app+'/.log').read().split() if os.path.exists(app+'/.log') else []
+    def clear():open(app+'/.log','w').close()
     try:
         with sync_playwright() as p:
             c=p.chromium.launch_persistent_context(d+'/user',executable_path=os.environ.get('CHROME') or None,headless=True,viewport={'width':390,'height':844},service_workers='allow')
             c.add_init_script("try{localStorage.setItem('suika-tut','true')}catch{};window.__born??=Math.random()");c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
             q=c.new_page();q.goto('http://localhost:8129/');cur=q.evaluate('BUILD');q.evaluate("localStorage.setItem('suika-best','{\"solo\":4321}')")
             q.wait_for_function("navigator.serviceWorker.ready.then(r=>r.active?.state==='activated')",timeout=60000);q.reload();q.wait_for_function("window.gameReady&&!!navigator.serviceWorker.controller")
-            ck('앱: 저장 목록이 모두 받아짐',q.evaluate("caches.open(BUILD).then(c=>c.keys()).then(k=>k.length)")>=70)
-            q.click('#mSolo');q.wait_for_function('game&&game.live',timeout=15000);b0=q.evaluate('__born');bump(cur,'suika-v991')
+            ck('앱: 저장 목록이 모두 받아짐',q.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.startsWith(BUILD)))).then(c=>c.keys()).then(k=>k.length)")>=70)
+            clear();q.reload();q.wait_for_function('window.gameReady');h=[x for x in hits() if 'sw.js' not in x];ck('앱: 다시 열 때는 화면 파일 하나만 물어봄',h==['/'],h[:6])
+            # 서버 말썽
+            mode('503');q.reload();q.wait_for_function('window.gameReady',timeout=15000);ck('앱: 서버가 오류로 답해도 열림',q.evaluate("document.getElementById('fatal').hidden"))
+            mode('hang');t=time.time();q.reload(wait_until='commit');q.wait_for_function('window.gameReady',timeout=15000);ck('앱: 서버가 답이 없어도 3초 안에 열림',time.time()-t<3.5,round(time.time()-t,1));mode('')
+            # 새 버전: 경기 중
+            q.reload();q.wait_for_function('window.gameReady');q.click('#mSolo');q.wait_for_function('game&&game.live',timeout=15000);b0=q.evaluate('__born');bump(cur,'suika-v991');clear()
             q.evaluate("caches.open('suika-v90').then(()=>swReg.update())");q.wait_for_function('swNew',timeout=60000);q.wait_for_timeout(5000)
             ck('앱: 경기 중에는 새 버전이 와도 새로고침하지 않음',q.evaluate('__born')==b0 and q.evaluate("BUILD+game.live")==cur+'true' and not q.is_visible('#upNote'))
+            j=[x for x in hits() if x.startswith(('/js/','/vendor/','/css/'))];ck('앱: 바뀐 코드 파일만 새로 받음',len(j)==1 and 'core.js' in j[0],j[:4])
             leave(q,'#quit');q.wait_for_selector('#upNote',state='visible');ck('앱: 첫 화면에 새 버전 알림','새 버전' in q.inner_text('#upNote'))
             q.wait_for_function("window.gameReady&&BUILD==='suika-v991'",timeout=30000);q.wait_for_timeout(700)
-            ck('앱: 첫 화면에서 새 버전으로 바뀌고 기록은 그대로',q.evaluate("getBest('solo')")==4321);k=q.evaluate('caches.keys()');ck('앱: 옛 저장본 정리',k==['suika-v991'],k)
+            ck('앱: 첫 화면에서 새 버전으로 바뀌고 기록은 그대로',q.evaluate("getBest('solo')")==4321);k=q.evaluate('caches.keys()');ck('앱: 옛 저장본 정리',len(k)==1 and k[0].startswith('suika-v991.'),k)
             b1=q.evaluate('__born');q.wait_for_timeout(5000);ck('앱: 새로고침이 되풀이되지 않음',q.evaluate('__born')==b1)
             q.click('#gear');ck('설정에 바뀐 버전이 보임','v991' in q.inner_text('#iVer'),q.inner_text('#iVer'))
             q.click('#stUp');q.wait_for_function("$('stUpT').textContent.includes('가장 새')",timeout=15000);ck('업데이트 확인 단추',True,q.inner_text('#stUpT'))
-            srv.terminate();srv.wait();q.reload();q.wait_for_function('window.gameReady',timeout=40000);ck('앱: 서버가 꺼져도 열림',q.evaluate('BUILD')=='suika-v991');c.close()
+            # 새 버전: 앱을 새로 열 때. 바로 새 화면이 나오고, 뒤에서 조용히 바뀐다
+            bump('suika-v991','suika-v992');q.reload();q.wait_for_function("window.gameReady&&BUILD==='suika-v992'",timeout=30000);b2=q.evaluate('__born');ck('앱: 새로 열면 바로 새 버전',True)
+            q.wait_for_function("caches.keys().then(k=>k.length===1&&k[0].startsWith('suika-v992.'))",timeout=40000);q.wait_for_timeout(4500);ck('앱: 이미 새 버전이면 다시 새로고침하지 않음',q.evaluate('__born')==b2 and not q.is_visible('#upNote'))
+            # 배포하는 순간 옛 파일이 섞여 오면 그 묶음은 받지 않는다
+            bump('suika-v992','suika-v993');mode('stale');s=open(app+'/js/core.js').read();open(app+'/js/core.js.old','w').write(s.replace('suika-v993','suika-v992'));q.evaluate("swReg.update().catch(()=>0)");q.wait_for_timeout(3500);k=q.evaluate('caches.keys()');ck('앱: 내용이 다른 파일이 섞이면 받지 않음',not any('v993' in x for x in k),k);mode('')
+            srv.terminate();srv.wait();q.reload();q.wait_for_function('window.gameReady',timeout=40000);ck('앱: 서버가 꺼져도 열림',q.evaluate('BUILD')=='suika-v992',q.evaluate('BUILD'));c.close()
+            # 켜는 중에 코드가 멈추면: 까닭을 보여 주고, 다음에는 꾸미기를 기본으로 놓고 켠다
+            e=p.chromium.launch(executable_path=os.environ.get('CHROME') or None);o=e.new_context(viewport={'width':390,'height':844},service_workers='block');o.route('**cdn.jsdelivr.net/**',lib);o.route('**fonts.g*/**',font)
+            srv2=subprocess.Popen([sys.executable,os.path.join(ROOT,'tests/e2e/flaky.py'),'8128',app],stdout=-3,stderr=-3);time.sleep(.8)
+            try:
+                src=open(app+'/js/game.js').read();o.route('**/js/game.js*',lambda r:r.fulfill(body="if(JSON.parse(localStorage.getItem('suika-prog')||'{}').skin===1&&!window.safeBoot)throw new Error('시험용 멈춤');"+src,content_type='text/javascript'))
+                z=o.new_page();z.add_init_script("try{if(!localStorage.zz){localStorage.zz=1;localStorage.setItem('suika-tut','true');localStorage.setItem('suika-prog',JSON.stringify({games:9,wins:3,skin:1,ach:{suika:1}}))}}catch{}")
+                z.goto('http://localhost:8128/');z.wait_for_selector('#fatal',state='visible');t=z.inner_text('#fatal');ck('멈추면: 까닭이 화면에 보임','시험용 멈춤' in t and '기록은 그대로' in t,t.replace('\n',' '))
+                if SHOT:z.screenshot(path=SHOT+'/fatal.png')
+                z.click('#fatal .go');z.wait_for_function('window.gameReady',timeout=15000);z.wait_for_timeout(300);ck('멈춘 다음: 꾸미기를 기본으로 놓고 켜지고 기록은 그대로',z.evaluate("$('fatal').hidden&&prog.skin===0&&prog.games===9&&prog.wins===3"))
+                z.reload();z.wait_for_function('window.gameReady');ck('그다음부터는 평소대로',z.evaluate('window.safeBoot')==False)
+                o.unroute('**/js/game.js*');n=[0]
+                def once(r):
+                    n[0]+=1
+                    r.abort() if n[0]<=1 else r.continue_()
+                o.route('**/js/lab.js*',once);z.reload();z.wait_for_function("window.gameReady&&$('fatal').hidden",timeout=20000);ck('파일을 못 받으면 저절로 다시 열림',n[0]==2,n[0])
+                o.unroute('**/js/lab.js*');o.route('**/js/lab.js*',lambda r:r.abort());z.reload();z.wait_for_function("$('fatal').innerText.includes('불러오지 못했어요')",timeout=20000);ck('계속 못 받으면 멈추고 안내',z.is_visible('#fatal .go') and 'lab.js' in z.inner_text('#fatal'),z.inner_text('#fatal').replace('\n',' '))
+            finally:srv2.terminate();e.close()
     finally:srv.terminate();shutil.rmtree(d,ignore_errors=True)
 if __name__=='__main__':
   with Env() as E:

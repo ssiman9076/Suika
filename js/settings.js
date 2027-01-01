@@ -284,16 +284,31 @@ $('stUp').onclick = async () => {
 /* 홈 화면에 추가하면 앱처럼 열리고, 인터넷이 없어도 혼자 하기와 컴퓨터전은 된다 */
 if ('serviceWorker' in navigator && isSecureContext) {
   const had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  /** 그 워커가 가진 파일 묶음이 지금 화면과 같은지. 화면은 늘 새것을 먼저 받으므로 이미 새 버전일 때가 많다 */
+  const sameAsPage = (w) =>
+    new Promise((ok) => {
+      const c = new MessageChannel();
+      c.port1.onmessage = (e) => ok(e.data?.stamp === document.querySelector('meta[name=fp-stamp]')?.content);
+      w.postMessage('version', [c.port2]);
+      setTimeout(() => ok(false), 1500);
+    });
+  let quiet = false;
+  /** 새 묶음을 다 받았다. 화면이 이미 그 버전이면 새로고침 없이 조용히 바꿔 끼운다 */
+  const arrived = async (w) => {
+    if (await sameAsPage(w)) (quiet = true), w.postMessage('apply');
+    else newReady();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (swGo) return location.reload();
-    if (had) newReady(); // 다른 탭이 바꿨다: 이 탭은 첫 화면에 있을 때 따라 바꾼다
+    if (quiet || !had) return;
+    if (!(await sameAsPage(navigator.serviceWorker.controller))) newReady(); // 다른 탭이 바꿨다: 이 탭은 첫 화면에 있을 때 따라 바꾼다
   });
   navigator.serviceWorker
     .register('sw.js', { updateViaCache: 'none' })
     .then((r) => {
       swReg = r;
-      const watch = (w) => w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && newReady());
-      if (r.waiting && navigator.serviceWorker.controller) newReady();
+      const watch = (w) => w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && arrived(w));
+      if (r.waiting && navigator.serviceWorker.controller) arrived(r.waiting);
       watch(r.installing);
       r.addEventListener('updatefound', () => watch(r.installing));
       // 홈 화면 앱은 껐다 켜도 예전 화면이 그대로 이어지므로, 다시 볼 때마다 새 버전을 확인한다
@@ -306,7 +321,7 @@ if ('serviceWorker' in navigator && isSecureContext) {
     })
     .catch(() => {});
 }
-/* 화면 파일과 코드 파일의 버전이 섞이면(받는 도중 인터넷이 끊긴 경우) 한 번만 다시 연다 */
+/* 화면 파일과 코드 파일의 버전이 섞이면(배포하는 순간에 연 경우) 한 번만 다시 연다 */
 if (document.querySelector('meta[name=fp-build]')?.content !== BUILD)
   try {
     if (!sessionStorage.getItem('fp-mix')) sessionStorage.setItem('fp-mix', '1'), location.reload();

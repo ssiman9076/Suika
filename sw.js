@@ -1,137 +1,173 @@
-/* 오프라인에서도 열리게 하는 서비스 워커.
- * 내 파일은 인터넷이 되면 항상 새로 받고(network first), 안 되면 저장본을 쓴다.
- * CDN 파일은 주소에 버전이 있어서 저장본을 먼저 쓴다(cache first). */
-const VERSION = 'suika-v27';
-const APP = [
-  './',
+/* 휴대폰에 받아 두고 바로 여는 서비스 워커.
+ * 화면(index.html)은 늘 새것을 먼저 물어보고, 2초 안에 답이 없거나 서버가 오류로 답하면 받아 둔 것을 연다.
+ * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
+ * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
+const VERSION = 'suika-v28';
+const STAMP = 'd5cd6d971d';
+const CACHE = VERSION + '.' + STAMP;
+const CODE = [
+  'css/style.css?h=b191514dc5',
+  'js/diag.js?h=8db06d9fa4',
+  'vendor/matter.min.js?h=bdf68e297d',
+  'vendor/peerjs.min.js?h=ad5d8870d1',
+  'vendor/mqtt.min.js?h=b088a7f904',
+  'vendor/nacl.min.js?h=3ec535c004',
+  'vendor/qrcode.js?h=79ec86f828',
+  'js/core.js?h=9b773f7a88',
+  'js/fruits.js?h=6f496fa76d',
+  'js/audio.js?h=01ce65d6ff',
+  'js/board.js?h=3bb5d586ea',
+  'js/rules.js?h=0f1505b74d',
+  'js/coop-rules.js?h=5b0f19a85c',
+  'js/omok-rules.js?h=341a7eb3d3',
+  'js/render.js?h=afe8d22d73',
+  'js/scene.js?h=335a846c3d',
+  'js/records.js?h=1b1432b2b8',
+  'js/session.js?h=1b6ae161e0',
+  'js/seal.js?h=7c14aeabe1',
+  'js/online.js?h=04adf40cbb',
+  'js/net.js?h=31d26feb42',
+  'js/battle.js?h=22c3138cbe',
+  'js/party.js?h=db7be493b5',
+  'js/boardfx.js?h=b8b6855850',
+  'js/omok.js?h=b0796a91a4',
+  'js/coop.js?h=2bade4bf6c',
+  'js/lab.js?h=64ddf4a76a',
+  'js/modes.js?h=c1d3d1b3b8',
+  'js/extra.js?h=4e99a1300b',
+  'js/config.js?h=c9d1ed03a2',
+  'js/account.js?h=ef5d27167e',
+  'js/cloud.js?h=a44544c22c',
+  'js/profile.js?h=84906e51dd',
+  'js/grow.js?h=ce15317e76',
+  'js/play.js?h=f10e79293d',
+  'js/settings.js?h=ba2d368239',
+  'js/game.js?h=c57bc00e70',
+];
+const FILES = [
   'index.html',
-  'css/style.css',
-  'privacy.html',
-  'js/diag.js',
-  'js/core.js',
-  'js/fruits.js',
-  'js/audio.js',
-  'js/board.js',
-  'js/rules.js',
-  'js/coop-rules.js',
-  'js/omok-rules.js',
-  'js/render.js',
-  'js/scene.js',
-  'js/session.js',
-  'js/seal.js',
-  'js/online.js',
-  'js/net.js',
-  'js/records.js',
-  'js/battle.js',
-  'js/party.js',
-  'js/boardfx.js',
-  'js/omok.js',
-  'js/coop.js',
-  'js/lab.js',
-  'js/modes.js',
-  'js/extra.js',
-  'js/config.js',
-  'js/account.js',
-  'js/cloud.js',
-  'js/profile.js',
-  'js/grow.js',
-  'js/play.js',
-  'js/settings.js',
-  'js/game.js',
-  'manifest.webmanifest',
-  'icons/icon-192.png',
-  'icons/apple-touch-icon.png',
-  'vendor/matter.min.js',
-  'vendor/peerjs.min.js',
-  'vendor/mqtt.min.js',
-  'vendor/nacl.min.js',
-  'vendor/qrcode.js',
-  'vendor/supabase.min.js',
-  'audio/drop.mp3',
-  'audio/pop.mp3',
-  'audio/sparkle.mp3',
-  'audio/thud.mp3',
-  'audio/seed.mp3',
-  'audio/item.mp3',
-  'audio/use.mp3',
-  'audio/attack.mp3',
-  'audio/fever.mp3',
-  'audio/bomb.mp3',
-  'audio/click.mp3',
-  'audio/tick.mp3',
-  'audio/go.mp3',
-  'audio/beat.mp3',
-  'audio/special.mp3',
-  'audio/shield.mp3',
-  'audio/counter.mp3',
-  'audio/hit.mp3',
-  'audio/win.mp3',
-  'audio/lose.mp3',
-  'audio/draw.mp3',
-  'audio/record.mp3',
-  'audio/turn.mp3',
-  'audio/round.mp3',
-  'audio/mallet.mp3',
-  'audio/bell.mp3',
-  'audio/stone.mp3',
-  'audio/big.mp3',
-  'audio/deliver.mp3',
-  'audio/combo.mp3',
-  'audio/warn.mp3',
-  'audio/coop.mp3',
-  'audio/dna.mp3',
-  'audio/theme0.mp3',
-  'audio/theme1.mp3',
-  'audio/theme2.mp3',
-  'audio/theme3.mp3',
-  'audio/theme4.mp3',
-  'audio/theme5.mp3',
-  'audio/theme6.mp3',
-  'audio/theme7.mp3',
+  'privacy.html?h=95292c2de8',
+  'manifest.webmanifest?h=eb5379900a',
+  'icons/icon-192.png?h=16c01e25be',
+  'icons/apple-touch-icon.png?h=c24c0ea545',
+  'vendor/supabase.min.js?h=4ec3b7e87b',
+  'audio/drop.mp3?h=f64b72415e',
+  'audio/pop.mp3?h=49ef166b23',
+  'audio/sparkle.mp3?h=37a6fa9a79',
+  'audio/thud.mp3?h=1c833cefb9',
+  'audio/seed.mp3?h=1ed0bff6de',
+  'audio/item.mp3?h=94c645c30a',
+  'audio/use.mp3?h=8c4b76fe89',
+  'audio/attack.mp3?h=99e2f46b6b',
+  'audio/fever.mp3?h=b9e0e37404',
+  'audio/bomb.mp3?h=a53525b1ea',
+  'audio/click.mp3?h=911d3a3ddf',
+  'audio/tick.mp3?h=16d976537c',
+  'audio/go.mp3?h=d245112b52',
+  'audio/beat.mp3?h=19377db291',
+  'audio/special.mp3?h=168f0748c0',
+  'audio/shield.mp3?h=57b6846d1c',
+  'audio/counter.mp3?h=ee79a165c9',
+  'audio/hit.mp3?h=868c0d2774',
+  'audio/win.mp3?h=0ee482398d',
+  'audio/lose.mp3?h=0c00fe6d6a',
+  'audio/draw.mp3?h=2b008e3b4a',
+  'audio/record.mp3?h=e7af167481',
+  'audio/turn.mp3?h=0085521d76',
+  'audio/round.mp3?h=9fc38d610e',
+  'audio/mallet.mp3?h=bb84f24876',
+  'audio/bell.mp3?h=0eac725a50',
+  'audio/stone.mp3?h=6fa45b340b',
+  'audio/big.mp3?h=77a046bdee',
+  'audio/deliver.mp3?h=1707802bd0',
+  'audio/combo.mp3?h=8be077e9cd',
+  'audio/warn.mp3?h=2dcf0e7af7',
+  'audio/coop.mp3?h=ef3565d5f8',
+  'audio/dna.mp3?h=3b98d70409',
+  'audio/theme0.mp3?h=9a4d09f7cb',
+  'audio/theme1.mp3?h=42789c3450',
+  'audio/theme2.mp3?h=eee7f3938e',
+  'audio/theme3.mp3?h=ee8ff2ddff',
+  'audio/theme4.mp3?h=a93024c926',
+  'audio/theme5.mp3?h=c45909e841',
+  'audio/theme6.mp3?h=7aaaedba75',
+  'audio/theme7.mp3?h=d83ecf11c8',
 ];
 const CDN = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
+/** 받은 내용이 꼬리표와 같은지. 배포하는 순간에는 옛 파일이 섞여 올 수 있다 */
+async function right(url, res) {
+  const h = /[?&]h=([0-9a-f]+)/.exec(url)?.[1];
+  if (!h) return !/index\.html$/.test(url) || (await res.text()).includes(`content="${STAMP}"`);
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.arrayBuffer()));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('').startsWith(h);
+}
+async function fill() {
+  const c = await caches.open(CACHE);
+  await Promise.all(
+    [...CODE, ...FILES].map(async (u) => {
+      const had = u.includes('?h=') && (await caches.match(u)); // 안 바뀐 파일은 다시 받지 않는다
+      if (had) return c.put(u, had);
+      const res = await fetch(new Request(u, { cache: 'reload' }));
+      if (!res.ok || !(await right(u, res.clone()))) throw new Error(`${u} ${res.status}`);
+      await c.put(u, res);
+    }),
+  );
+}
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches
-      .open(VERSION)
-      .then((c) => c.addAll(APP.map((u) => new Request(u, { cache: 'reload' }))))
+    fill()
+      .catch((err) => caches.delete(CACHE).then(() => Promise.reject(err)))
       .then(() => caches.keys())
-      // v24까지의 화면은 '바꿔도 돼요' 신호를 보낼 줄 모르므로 예전처럼 바로 바꾼다. 그 화면은 첫 화면에 있을 때만 새로고침한다
-      .then((ks) => (ks.some((k) => +(k.match(/^suika-v(\d+)$/)?.[1] ?? 99) < 25) ? self.skipWaiting() : undefined)),
+      // v24까지의 화면은 '바꿔도 돼요' 신호를 보낼 줄 모르므로 바로 바꾼다. 그 화면은 첫 화면에 있을 때만 새로고침한다
+      .then((ks) => (ks.some((k) => +(k.match(/^suika-v(\d+)/)?.[1] ?? 99) < 25) ? self.skipWaiting() : undefined)),
   );
 });
 // 경기 중에는 새 버전이 기다린다. 화면이 첫 화면으로 돌아와 신호를 보내면 그때 바꾼다
 self.addEventListener('message', (e) => {
   if (e.data === 'apply') self.skipWaiting();
-  if (e.data === 'version') e.source?.postMessage({ build: VERSION });
+  if (e.data === 'version') (e.ports[0] || e.source)?.postMessage({ build: VERSION, stamp: STAMP });
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => /^suika-/.test(k) && k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^suika-/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
+
+const own = () => caches.open(CACHE);
+/** 화면: 새것 먼저. 늦거나 오류면 받아 둔 것 */
+async function page(req, url) {
+  const key = /privacy\.html$/.test(url.pathname) ? 'privacy.html' : 'index.html',
+    net = fetch(req.url, { cache: 'no-cache' }).then((res) => (res.ok ? res : Promise.reject(res))),
+    late = new Promise((_, no) => setTimeout(no, 2000));
+  try {
+    return await Promise.race([net, late]);
+  } catch {
+    return (await (await own()).match(key)) || net.catch((r) => (r instanceof Response ? r : Response.error()));
+  }
+}
+/** 나머지: 받아 둔 것 먼저. 없으면 받아서 넣어 둔다 */
+async function file(e, req) {
+  const c = await own(),
+    // 소리와 그림은 꼬리표 없이 부른다. 꼬리표가 있는 코드는 내용까지 똑같은 것만 쓴다
+    hit = (await c.match(req, { ignoreSearch: !/[?&]h=/.test(req.url) })) || (await caches.match(req));
+  if (hit) return hit;
+  const res = await fetch(req.url, { cache: 'no-cache' });
+  if (res.ok && res.status === 200) {
+    const copy = res.clone();
+    e.waitUntil(right(req.url, res.clone()).then((ok) => ok && c.put(req, copy)).catch(() => {}));
+  }
+  return res;
+}
 self.addEventListener('fetch', (e) => {
   const req = e.request,
     url = new URL(req.url);
   if (req.method !== 'GET') return;
-  if (url.origin === location.origin) {
-    // no-cache: 브라우저가 10분쯤 들고 있는 예전 파일 대신, 바뀌었는지 서버에 꼭 물어본다
-    const net = fetch(req.url, { cache: 'no-cache' }).then((res) => {
-      if (res.ok && res.status === 200 && !url.searchParams.has('code')) {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    });
-    const saved = () => caches.match(req, { ignoreSearch: true });
-    // 인터넷이 붙어 있는 척하면서 멈춘 경우: 6초를 넘기면 저장본으로 연다
-    const late = new Promise((ok) => setTimeout(() => saved().then((hit) => hit && ok(hit)), 6000));
-    e.respondWith(Promise.race([net, late]).catch(() => saved().then((hit) => hit || Response.error())));
-  } else if (CDN.includes(url.hostname)) {
+  if (url.origin === location.origin) e.respondWith(req.mode === 'navigate' ? page(req, url) : file(e, req));
+  else if (CDN.includes(url.hostname))
     e.respondWith(
       caches.match(req).then(
         (hit) =>
@@ -139,11 +175,10 @@ self.addEventListener('fetch', (e) => {
           fetch(req).then((res) => {
             if (res.ok || res.type === 'opaque') {
               const copy = res.clone();
-              caches.open(VERSION).then((c) => c.put(req, copy));
+              own().then((c) => c.put(req, copy)).catch(() => {});
             }
             return res;
           }),
       ),
     );
-  }
 });

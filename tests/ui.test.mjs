@@ -36,7 +36,7 @@ test('설정: 예전 진동 켜짐/꺼짐과 모르는 값을 잃지 않고, 세
 test('소리: 새 효과음 파일이 있고 저장 목록과 출처에 적혀 있다', () => {
   for (const n of ['stone', 'big', 'deliver', 'combo', 'warn', 'coop', 'dna']) {
     assert.ok(fs.statSync(new URL(`audio/${n}.mp3`, root)).size > 1000, n);
-    assert.ok(sw.includes(`'audio/${n}.mp3'`), n);
+    assert.ok(sw.includes(`audio/${n}.mp3`), n);
     assert.ok(read('audio/CREDITS.md').includes(n), n);
   }
 });

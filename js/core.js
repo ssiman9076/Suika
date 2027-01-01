@@ -1,16 +1,6 @@
 /**
  * 공통: 짧은 도우미와 과일 목록(이름, 반지름, 색)
  */
-// 게임이 다 뜨기 전에 오류가 나면(파일을 못 받은 경우 등) 빈 화면 대신 안내를 보여 준다
-addEventListener(
-  'error',
-  (e) => {
-    if (e.target?.tagName === 'SCRIPT') window.loadFail = true; // 파일을 못 받았다
-    else if (e.target !== window) return; // 그림이나 글꼴은 없어도 게임을 할 수 있다
-    if (!window.gameReady) document.getElementById('fatal').hidden = false;
-  },
-  true,
-);
 const $ = (i) => document.getElementById(i),
   TAU = Math.PI * 2,
   SEED = 11,
@@ -18,8 +8,8 @@ const $ = (i) => document.getElementById(i),
   RAIN = 13,
   LIMIT = Infinity; // 한 라운드 시간(초). Infinity면 시간제한 없음(과일이 선을 넘어야 끝남). 3판 2선승
 /** 앱 버전. BUILD는 sw.js의 VERSION, index.html의 fp-build와 늘 같아야 한다(tests/ui.test.mjs가 확인) */
-const APP_VERSION = '2.6.1',
-  BUILD = 'suika-v27';
+const APP_VERSION = '2.7.0',
+  BUILD = 'suika-v28';
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
 /**
  * 설정(이 기기에만 저장): shake 화면 흔들림, fx 강한 효과(번쩍임, 많은 파편), vib 진동 세기(0 끔, 1 약, 2 중, 3 강),
@@ -37,7 +27,7 @@ function readOpt(raw) {
   OPT.vib = OPT.vib === true ? 2 : OPT.vib === false ? 0 : [0, 1, 2, 3].includes(OPT.vib) ? OPT.vib : 2;
 }
 try {
-  readOpt(localStorage.getItem('suika-opt'));
+  if (!globalThis.safeBoot) readOpt(localStorage.getItem('suika-opt')); // 지난번에 켜지다 멈췄으면 설정은 기본으로(index.html의 안전장치)
 } catch {}
 const saveOpt = () => {
   try {

@@ -8,9 +8,10 @@
 <meta property="og:title" content="후르츠팡팡">
 <meta property="og:description" content="과일을 합치고, 배달하고, 같이 키워요">
 <meta property="og:image" content="https://ssiman9076.github.io/Suika/docs/battle.jpg">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?h=b191514dc5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -19,7 +20,37 @@
 <meta name="apple-mobile-web-app-title" content="후르츠팡팡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
-<meta name="fp-build" content="suika-v27">
+<meta name="fp-build" content="suika-v28">
+<meta name="fp-stamp" content="d5cd6d971d">
+<script>
+/* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
+ * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
+(function () {
+  var w = window, d = document, lost = '', why = '', shown = 0;
+  function get(s, k) { try { return +w[s].getItem(k) || 0 } catch (e) { return 0 } }
+  function put(s, k, v) { try { v ? w[s].setItem(k, v) : w[s].removeItem(k) } catch (e) {} }
+  w.safeBoot = get('localStorage', 'fp-boot') > 0;
+  w.bootWhy = function () { return lost ? '못 받은 파일: ' + lost : why };
+  function check() {
+    var f = d.getElementById('fatal');
+    if (w.gameReady && !lost) { put('sessionStorage', 'fp-try', 0); put('localStorage', 'fp-boot', 0); if (f) f.hidden = true; return }
+    if (shown++ || !f) return;
+    var n = get('sessionStorage', 'fp-try'), again = (lost || !why) && n < 2;
+    if (!lost && why) put('localStorage', 'fp-boot', get('localStorage', 'fp-boot') + 1);
+    f.hidden = false;
+    f.querySelector('b').textContent = again ? '다시 불러오고 있어요' : '게임을 불러오지 못했어요';
+    f.querySelector('span').textContent = again ? '인터넷이 느린 것 같아요. 잠시만 기다려 주세요.' : lost || !why ? '인터넷 연결을 확인하고 다시 열어 주세요.' : '다시 열면 꾸미기와 설정을 기본으로 놓고 켜 볼게요. 기록은 그대로 있어요.';
+    f.querySelector('small').textContent = (w.bootWhy() || '시간이 너무 오래 걸림') + ' · ' + d.querySelector('meta[name=fp-build]').content.slice(6);
+    if (again) { put('sessionStorage', 'fp-try', n + 1); setTimeout(function () { location.reload() }, 1200 * (n + 1)) }
+  }
+  addEventListener('error', function (e) {
+    if (e.target && e.target.tagName === 'SCRIPT') e.target.defer || (lost =  (e.target.getAttribute('src') || '').split('?')[0]); // defer는 온라인 도구라 없어도 혼자 놀 수 있다
+    else if (e.target === w && !w.gameReady) why = why || String(e.message).slice(0, 120);
+  }, true);
+  addEventListener('DOMContentLoaded', check);
+  setTimeout(function () { if (!w.gameReady) check() }, 20000);
+})();
+</script>
 </head>
 <body>
 
@@ -252,42 +283,42 @@
   <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="toRoom" hidden>과일이나 놀이 바꾸기</button><button class="alt" id="share" hidden>친구에게 자랑하기</button><button class="alt" id="leave">나가기</button></div>
 </div></div>
 
-<div id="fatal" hidden><b>게임을 불러오지 못했어요</b><span>인터넷 연결을 확인하고 새로고침해 주세요.</span><button class="go" onclick="location.reload()">새로고침</button></div>
-<script src="js/diag.js"></script>
-<script src="vendor/matter.min.js"></script>
-<script src="vendor/peerjs.min.js"></script>
-<script src="vendor/mqtt.min.js"></script>
-<script src="vendor/nacl.min.js"></script>
-<script src="vendor/qrcode.js"></script>
-<script src="js/core.js"></script>
-<script src="js/fruits.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/board.js"></script>
-<script src="js/rules.js"></script>
-<script src="js/coop-rules.js"></script>
-<script src="js/omok-rules.js"></script>
-<script src="js/render.js"></script>
-<script src="js/scene.js"></script>
-<script src="js/records.js"></script>
-<script src="js/session.js"></script>
-<script src="js/seal.js"></script>
-<script src="js/online.js"></script>
-<script src="js/net.js"></script>
-<script src="js/battle.js"></script>
-<script src="js/party.js"></script>
-<script src="js/boardfx.js"></script>
-<script src="js/omok.js"></script>
-<script src="js/coop.js"></script>
-<script src="js/lab.js"></script>
-<script src="js/modes.js"></script>
-<script src="js/extra.js"></script>
-<script src="js/config.js"></script>
-<script src="js/account.js"></script>
-<script src="js/cloud.js"></script>
-<script src="js/profile.js"></script>
-<script src="js/grow.js"></script>
-<script src="js/play.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/game.js"></script>
+<div id="fatal" hidden role="alert"><b></b><span></span><button class="go" onclick="try{sessionStorage.removeItem('fp-try')}catch(e){}location.reload()">다시 열기</button><small></small></div>
+<script src="js/diag.js?h=8db06d9fa4"></script>
+<script src="vendor/matter.min.js?h=bdf68e297d"></script>
+<script defer src="vendor/peerjs.min.js?h=ad5d8870d1"></script>
+<script defer src="vendor/mqtt.min.js?h=b088a7f904"></script>
+<script defer src="vendor/nacl.min.js?h=3ec535c004"></script>
+<script defer src="vendor/qrcode.js?h=79ec86f828"></script>
+<script src="js/core.js?h=9b773f7a88"></script>
+<script src="js/fruits.js?h=6f496fa76d"></script>
+<script src="js/audio.js?h=01ce65d6ff"></script>
+<script src="js/board.js?h=3bb5d586ea"></script>
+<script src="js/rules.js?h=0f1505b74d"></script>
+<script src="js/coop-rules.js?h=5b0f19a85c"></script>
+<script src="js/omok-rules.js?h=341a7eb3d3"></script>
+<script src="js/render.js?h=afe8d22d73"></script>
+<script src="js/scene.js?h=335a846c3d"></script>
+<script src="js/records.js?h=1b1432b2b8"></script>
+<script src="js/session.js?h=1b6ae161e0"></script>
+<script src="js/seal.js?h=7c14aeabe1"></script>
+<script src="js/online.js?h=04adf40cbb"></script>
+<script src="js/net.js?h=31d26feb42"></script>
+<script src="js/battle.js?h=22c3138cbe"></script>
+<script src="js/party.js?h=db7be493b5"></script>
+<script src="js/boardfx.js?h=b8b6855850"></script>
+<script src="js/omok.js?h=b0796a91a4"></script>
+<script src="js/coop.js?h=2bade4bf6c"></script>
+<script src="js/lab.js?h=64ddf4a76a"></script>
+<script src="js/modes.js?h=c1d3d1b3b8"></script>
+<script src="js/extra.js?h=4e99a1300b"></script>
+<script src="js/config.js?h=c9d1ed03a2"></script>
+<script src="js/account.js?h=ef5d27167e"></script>
+<script src="js/cloud.js?h=a44544c22c"></script>
+<script src="js/profile.js?h=84906e51dd"></script>
+<script src="js/grow.js?h=ce15317e76"></script>
+<script src="js/play.js?h=f10e79293d"></script>
+<script src="js/settings.js?h=ba2d368239"></script>
+<script src="js/game.js?h=c57bc00e70"></script>
 </body>
 </html>

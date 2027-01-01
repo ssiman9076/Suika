@@ -469,6 +469,8 @@ $('share').onclick = () => game && shareText(`후르츠팡팡 오늘의 도전($
 /** 저장된 스킨과 배경을 지금도 쓸 수 있는지. 레벨(levelNow)을 알아야 하므로 profile.js가 부른다.
  *  v25~v26은 여기서 바로 확인하다가, 레벨 보상을 고른 사람은 게임이 켜지지 않았다 */
 function checkWear() {
+  // 지난번에 켜지다 멈췄다면 꾸미기 때문일 수 있다. 저장까지 해야 다음에 또 멈추지 않는다
+  if (window.safeBoot) (prog.skin = 0), (prog.theme = 'auto'), saveProg();
   if (!SKINS[prog.skin] || !skinOpen(prog.skin)) prog.skin = 0;
   if (!THEMES[prog.theme] || !themeOpen(prog.theme)) prog.theme = 'auto';
 }

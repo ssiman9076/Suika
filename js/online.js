@@ -323,6 +323,7 @@ const peerLink = {
   },
   open(id, ready, fail) {
     this.id = id || 'g' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    const me = this.id;
     let was = false;
     const go = () => {
       if (!was && this.peer === p) {
@@ -331,6 +332,8 @@ const peerLink = {
         ready(p);
       }
     };
+    // 온라인 도구(vendor)는 첫 화면이 뜬 뒤에 준비된다. 초대 링크로 바로 들어온 때에는 잠깐 기다린다
+    if (typeof Peer === 'undefined' && document.readyState === 'loading') return addEventListener('DOMContentLoaded', () => this.id === me && this.open(id, ready, fail));
     if (typeof Peer === 'undefined')
       return fail('연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.');
     const p = (this.peer = new Peer(this.id, window.PEER_OPTIONS || {}));
