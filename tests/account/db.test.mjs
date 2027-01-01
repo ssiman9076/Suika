@@ -10,7 +10,7 @@ before(async () => {
 });
 after(() => D?.db.close());
 
-const TABLES = ['profiles', 'private_profiles', 'friend_requests', 'friendships', 'blocks', 'couples', 'presence', 'room_invites', 'matches', 'match_reports', 'discoveries', 'guest_imports', 'saves', 'save_backups', 'rate_counters', 'save_history', 'wallet_ledger', 'self_stats', 'couple_villages', 'coop_reports', 'account_deletions'];
+const TABLES = ['profiles', 'private_profiles', 'friend_requests', 'friendships', 'blocks', 'couples', 'presence', 'room_invites', 'matches', 'match_reports', 'discoveries', 'guest_imports', 'saves', 'save_backups', 'rate_counters', 'save_history', 'wallet_ledger', 'self_stats', 'couple_villages', 'coop_reports', 'account_deletions', 'error_reports'];
 const p = (u) => ({ p_public_id: u.pub });
 const code = async (promise) => {
   const r = await promise;
@@ -43,11 +43,13 @@ it('표 목록이 예상과 같고 모두 RLS가 켜져 있다', async () => {
   assert.deepEqual(rows.map((r) => r.relname), [...TABLES].sort());
   assert.ok(rows.every((r) => r.relrowsecurity));
 });
-it('모든 fp_ 함수는 SECURITY DEFINER이고 authenticated만 실행할 수 있다', async () => {
+/** 로그인하지 않아도 부를 수 있는 것은 오류 알림 하나뿐이다 */
+const OPEN = ['fp_report_error'];
+it('모든 fp_ 함수는 SECURITY DEFINER이고 authenticated만 실행할 수 있다(오류 알림만 예외)', async () => {
   const rows = await D.admin(`select proname, prosecdef, proconfig::text as cfg, has_function_privilege('authenticated', oid, 'execute') as a, has_function_privilege('anon', oid, 'execute') as n
     from pg_proc where pronamespace = 'public'::regnamespace`);
   assert.ok(rows.length >= 20);
-  for (const r of rows) assert.ok(r.prosecdef && r.a && !r.n && /search_path/.test(r.cfg), r.proname);
+  for (const r of rows) assert.ok(r.prosecdef && r.a && r.n === OPEN.includes(r.proname) && /search_path/.test(r.cfg), r.proname);
 });
 
 /* ---------- 로그인하지 않은 사람 ---------- */
@@ -58,7 +60,32 @@ it('anon은 어떤 표도 읽거나 쓰지 못하고 어떤 함수도 부르지 
     await denied(D.as(null, `insert into public.${t} default values`));
   }
   const fns = await D.admin(`select proname, pronargs from pg_proc where pronamespace = 'public'::regnamespace`);
-  for (const f of fns) await denied(D.as(null, `select public.${f.proname}(${Array(f.pronargs).fill('null').join(',')})`));
+  for (const f of fns) if (!OPEN.includes(f.proname)) await denied(D.as(null, `select public.${f.proname}(${Array(f.pronargs).fill('null').join(',')})`));
+});
+it('오류 알림: 로그인 없이 적을 수만 있고, 같은 오류는 묶고, 하루 200가지까지만 받고, 60일이 지나면 지운다', async () => {
+  const send = (o, uid = null) => D.rpc(uid, 'fp_report_error', { p_ver: 29, p_msg: 'x is not defined', p_place: '/js/game.js:10', p_screen: 'game', p_device: '아이폰', ...o });
+  const all = () => D.admin('select * from public.error_reports order by sig');
+  for (let i = 0; i < 3; i++) await send({});
+  await send({ p_screen: 'home' }, (await D.user()).id);
+  let r = await all();
+  assert.deepEqual([r.length, r[0].n, r[0].screen, r[0].device], [1, 4, 'game', '아이폰']);
+  // 아무도 읽지 못하고, 누구인지도 적히지 않는다
+  await denied(D.as(null, 'select * from public.error_reports'));
+  await denied((await D.user()).sql('select * from public.error_reports'));
+  assert.deepEqual(Object.keys(r[0]).sort(), ['day', 'device', 'last_at', 'msg', 'n', 'place', 'screen', 'sig', 'ver']);
+  // 이상한 값은 버리거나 자른다
+  for (const o of [{ p_ver: null }, { p_ver: 0 }, { p_ver: -1 }, { p_ver: 1e6 }, { p_msg: null }, { p_msg: '  ' }]) await send(o);
+  assert.equal((await all()).length, 1);
+  await send({ p_msg: 'm'.repeat(5000), p_place: 'p'.repeat(5000), p_screen: 's'.repeat(99), p_device: null });
+  r = (await all()).find((x) => x.msg[0] === 'm');
+  assert.deepEqual([r.msg.length, r.place.length, r.screen.length, r.device], [200, 300, 20, '']);
+  await D.admin(`insert into public.error_reports (day, ver, sig, msg) values ((now() at time zone 'Asia/Seoul')::date - 61, 20, 'old', '옛 오류')`);
+  for (let i = 0; i < 210; i++) await send({ p_msg: 'e' + i });
+  const n = (await D.admin(`select count(*)::int as n, count(*) filter (where sig = 'old')::int as old from public.error_reports`))[0];
+  assert.deepEqual(n, { n: 200, old: 0 });
+  await send({}); // 꽉 찬 날에도 이미 있는 것은 센다
+  assert.equal((await all()).find((x) => x.msg === 'x is not defined').n, 5);
+  await D.admin('delete from public.error_reports');
 });
 it('사용자 번호가 없는 authenticated 토큰도 거절한다', async () => {
   await denied(D.rpc(null, 'fp_me', {}, 'authenticated'));

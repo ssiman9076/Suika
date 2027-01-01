@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=cfb6accd94">
+<link rel="stylesheet" href="css/style.css?h=e7cab21d5c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v29">
-<meta name="fp-stamp" content="228d273bb4">
+<meta name="fp-stamp" content="d28632fa69">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -259,7 +259,7 @@
     <section><h3>소리</h3><div class="vol"><label for="v_all">전체 음량</label><input type="range" id="v_all" data-v="all" min="0" max="100" step="5"><output id="o_all"></output></div><button id="bgm" class="tg" role="switch"><span>배경음악<small></small></span><i></i></button><div class="vol"><label for="v_bgm">음악 크기</label><input type="range" id="v_bgm" data-v="bgm" min="0" max="100" step="5"><output id="o_bgm"></output></div><button id="sfx" class="tg" role="switch"><span>효과음<small></small></span><i></i></button><div class="vol"><label for="v_sfx">소리 크기</label><input type="range" id="v_sfx" data-v="sfx" min="0" max="100" step="5"><output id="o_sfx"></output></div><div class="vol"><label for="v_sp">필살기 크기</label><input type="range" id="v_sp" data-v="sp" min="0" max="100" step="5"><output id="o_sp"></output></div></section>
     <section><h3>느낌</h3><div class="vib" id="oVib"><span>진동</span><div id="oVibs"><button data-vib="0">끔</button><button data-vib="1">약</button><button data-vib="2">중</button><button data-vib="3">강</button></div></div><button id="oShake" class="tg" data-o="shake" role="switch"><span>화면 흔들림<small>큰 과일이 터질 때</small></span><i></i></button><button id="oFx" class="tg" data-o="fx" role="switch"><span>강한 효과<small>번쩍임과 많은 과즙</small></span><i></i></button><button id="oEco" class="tg" data-o="eco" role="switch"><span>절전 모드<small>배터리와 발열 줄이기</small></span><i></i></button></section>
     <section><h3>과일 오목</h3><button id="oOmok" class="tg" data-o="omokConfirm" role="switch"><span>확인 후 두기<small>끄면 누르는 대로 바로 놓여요</small></span><i></i></button></section>
-    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button class="go" id="stAdd" hidden>홈 화면에 추가하기</button><button class="alt" id="stUp">업데이트 확인</button><div class="row2 st2"><button class="alt" id="stBug">문제 알리기</button><a class="alt" href="privacy.html">개인정보 안내</a></div><p class="sub" id="stUpT" role="status"></p></section>
+    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button id="oRep" class="tg" data-o="report" role="switch" hidden><span>오류 자동으로 알리기<small>이름과 방 코드는 보내지 않아요</small></span><i></i></button><button class="go" id="stAdd" hidden>홈 화면에 추가하기</button><button class="alt" id="stUp">업데이트 확인</button><div class="row2 st2"><button class="alt" id="stBug">문제 알리기</button><a class="alt" href="privacy.html">개인정보 안내</a></div><p class="sub" id="stUpT" role="status"></p></section>
   </div></div></div>
 <div id="netBox" hidden role="dialog" aria-label="연결 상태"><b id="nbN"></b><span id="nbT"></span><small id="nbD"></small></div>
 <div id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askT"><div class="card"><b id="askT">게임을 그만할까요?</b><p id="askD"></p><div class="row2"><button class="alt" id="askN">계속하기</button><button class="go" id="askY">나가기</button></div></div></div>
@@ -295,13 +295,13 @@
 </div></div>
 
 <div id="fatal" hidden role="alert"><b></b><span></span><button class="go" onclick="try{sessionStorage.removeItem('fp-try')}catch(e){}location.reload()">다시 열기</button><small></small></div>
-<script src="js/diag.js?h=8db06d9fa4"></script>
+<script src="js/diag.js?h=dc3ca6f08c"></script>
 <script src="vendor/matter.min.js?h=bdf68e297d"></script>
 <script defer src="vendor/peerjs.min.js?h=ad5d8870d1"></script>
 <script defer src="vendor/mqtt.min.js?h=b088a7f904"></script>
 <script defer src="vendor/nacl.min.js?h=3ec535c004"></script>
 <script defer src="vendor/qrcode.js?h=79ec86f828"></script>
-<script src="js/core.js?h=5e72b34b6b"></script>
+<script src="js/core.js?h=a9ccd3c34f"></script>
 <script src="js/fruits.js?h=6f496fa76d"></script>
 <script src="js/audio.js?h=01ce65d6ff"></script>
 <script src="js/board.js?h=3bb5d586ea"></script>
@@ -324,7 +324,7 @@
 <script src="js/lab.js?h=64ddf4a76a"></script>
 <script src="js/modes.js?h=c1d3d1b3b8"></script>
 <script src="js/extra.js?h=61663e333d"></script>
-<script src="js/config.js?h=c9d1ed03a2"></script>
+<script src="js/config.js?h=f743535ec2"></script>
 <script src="js/account.js?h=a210164f3e"></script>
 <script src="js/cloud.js?h=f61aa55a8b"></script>
 <script src="js/profile.js?h=c8df465ebe"></script>
@@ -333,7 +333,7 @@
 <script src="js/keep.js?h=18ccb40ddb"></script>
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=f10e79293d"></script>
-<script src="js/settings.js?h=4d85d41611"></script>
-<script src="js/game.js?h=96c9c30814"></script>
+<script src="js/settings.js?h=622b105981"></script>
+<script src="js/game.js?h=872fdd3b50"></script>
 </body>
 </html>

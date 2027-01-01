@@ -223,6 +223,8 @@ test('되돌리기 파일을 실행하고 0002, 0003을 다시 넣으면 예전 
   assert.equal((await a.rpc('fp_invite', { ...p(b), p_room_code: 'ABC123' })).ok, true);
   await assert.rejects(a.rpc('fp_sync_load'), /does not exist/);
   for (const f of ['0004_cloud_save', '0005_social_plus', '0006_delete_account']) await run(`migrations/${f}.sql`);
+  await run('rollback/undo_0007.sql');
+  await run('migrations/0007_error_reports.sql');
   assert.deepEqual(await E.admin(check), []);
   assert.deepEqual((await a.rpc('fp_sync_load')).data.save, { v: 2, n: 1 });
   await E.db.close();

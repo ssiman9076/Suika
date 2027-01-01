@@ -22,6 +22,7 @@ select '로그인 없이 실행할 수 있는 함수', p.oid::regprocedure::text
 from pg_catalog.pg_proc p
 where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege('anon', p.oid, 'execute')
   and (p.prosecdef or p.pronamespace = 'private'::regnamespace)
+  and p.proname <> 'fp_report_error' -- 오류 알림만은 로그인 없이 받는다(쓰기만 하고 아무것도 돌려주지 않는다)
 union all
 select '내부용 private 스키마가 열려 있음', r
 from unnest(array['anon', 'authenticated']) r

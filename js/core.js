@@ -13,9 +13,9 @@ const APP_VERSION = '2.8.0',
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
 /**
  * 설정(이 기기에만 저장): shake 화면 흔들림, fx 강한 효과(번쩍임, 많은 파편), vib 진동 세기(0 끔, 1 약, 2 중, 3 강),
- * eco 절전(효과와 해상도 줄이기), omokConfirm 오목에서 '여기에 두기'로 한 번 더 확인
+ * eco 절전(효과와 해상도 줄이기), omokConfirm 오목에서 '여기에 두기'로 한 번 더 확인, report 오류가 나면 무엇이 잘못됐는지만 알리기
  */
-const OPT = { shake: true, fx: true, vib: 2, eco: false, omokConfirm: true };
+const OPT = { shake: true, fx: true, vib: 2, eco: false, omokConfirm: true, report: true };
 /** 예전 저장값(진동이 켜짐/꺼짐뿐이던 때)도 그대로 읽는다. 모르는 값은 버리지 않고 둔다 */
 function readOpt(raw) {
   let old = null;

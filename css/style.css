@@ -1406,7 +1406,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 @media(prefers-color-scheme:light){[data-season=sunset]{--bg:#fff0e0;--bg2:#ffdcd0;--frame:#e88a5c}[data-season=candy]{--bg:#fff0f8;--bg2:#eafaf4;--frame:#ff9cc4}}
 @media(prefers-color-scheme:dark){[data-season=sunset]{--land:#7a4438;--land2:#47262c;--rim:#a0604c;--onland:#ffeadb}[data-season=candy]{--land:#7a4466;--land2:#45284a;--rim:#a8648c;--onland:#ffe8f4}}
 .st2 a.alt{background:var(--soft);border-radius:16px;font:400 17px Jua,Pretendard,sans-serif;box-shadow:0 4px 0 var(--soft2)}
-.st2 .alt{flex:1 1 0;width:auto;margin:0;padding:0 6px}
+.row2.st2{display:grid;grid-template-columns:1fr 1fr}.st2 .alt{flex:1 1 0;width:auto;margin:0;padding:0 6px}
 .qlist+.sub{margin-top:16px}
 @media(prefers-color-scheme:dark){.ttl b{color:#7be0a0}}
 #acIn .stack+.sub{margin-top:14px}#acIn a{color:var(--leaf);font-weight:700}@media(prefers-color-scheme:dark){#acIn a{color:#7be0a0}}#acOn .row2{grid-template-columns:1fr 1fr;margin:10px 0 14px}

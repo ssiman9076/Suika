@@ -1167,12 +1167,40 @@ const setText = (i, v) => {
   if ($(i).textContent !== v) $(i).textContent = v;
 };
 /** 그리다가 한 번 오류가 나도 게임이 멈추지 않게, 다음 프레임은 늘 이어서 부른다(오류는 그대로 알린다) */
+const broken = { at: 0, n: 0, step: 0 };
 function onFrame(now) {
   try {
     drawFrame(now);
+    broken.n = broken.step = 0;
+  } catch (e) {
+    if (!broken.n++) broken.at = now;
+    rescue(now - broken.at);
+    throw e;
   } finally {
     requestAnimationFrame(onFrame);
   }
+}
+/** 매 프레임 오류가 나면 화면이 멈춘 것과 같다. 꾸미기를 기본으로 바꿔 보고, 그래도 안 되면 첫 화면으로 나오고, 끝까지 안 되면 한 번 다시 연다 */
+function rescue(ms) {
+  const wear = (skin, theme) => ((prog.skin = skin), (prog.theme = theme), applySkin(skin)),
+    go = (step, at) => broken.step < step && ms > at && broken.n > step * 20 && (broken.step = step);
+  try {
+    if (go(1, 600)) {
+      broken.wear = [prog.skin, prog.theme];
+      wear(0, 'auto');
+    } else if (go(2, 2500)) {
+      if (broken.wear) wear(...broken.wear); // 꾸미기 탓이 아니었다
+      if (view === 'home') return;
+      toast('첫 화면으로 돌아왔어요', '화면을 그리다 문제가 생겼어요. 기록은 그대로예요', 2);
+      store.set('suika-play', null); // 하던 판을 이으면 또 멈출 수 있다
+      if (match.host || match.to) leaveRoom();
+      else if (game?.net === 'online' || mini) quitGame();
+      showScreen('home');
+    } else if (go(3, 6000) && !tab.get('fp-heal')) {
+      tab.set('fp-heal', 1);
+      location.reload();
+    }
+  } catch {}
 }
 function drawFrame(now) {
   const dt = Math.max(0, Math.min(0.07, (now - lastFrameAt) / 1000));

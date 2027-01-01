@@ -79,6 +79,7 @@ function drawSettings() {
   $('oVib').hidden = !navigator.vibrate; // 아이폰처럼 진동을 못 쓰는 기기에서는 숨긴다
   for (const b of $('oVibs').children) b.setAttribute('aria-pressed', +b.dataset.vib === OPT.vib);
   for (const b of sheet.querySelectorAll('[data-o]')) b.setAttribute('aria-checked', !!OPT[b.dataset.o]);
+  $('oRep').hidden = !window.FP_SUPABASE?.reports;
   drawInfo();
 }
 const agoText = (t) => {

@@ -1,6 +1,10 @@
 name: 테스트
 on: [push, pull_request]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  # 규칙, 저장, 데이터베이스(진짜 PostgreSQL 엔진인 PGlite) 시험
   test:
     runs-on: ubuntu-latest
     steps:
@@ -8,5 +12,61 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: npm install --no-audit --no-fund
       - run: npm test
+        env:
+          DBTEST_MODULES: ${{ github.workspace }}/node_modules
+  # 진짜 크롬 여러 개로 게임을 켜고, 놀고, 온라인으로 겨루는 시험
+  browser:
+    name: 크롬 (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        set:
+          - boot upgrade keep rescue install
+          - relay net login friends
+          - ui sizes
+          - pang party lab
+          - coop resume
+          - dare pals omok extra
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # upgrade.py가 지금 공개된 버전(origin/main)에서 넘어오는 것을 본다
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --no-audit --no-fund && pip install -q playwright==1.63.0
+      - name: 시험
+        env:
+          CHROME: /usr/bin/google-chrome
+          SHOTS: /tmp/shots/
+        run: |
+          bad=""
+          for t in ${{ matrix.set }}; do
+            echo "::group::$t"
+            python3 tests/e2e/$t.py > /tmp/$t.txt 2>&1 || bad="$bad $t"
+            cat /tmp/$t.txt
+            echo "::endgroup::"
+            echo "$t: 통과 $(grep -c '^통과' /tmp/$t.txt), 실패 $(grep -c '^실패 [^0-9]' /tmp/$t.txt)"
+          done
+          if [ -n "$bad" ]; then echo "안 된 것:$bad"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: 화면 ${{ strategy.job-index }}
+          path: /tmp/shots/
+  # 아이폰 사파리와 같은 계열의 엔진
+  safari:
+    name: 사파리 계열(WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq webkit2gtk-driver xvfb fonts-noto-cjk && pip install -q --break-system-packages selenium
+      - run: xvfb-run -a -s "-screen 0 1400x1200x24" python3 tests/e2e/webkit.py
