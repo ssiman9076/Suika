@@ -16,7 +16,7 @@ def start(A,B):
 with Env() as E:
     N=E.page(init='/*tut*/');N.goto(U)
     ck('첫 화면에 온라인·혼자·한 폰·컴퓨터·오목이 한눈에 보임',all(N.locator(x).bounding_box()['y']+20<844 for x in('#mOnline','#mSolo','#mLocal','#mAi','#mOmok')))
-    N.click('#mSolo');ck('첫 놀이 방법은 4장',N.locator('#tutSteps>div').count()==4)
+    N.click('#mSolo');ck('첫 놀이 방법은 6장',N.locator('#tutSteps>div').count()==6)
     # 컴퓨터전 줄다리기
     N.click('#tutOk');N.evaluate("showScreen('home');newSeries([3,1]);startGame('ai',{names:['나','컴'],lv:LEVELS[1]});0");live(N)
     N.evaluate("game.me.score+=200;0");N.wait_for_timeout(700);v=N.evaluate("[tugNow(),game.done]");ck('당기면 밧줄이 온다',.3<v[0]<1 and not v[1],v)

@@ -971,7 +971,7 @@ body:not(.playing) #scene{opacity:.32}
 @keyframes rays{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#roundBox .card:before,#roundBox .score canvas,#a1[data-yank] .perch{animation:none!important}}
 
-#ropeTxt{position:absolute;left:50%;top:-29px;transform:translateX(-50%);white-space:nowrap;padding:2px 6px;border-radius:10px;background:#ffffffe0;color:#4d4038;font:400 12px/1.3 Jua,Pretendard,sans-serif}
+#ropeTxt{position:absolute;left:50%;top:-29px;transform:translateX(calc(-50% + var(--tug,0px)));white-space:nowrap;padding:2px 6px;border-radius:10px;background:#ffffffe0;color:#4d4038;font:400 12px/1.3 Jua,Pretendard,sans-serif}
 #ropeTxt.win{color:#1f6be6}
 #ropeTxt.lose{color:#d3264a}
 
