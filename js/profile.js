@@ -146,8 +146,10 @@ async function syncNow(show) {
   else if (show || !['network', 'busy', 'login'].includes(r.data?.code)) say_(r.error);
   return r;
 }
+/** 구글은 다른 앱 안에 열린 화면에서의 로그인을 막는다 */
+const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps/i.test(navigator.userAgent);
 const ACC_HTML = `<h2>계정</h2>
-  <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack"><button class="go" data-a="google">Google로 계속하기</button><button class="alt" data-a="apple">Apple로 계속하기</button></div></div>
+  <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack">${IN_APP ? '<div class="ask"><b>지금 화면에서는 구글 로그인을 할 수 없어요</b><p class="sub">카카오톡 같은 앱 안에서 열린 화면이에요. 메뉴에서 ‘다른 브라우저로 열기’를 눌러 사파리나 크롬에서 열어 주세요.</p></div>' : '<button class="go" data-a="google">Google로 계속하기</button>' + (window.FP_SUPABASE?.providers?.includes('apple') ? '<button class="alt" data-a="apple">Apple로 계속하기</button>' : '')}</div><p class="sub">로그인하면 이메일과 게임 기록이 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p></div>
   <div id="acOn" hidden>
     <div class="ask" id="acAsk" hidden><b>이 휴대폰에 다른 계정의 기록이 있어요</b><p class="sub">합치면 두 기록 가운데 좋은 쪽이 모두 남아요. 계정 기록만 쓰면 이 휴대폰의 기록은 사본으로 남겨 둬요.</p><div class="row2"><button class="alt" data-a="merge">합치기</button><button class="alt" data-a="replace">계정 기록만 쓰기</button></div></div>
     <p class="sub" id="acSync"></p>
@@ -193,7 +195,12 @@ const ACC_DO = {
   del: async () => (($('acDel').hidden = !$('acDel').hidden), { ok: true }),
   delOk: async () => {
     const r = await ACCOUNT.deleteAccount($('acDelId').value);
-    if (r.ok) CLOUD.forget(), (me_ = null), drawProfile();
+    if (r.ok) {
+      CLOUD.forget();
+      me_ = null;
+      drawProfile();
+      toast('계정을 지웠어요', r.data?.loginRemoved ? '서버의 기록과 로그인 정보를 모두 지웠어요' : '기록은 모두 지웠어요. 로그인 정보는 운영자가 지울게요', 4);
+    }
     return r;
   },
 };
