@@ -177,7 +177,8 @@ function dareList() {
       () => {
         if (!DARE.parse(k)) return notice('도전장을 열지 못했어요', '링크가 중간에 잘린 것 같아요. 친구에게 다시 보내 달라고 해 주세요.');
         keepDare(k);
-        askDare(k);
+        // 하던 온라인 판으로 돌아가는 중이면 방해하지 않는다. 첫 화면 알림으로 남는다
+        if (!resuming) askDare(k);
       },
       { once: true },
     );

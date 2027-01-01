@@ -1360,7 +1360,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 @media(max-height:620px){#cnt{padding-top:36vh;font-size:120px}}
 #eAch:has(div+div){grid-template-columns:1fr 1fr}#eAch:has(div+div) div{padding:3px 6px 3px 4px;gap:5px}#eAch:has(div+div) canvas{width:32px;height:32px}#eAch:has(div+div) b{font-size:14.5px;display:block}#eAch:has(div+div) small{font-size:11.5px}#eAch span{flex:1;min-width:0}
 @media(max-width:350px){#pickBar{gap:6px;padding:6px}#pickBar canvas{width:34px;height:34px}#pickBar b{font-size:15.5px}#pickBar small{font-size:12px}#pickBar button{padding:0 11px;font-size:16px}#pickBar span{min-width:24px;font-size:17px}}
-@media(prefers-color-scheme:dark){#tabs [aria-current],.stbd h3,.chip small,.erec,#xpBox b,#rope .win{color:#7be0a0}}
+@media(prefers-color-scheme:dark){#tabs [aria-current],.stbd h3,.chip small,.erec,#xpBox b{color:#7be0a0}}
 
 /* ---------- 친구·계정·초대 ---------- */
 .txt{background:none;color:var(--sub);text-decoration:underline;font-size:15px;width:100%;min-height:48px}
@@ -1468,3 +1468,10 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 .addhow li:before{content:counter(n);width:30px;height:30px;border-radius:50%;background:var(--leaf);color:#fff;display:grid;place-items:center;font:400 16px Jua,Pretendard,sans-serif}
 .addhow p:empty{display:none}.addhow p{font-size:14px}.addhow .go{margin-top:14px}
 #stAdd{margin-bottom:8px}
+/* 어두운 화면의 친구 소식, 알림 글과 카드가 겹치지 않게 */
+@media(prefers-color-scheme:light){.ask1:not(.incoming):not(:disabled),#wPals button:not(.off) small{color:#0f6a32}#eFr .ask1:not(:disabled){color:#fff}}
+@media(prefers-color-scheme:dark){.ask1:not(.incoming):not(:disabled),#wPals small{color:#7be0a0}#eFr .ask1:not(:disabled){color:#fff}#wPals .off small{color:var(--sub)}}
+#news{transition:top .25s}body:has(.toast) #news{top:calc(82px + var(--safe-t))}
+/* 글자 대비: 레벨과 협동 띠 */
+@media(prefers-color-scheme:light){#xpBox #xpL{color:#0f6a32}#coTop #coNum{color:#c4323f}}
+@media(prefers-color-scheme:dark){#coTop #coNum,#coTop #coTurn.p1{color:#ff9aa1}#coTop #coTurn:not(.wait):not(.p1){color:#7be0a0}}

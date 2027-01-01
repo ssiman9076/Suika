@@ -50,8 +50,11 @@ with Env() as E:
     for P in [A]+G:P.evaluate("window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done)return;m.aim(aiChooseX(m,40));m.drop()},700)")
     A.wait_for_timeout(6000)
     for P in [A]+G:P.evaluate("clearInterval(window.__t)")
-    A.wait_for_timeout(1200);sc=[[P.evaluate("game.me.score")]+P.evaluate("game.party.map(o=>o.s)") for P in [A]+G];s=[x[0] for x in sc]
-    ck('모두의 점수가 서로 같게 보임',all(sc[i]==s[i:]+s[:i] for i in range(4)),sc)
+    # 네 화면을 차례로 읽는 사이에도 과일이 합쳐질 수 있어, 멈춘 뒤 4초 안에 같아지는지 본다
+    for _ in range(20):
+        A.wait_for_timeout(200);sc=[[P.evaluate("game.me.score")]+P.evaluate("game.party.map(o=>o.s)") for P in [A]+G];s=[x[0] for x in sc];same=all(sc[i]==s[i:]+s[:i] for i in range(4))
+        if same:break
+    ck('모두의 점수가 서로 같게 보임',same,sc)
     shot(A,'play')
     # 친구1 탈락 → 구경, 나머지는 계속
     B.evaluate("game.me.dead=true");B.wait_for_timeout(2500);shot(B,'watch')

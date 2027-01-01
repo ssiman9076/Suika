@@ -155,6 +155,7 @@ tools/bench/          물리·난이도·캐릭터 자동 측정
 ```bash
 npx serve .        # http://localhost:3000 에서 열려요
 npm install        # 테스트를 처음 돌릴 때 한 번
+npm run stamp      # js, css, vendor를 고친 뒤 꼭 한 번. 파일 주소에 내용 꼬리표를 붙인다
 npm test           # 게임 규칙 테스트
 npm run qa         # 두 기기 대전까지 돌리는 통합 테스트 (Playwright 필요)
 ```

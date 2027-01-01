@@ -22,8 +22,10 @@ with Env() as E:
             for s in(340,120,-60):
                 q.evaluate("s=>{game.me.score=s+120}",s);q.wait_for_timeout(250);got=q.evaluate(JS%(BOX,sb));size=got.pop();out+=[x for x in got if x not in out]
         ck(f'{w}x{h}: 밧줄, 친구, 글, 단추 자리',not out,out or size)
-        # 협동: 마음 단추가 판과 친구를 가리지 않는다. 판이 화면 안에 있다
-        q.evaluate("startCoop({kind:'turn',ms:COOP.turn?.[0],lv:1})") if False else None
+        # 협동 두 가지: 마음 단추가 판과 친구를 가리지 않고, 판이 화면 안에 있다
+        for kind in('coop','help'):
+            q.evaluate("k=>{startCoop(k,'ai',{mission:'melon'})}",kind);q.wait_for_function('game&&game.live',timeout=20000);q.wait_for_timeout(350)
+            out=q.evaluate("()=>{const r=%s,h=r('coEmo'),c=r('c1'),p=[],hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1;if(h.w<44||h.h<44)p.push('단추가 작음');if(hit(h,c))p.push('단추가 판을 가림');if(!$('pe1').hidden&&hit(h,r('pe1')))p.push('단추가 친구를 가림');if(c.b>innerHeight-%d+1)p.push('판이 화면 밖');if(r('coTop').b>c.t+1)p.push('띠가 판과 겹침');return p}"%(BOX,sb));ck(f'{w}x{h}: '+('함께 만들기' if kind=='coop' else '서로 돕기'),not out,out)
         q.evaluate("startGame('local',{names:['나','친구'],rule:'classic',chars:[1,4]});game.me.score=340;game.op.score=120");q.wait_for_function('game&&game.live',timeout=20000);q.wait_for_timeout(400)
         out=q.evaluate("()=>{const r=%s,a=r('c1'),b=r('c2'),p=[];if(b.b>a.t)p.push('두 판이 겹침');if(b.t<0||r('t2').t<0)p.push('위 판이 화면 밖');if(r('t1').b>innerHeight-%d+1)p.push('아래 단추가 화면 밖');if(game.me.tugBar==null)p.push('밧줄 없음');return p}"%(BOX,sb));ck(f'{w}x{h}: 한 폰 대전',not out,out)
         q.context.close()
