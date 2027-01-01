@@ -28,7 +28,7 @@ const store = {
 })();
 /** 모드별 최고 점수의 이름표. 한 폰으로 둘이는 기록하지 않는다. 'run', 'tower'는 없앤 게임이 쓰던 이름이라 다시 쓰지 않는다 */
 const bestKey = (mode, options) =>
-  ['time', 'chaos', 'lab'].includes(options?.sub) ? options.sub : options?.sub ? null : mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
+  options?.dare ? options.dare.m : ['time', 'chaos', 'lab'].includes(options?.sub) ? options.sub : options?.sub ? null : mode === 'ai' ? 'ai' + LEVELS.indexOf(options.lv) : mode === 'local' ? null : mode;
 const getBest = (key) => store.get('suika-best', {})[key] || 0;
 /** 점수를 기록하고 예전 최고 점수를 돌려준다 */
 function saveBest(key, score) {

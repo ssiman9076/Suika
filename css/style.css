@@ -1452,3 +1452,12 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 #eFr{display:flex;align-items:center;gap:8px;text-align:left;background:color-mix(in srgb,var(--leaf) 9%,var(--card));border-radius:16px;padding:7px 8px 7px 14px;margin:8px 0 2px;font-size:13.5px;line-height:1.35}
 #eFr[hidden]{display:none}#eFr span{flex:1;min-width:0}#eFr .ask1{margin:0;min-height:44px;padding:0 14px;font-size:15.5px;background:var(--leaf);color:#fff}#eFr .ask1:disabled{background:none;color:var(--sub)}
 #frOn>.alt{margin:0 0 10px}
+
+/* ---------- 도전장 (js/dare.js) ---------- */
+.notice.dare .card{max-width:360px;border:6px solid #ffc04a;padding:18px 18px 18px}
+.dare .card small{display:inline-block;background:#ffc04a;color:#5a3700;border-radius:99px;padding:3px 16px;font:400 17px Jua,Pretendard,sans-serif}
+.dare .card canvas{display:block;width:124px;height:124px;margin:4px auto 0;animation:bob 1.6s ease-in-out infinite}
+.dare .card b{font-size:23px}.dare .card strong{display:block;font:400 44px/1.15 Jua,Pretendard,sans-serif;color:var(--coral2);margin-top:2px}
+.dare .card p{margin:4px 0 16px;word-break:keep-all;text-wrap:balance}.dare .row2{grid-template-columns:1fr 1.5fr}.dare .row2 button{padding:0}
+#game.solo #rope .end{display:none}
+@media(prefers-reduced-motion:reduce){.dare .card canvas{animation:none}}

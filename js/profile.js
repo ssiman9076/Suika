@@ -240,6 +240,7 @@ function openFriends() {
     rec = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
   el.innerHTML = `<div class="stack"><button class="go" data-a="room">방 만들고 초대하기</button></div>
     <p class="sub note">링크나 QR을 보내면 친구는 로그인 없이 바로 들어와요.</p>
+    <div id="frDare">${dareList()}</div>
     <div id="frOn"></div>
     <h2>최근에 같이 한 친구</h2><div id="frRec">${rec.length ? '' : '<p class="sub">아직 없어요. 첫 판을 같이 해 보세요!</p>'}</div>
     <p class="sub acMsg" role="status"></p>`;
@@ -249,6 +250,7 @@ function openFriends() {
     $('frRec').append(d);
     friendCard(d, n, e);
   }
+  for (const c of $('frDare').querySelectorAll('canvas')) drawChar(c, +c.dataset.ch, 1);
   if (ACCOUNT.ready) drawFriends();
   else $('frOn').innerHTML = '<p class="sub note">친구 찾기와 친구 목록은 계정 기능이 열리면 쓸 수 있어요. 지금은 초대 링크로 만나 주세요.</p>';
 }
@@ -305,6 +307,7 @@ $('frBody').onclick = async (e) => {
   if (!b) return;
   const { a, id } = b.dataset;
   if (a === 'room') return withTutorial(() => hostRoom());
+  if (a === 'dare') return withTutorial(() => startDare(id));
   if (a === 'login') return openProfile();
   if (a === 'mylink') return shareMyLink(b);
   if (a === 'join') return id && enter(id);

@@ -401,10 +401,10 @@ function drawFaces() {
     me = game.me,
     op = game.op;
   const base = [me.over > 0.3 ? 3 : me.fever > 0 ? 1 : 0, op ? (op.over > 0.3 ? 3 : op.fever > 0 ? 1 : 0) : 0];
-  for (const i of game.mode === 'solo' ? [0] : [0, 1]) {
+  for (const i of game.mode === 'solo' && !game.dare ? [0] : [0, 1]) {
     const f = faces[i],
       m = now < f.until ? f.want : base[i],
-      ch = game.mode === 'solo' ? myChar : series.chars[i],
+      ch = game.mode !== 'solo' ? series.chars[i] : i ? game.dare.c : myChar,
       key = ch + '|' + m;
     if (f.key === key) continue;
     f.key = key;
@@ -439,7 +439,7 @@ function drawSpecial(i, b) {
 
 /* ---------- 과일 줄다리기 ---------- */
 // 점수가 앞선 만큼 밧줄이 온다. 끝까지 끌어오면(BALANCE.tug점 차이) 판이 덜 찼어도 이긴다
-const tugOn = () => !!BALANCE.tug && game && game.mode !== 'solo' && !game.co && !game.party && !game.noTug;
+const tugOn = () => !!BALANCE.tug && game && (game.mode !== 'solo' || !!game.dare) && !game.co && !game.party && !game.noTug;
 /** 지금 밧줄 위치: 1이면 내가 다 끌어옴, -1이면 다 끌려감 */
 function tugNow() {
   if (!tugOn()) return 0;
@@ -460,15 +460,17 @@ function drawTug(dt) {
   if (!on) return;
   if (perched) $('a1').style.setProperty('--tug', (-game.tugV * game.ropeStep).toFixed(1) + 'px');
   // 이기기까지(또는 지기까지) 몇 점 남았는지
-  const gap = Math.round(v * BALANCE.tug),
+  const gap = game.dare ? game.me.score - (game.rp || 0) : Math.round(v * BALANCE.tug),
     tiny = $('rope').classList.contains('tiny'),
     txt = tiny
-      ? Math.abs(gap) < 10 ? '줄다리기' : `${gap > 0 ? '+' : ''}${gap}점`
+      ? Math.abs(gap) < 10 ? (game.dare ? '도전장' : '줄다리기') : `${gap > 0 ? '+' : ''}${gap}점`
+      : game.dare ? (!game.live ? `${game.dare.p.toLocaleString()}점을 넘으면 이겨요` : Math.abs(gap) < 10 ? '막상막하예요' : gap > 0 ? `그때보다 ${gap}점 앞서요` : `그때보다 ${-gap}점 뒤져요`)
+      : Math.abs(gap) >= BALANCE.tug ? (gap > 0 ? '끝까지 끌어왔어요!' : '끝까지 끌려갔어요!')
       : !game.live || Math.abs(gap) < 10 ? '점수가 앞서면 당겨요' : gap > 0 ? `${BALANCE.tug - gap}점 더 앞서면 승리` : `${-gap}점 뒤지고 있어요`;
   if ($('ropeTxt').textContent !== txt) $('ropeTxt').textContent = txt;
   $('ropeTxt').className = gap >= 10 ? 'win' : gap <= -10 ? 'lose' : '';
   if (!game.live || game.done) return;
-  const zone = v > 0.7 ? 1 : v < -0.7 ? -1 : 0;
+  const zone = game.dare ? 0 : v > 0.7 ? 1 : v < -0.7 ? -1 : 0;
   if (zone && zone !== game.tugZone) {
     game.me.say(zone > 0 ? '조금만 더 당겨요!' : '끌려가고 있어요!');
     sfx(zone > 0 ? 'go' : 'counter');

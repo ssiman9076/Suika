@@ -66,13 +66,17 @@ function newsNow() {
       ACCOUNT.search(a.id).then((q) => (store.set('fp-ask', q.ok && q.data ? { ...a, ask: 1, card: q.data } : null), q.ok && !q.data && toast('친구를 찾지 못했어요', '링크가 오래됐을 수 있어요', 4), drawPals()));
     } else if (['friend', 'outgoing'].includes(r) || a.id === me_?.publicId) done();
   }
+  for (const q of dares()) {
+    const d = DARE.parse(q.k);
+    if (q.best == null && !q.off) list.push({ k: 'd' + q.k, f: CHARS[d.c].f, t: `${d.n}님의 도전장`, s: `${DARE_KIND[d.m]} ${d.p.toLocaleString()}점을 넘어 보세요`, b: '도전', go: () => withTutorial(() => startDare(q.k)), x: () => keepDare(q.k, { off: 1 }) });
+  }
   for (const q of pals.incoming) list.push({ k: 'f' + q.publicId, f: q.fruit, t: `${q.nickname}님의 친구 신청`, s: '친구가 되면 바로 초대할 수 있어요', b: '수락', go: () => befriend(q.publicId) });
   return list.find((x) => !pals.hidden.has(x.k));
 }
 let newsItem = null;
 function drawNews() {
   const el = $('news'),
-    free = !game && !mini && !['game', 'mplay'].includes(view) && !(view === 'wait' && (match.in || match.guests.length)) && $('end').hidden,
+    free = !game && !mini && !document.querySelector('.notice') && !['game', 'mplay'].includes(view) && !(view === 'wait' && (match.in || match.guests.length)) && $('end').hidden,
     n = free ? newsNow() : null;
   el.hidden = !n;
   if (n && newsItem?.k !== n.k) {

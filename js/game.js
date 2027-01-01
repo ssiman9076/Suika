@@ -68,7 +68,7 @@ function placePerch(area, w, h) {
   $('rope').style.setProperty('--goal', w * 0.17 + 'px');
   for (const i of [0, 1]) {
     const c = $('pe' + i);
-    c.hidden = !on || (i === 1 && (game.mode === 'solo' || !!game.party));
+    c.hidden = !on || (i === 1 && ((game.mode === 'solo' && !game.dare) || !!game.party));
     c.style.width = c.style.height = size + 'px';
     c.style.top = gap - size * 0.86 + 'px';
     // 줄다리기를 할 때는 가운데 쪽에 서서 밧줄을 잡는다
@@ -135,7 +135,7 @@ function startGame(mode, o = {}) {
   const me = new Board(W, H, seed, {
       snd: true,
       solo,
-      fair: o.sub === 'daily',
+      fair: solo, // 아이템 운까지 씨앗으로 정한다. 그래야 도전장을 받은 친구와 조건이 같다
       ch: solo || lab ? -1 : chars[0],
       event,
       ...rule('a'),
@@ -180,6 +180,9 @@ function startGame(mode, o = {}) {
     at: {}, // 사람마다 지금까지 보낸 수박씨
     turn: -1, // 마지막으로 공격한 상대 자리
     watch: null,
+    seed,
+    dare: o.dare || null, // 도전장(js/dare.js)
+    line: solo ? [] : null, // 점수 흐름
   };
   const two = mode === 'local',
     go = (n) => {
@@ -533,7 +536,7 @@ function showTip(on) {
   if (on) $('tip').textContent = '요령 · ' + TIPS[(Math.random() * TIPS.length) | 0];
 }
 function finishSolo(score, oldBest, newBest) {
-  if (game.o.sub === 'time') questAdd('time');
+  if (game.o.sub === 'time' || game.dare?.m === 'time') questAdd('time');
   fillStats(game.me, true);
   const { sub, day } = game.o;
   $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
@@ -541,21 +544,33 @@ function finishSolo(score, oldBest, newBest) {
     newBest && oldBest ? `예전 기록보다 ${score - oldBest}점 높아요` : game.me.dead ? '과일이 선을 넘었어요' : '시간이 끝났어요';
   $('eGap').hidden = true;
   if (sub === 'daily') $('eS').textContent = `${day.slice(5).replace('-', '월 ')}일의 도전 · ${prog.days}일 연속`;
-  $('share').hidden = sub !== 'daily';
-  $('share').textContent = '친구에게 자랑하기';
   $('en0').textContent = '이번 점수';
   $('en1').textContent = '최고 기록';
   $('es0').textContent = score;
   $('es1').textContent = Math.max(score, oldBest);
+  const r = game.dare ? endDare(score) : null, // 도전장: 0 이김, 1 짐, 2 비김
+    good = r === null ? newBest : !r;
   drawRematch('solo');
-  jingle(newBest ? 'record' : 'lose');
-  showTip(!newBest);
+  if (game.dare) $('again').textContent = '다시 도전하기';
+  $('share').hidden = !canDare(game);
+  $('share').textContent = r === null ? '친구에게 도전장 보내기' : r ? '내 점수도 보내기' : '답장 보내기';
+  jingle(r === 0 ? 'win' : newBest ? 'record' : r === 2 ? 'draw' : 'lose');
+  showTip(!good);
   const g = game;
   setTimeout(() => {
     if (game !== g) return;
     $('end').hidden = false;
-    if (newBest) confetti();
-    drawIcon($('eC'), newBest ? 10 : 4, { m: newBest ? 1 : 3 });
+    if (good || newBest) confetti();
+    drawIcon($('eC'), good ? 10 : 4, { m: good ? 1 : 3 });
+    if (r === 0 || r === 1) {
+      $('eC').hidden = true;
+      $('cer').hidden = false;
+      [myChar, g.dare.c].forEach((c, i) => {
+        const e = $('cer').children[i];
+        e.className = i === r ? 'win' : 'lose';
+        drawChar(e, c, i === r ? 7 : 3);
+      });
+    }
     $('again').focus();
   }, 900);
 }
@@ -659,6 +674,7 @@ function finishGame(w, why, final = false) {
   $('eGap').textContent = `${series.n > 1 ? '마지막 라운드 ' : ''}${gap.toLocaleString()}점 차이`;
   fillStats(m === 'local' ? (w === 1 ? game.op : game.me) : game.me);
   if (newBest) $('eS').textContent += ' · 최고 점수 갱신!';
+  $('eS').textContent = $('eS').textContent.replaceAll(' · ', '\u00a0· '); // 줄이 바뀔 때 가운뎃점이 앞에 오지 않게
   n.forEach((x, i) => ($('en' + i).textContent = x));
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
@@ -697,9 +713,10 @@ $('again').onclick = () => {
   if (g.mode === 'online') return askRematch();
   if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
   else if (g.mode !== 'solo') newSeries(series.chars);
+  if (g.o.sub === 'daily') return startDaily(); // 오늘의 도전은 다시 해도 같은 순서
   startGame(g.mode, {
       ...g.o,
-      seed: undefined,
+      seed: g.dare ? g.seed : undefined,
       chars: undefined,
     });
 };
@@ -982,9 +999,9 @@ function tickGame(dt) {
   }
   if (game.t >= game.limit) me.frozen = true;
   const os = op ? op.score : game.rs;
-  me.trail = os - me.score > 60;
+  me.trail = !game.dare && os - me.score > 60;
   // 80점 넘게 지다가 앞서면 역전 연출
-  if (mode !== 'solo' && game.live && !game.done && !me.dead) {
+  if ((mode !== 'solo' || game.dare) && game.live && !game.done && !me.dead) {
     const gap = me.score - os;
     game.low = Math.min(game.low ?? 0, gap);
     game.high = Math.max(game.high ?? 0, gap);
@@ -1027,6 +1044,7 @@ function tickGame(dt) {
       game.ai = v[3] * st.gap * (0.8 + Math.random() * 0.4) * (op.ice > 0 ? 1.6 : 1) * (v[5] && boardFill(op) > 0.8 ? 1.25 : 1);
     }
   }
+  if (game.line) tickDare();
   me.clock = game.t; // 카오스 환경은 모두가 같은 경기 시계를 본다
   if (op) op.clock = game.t;
   game.acc = Math.min(0.07, game.acc + dt);
@@ -1190,7 +1208,7 @@ function drawFrame(now) {
       $('c2').style.transform = isLandscape() ? '' : 'rotate(180deg)';
     } else {
       countUp('s0', me.score);
-      if (mode !== 'solo') countUp('s1', op ? op.score : game.rs);
+      if (mode !== 'solo' || game.dare) countUp('s1', op ? op.score : game.rs);
       if (mode !== 'solo') drawHud(me, op);
       const fg = $('fg');
       fg.classList.toggle('on', me.fever > 0);
