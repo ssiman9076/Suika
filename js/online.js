@@ -513,7 +513,7 @@ function syncRoster() {
   const roster = match.guests.map((id) => {
       const p = findPeer(id)?.presence;
       const old = peerLink.mine.roster?.find((r) => r.id === id);
-      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), lv: p.lv | 0, mk: p.mk | 0, r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0, nv: p.nv | 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
+      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), lv: p.lv | 0, mk: p.mk | 0, r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0, nv: p.nv | 0, fp: /^FP-\d{8}$/.test(p.fp) ? p.fp : '' } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
     }),
     k = JSON.stringify(roster);
   if (k !== match.rosterKey) {
@@ -609,6 +609,7 @@ const clean = {
   ml: null,
   gen: null,
   fp: null,
+  fq: null,
   wm: null,
   hw: null,
   ht: null,
@@ -820,7 +821,7 @@ function waitSeats() {
   const p = h?.presence;
   return [
     me,
-    { n: nickOf(h), c: charOf(p), lv: p?.lv, mk: p?.mk, h: true, l: !p, v: p?.rv },
+    { n: nickOf(h), c: charOf(p), lv: p?.lv, mk: p?.mk, h: true, l: !p, v: p?.rv, fp: p?.fp },
     ...(Array.isArray(p?.roster) ? p.roster : []).filter((r) => r && r.id !== peerLink.id).slice(0, PARTY_MAX - 2),
   ];
 }
@@ -910,6 +911,7 @@ function waitDraw(msg) {
   const his = friends === 1 && findPeer(host ? match.guests[0] : match.to)?.presence.bs | 0;
   $('bests').hidden = !his;
   if (his) $('bests').textContent = `혼자 하기 최고 기록 · 나 ${getBest('solo')}점, ${seats[1].n} ${his}점`;
+  drawWaitPals(seats);
 }
 /** 이 방에서 할 게임. 친구는 방장이 고른 것을 따른다 */
 function roomGame() {
@@ -1084,10 +1086,11 @@ function onPeers(ps) {
       }
       if (game?.mode === 'online' && !game.party && !game.done && p.res?.r === match.round) {
         readOpp();
-        finishGame(
-          p.res.w === 't' ? 2 : p.res.w === 'g' ? 0 : 1,
-          WHY[p.res.y | 0] || WHY[0],
-        );
+        const w = p.res.w === 't' ? 2 : p.res.w === 'g' ? 0 : 1,
+          s = p.res.s;
+        // 방장이 정한 마지막 점수를 같이 쓴다. 따로 세면 전송이 늦은 만큼 두 화면의 점수가 달라지고, 서버의 친구 기록에서도 빠진다
+        if (Array.isArray(s) && s.every((v) => Number.isInteger(v) && v >= 0 && v < 1e6)) [game.rs, game.me.score] = s;
+        finishGame(w, whyText(p.res.y | 0, w));
       }
     }
   }
@@ -1098,6 +1101,7 @@ function onPeers(ps) {
   }
   if (game?.mode === 'online' && !game.done && !game.party) readOpp();
   drawRematch();
+  hearPals();
 }
 /** 스스로 나간 방장의 방을 남은 친구가 이어받을 수 있는지: 대기실이거나 셋 이상이 하던 판 */
 function canInherit() {
@@ -1234,7 +1238,11 @@ function readOpp() {
   }
   return p;
 }
-const WHY = ['과일이 선을 넘었어요', '시간이 끝났어요', '줄다리기로 끝까지 끌어왔어요(400점 차이)'];
+/** 판이 끝난 까닭. y: 0 선을 넘음, 1 시간, 2 줄다리기. w: 0 내가 이김, 1 내가 짐, 2 비김. 한 폰으로 둘이 할 때는 이긴 쪽에서 본 말로 쓴다 */
+const whyText = (y, w, two = false) =>
+  y === 1 ? '시간이 끝났어요'
+  : y === 2 ? (w === 1 && !two ? '줄다리기에서 끝까지 끌려갔어요(400점 차이)' : '줄다리기로 끝까지 끌어왔어요(400점 차이)')
+  : two ? '과일이 선을 넘었어요' : w === 2 ? '둘 다 거의 같이 선을 넘었어요' : w ? '내 과일이 선을 넘었어요' : '상대 과일이 선을 넘었어요';
 let lastSentAt = 0,
   urgent = false; // 답을 바로 보내야 할 때
 function tickOnline(now) {
@@ -1296,15 +1304,17 @@ function tickOnline(now) {
           r: match.round,
           w,
           y,
+          s: [b.score, game.rs], // 마지막 점수 [방장, 친구]
         },
       });
-      finishGame(w === 't' ? 2 : w === 'h' ? 0 : 1, WHY[y]);
+      const k = w === 't' ? 2 : w === 'h' ? 0 : 1;
+      finishGame(k, whyText(y, k));
     }
   } else {
     // 승패는 방장이 정한다. 방장 판정이 한참 안 오면 그때만 스스로 정한다
     if (b.dead) {
       game.dt ??= now;
-      if (now - game.dt > 8000 && !match.gone) finishGame(1, '과일이 선을 넘었어요');
+      if (now - game.dt > 8000 && !match.gone) finishGame(1, whyText(0, 1));
     } else if (game.t > LIMIT + 8 && !match.gone)
       finishGame(b.score === game.rs ? 2 : b.score > game.rs ? 0 : 1, '시간이 끝났어요');
   }

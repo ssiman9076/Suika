@@ -1042,11 +1042,10 @@ function tickGame(dt) {
     if ((me.dead || game.t >= game.limit) && !game.done) finishGame(1, '');
   } else if (!game.done) {
     const tug = tugNow();
-    if (Math.abs(tug) >= 1) finishGame(tug > 0 ? 0 : 1, '줄다리기로 끝까지 끌어왔어요(400점 차이)');
-    else if (me.dead || op.dead)
-      finishGame(me.dead && op.dead ? 2 : me.dead ? 1 : 0, '과일이 선을 넘었어요');
-    else if (game.t >= LIMIT)
-      finishGame(me.score === op.score ? 2 : me.score > op.score ? 0 : 1, '시간이 끝났어요');
+    const end = (w, y) => finishGame(w, whyText(y, w, mode === 'local'));
+    if (Math.abs(tug) >= 1) end(tug > 0 ? 0 : 1, 2);
+    else if (me.dead || op.dead) end(me.dead && op.dead ? 2 : me.dead ? 1 : 0, 0);
+    else if (game.t >= LIMIT) end(me.score === op.score ? 2 : me.score > op.score ? 0 : 1, 1);
   }
 }
 /* ---------- 연결 상태 표시 ---------- */

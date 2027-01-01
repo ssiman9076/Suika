@@ -135,7 +135,10 @@ window.ACCOUNT = (() => {
         throw e;
       }));
   const session = async (c) => {
-    const s = (await within(c.auth.getSession())).data?.session || null;
+    const { data, error } = await within(c.auth.getSession()),
+      s = data?.session || null;
+    // 로그인 열쇠를 새로 받으려는데 서버에 닿지 않은 것은 로그아웃이 아니다. 연결 문제로 알린다
+    if (!s && error && (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500)) throw error;
     landed.ok = false; // 주소의 로그인 코드는 이제 쓰였다
     return s;
   };

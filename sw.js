@@ -3,10 +3,10 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v28';
-const STAMP = '042d413f8a';
+const STAMP = 'a5c8b95af2';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
-  'css/style.css?h=fe108efabb',
+  'css/style.css?h=89b38009cb',
   'js/diag.js?h=8db06d9fa4',
   'vendor/matter.min.js?h=bdf68e297d',
   'vendor/peerjs.min.js?h=ad5d8870d1',
@@ -25,7 +25,7 @@ const CODE = [
   'js/records.js?h=1b1432b2b8',
   'js/session.js?h=1b6ae161e0',
   'js/seal.js?h=7c14aeabe1',
-  'js/online.js?h=489e3a41fa',
+  'js/online.js?h=64054f99ce',
   'js/net.js?h=31d26feb42',
   'js/battle.js?h=2ed8f6791f',
   'js/party.js?h=db7be493b5',
@@ -36,13 +36,14 @@ const CODE = [
   'js/modes.js?h=c1d3d1b3b8',
   'js/extra.js?h=4e99a1300b',
   'js/config.js?h=c9d1ed03a2',
-  'js/account.js?h=ef5d27167e',
+  'js/account.js?h=a210164f3e',
   'js/cloud.js?h=a44544c22c',
-  'js/profile.js?h=84906e51dd',
+  'js/profile.js?h=6cf9d10d87',
+  'js/social.js?h=faa9def8ed',
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
-  'js/settings.js?h=67950e84e1',
-  'js/game.js?h=b2b3e5f728',
+  'js/settings.js?h=6a25d3e6d6',
+  'js/game.js?h=be5448b794',
 ];
 const FILES = [
   'index.html',

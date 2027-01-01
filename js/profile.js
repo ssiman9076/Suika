@@ -152,6 +152,7 @@ async function syncNow(show) {
 const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps/i.test(navigator.userAgent);
 const ACC_HTML = `<h2>계정</h2>
   <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack">${IN_APP ? '<div class="ask"><b>지금 화면에서는 구글 로그인을 할 수 없어요</b><p class="sub">카카오톡 같은 앱 안에서 열린 화면이에요. 메뉴에서 ‘다른 브라우저로 열기’를 눌러 사파리나 크롬에서 열어 주세요.</p></div>' : '<button class="go" data-a="google">Google로 계속하기</button>' + (window.FP_SUPABASE?.providers?.includes('apple') ? '<button class="alt" data-a="apple">Apple로 계속하기</button>' : '')}</div><p class="sub">로그인하면 이메일과 게임 기록이 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p></div>
+  <div id="acOff" hidden><div class="ask"><b>지금은 계정을 확인하지 못했어요</b><p class="sub">로그인은 그대로 남아 있어요. 인터넷에 연결되면 저절로 이어지고, 그동안의 기록은 이 휴대폰에 저장돼요.</p><button class="alt" data-a="again">다시 확인하기</button></div></div>
   <div id="acOn" hidden>
     <div class="ask" id="acAsk" hidden><b>이 휴대폰에 다른 계정의 기록이 있어요</b><p class="sub">합치면 두 기록 가운데 좋은 쪽이 모두 남아요. 계정 기록만 쓰면 이 휴대폰의 기록은 사본으로 남겨 둬요.</p><div class="row2"><button class="alt" data-a="merge">합치기</button><button class="alt" data-a="replace">계정 기록만 쓰기</button></div></div>
     <p class="sub" id="acSync"></p>
@@ -164,13 +165,16 @@ const ACC_HTML = `<h2>계정</h2>
   <p class="sub acMsg" role="status"></p>`;
 async function drawAccount() {
   if (!$('acIn')?.dataset.v2) ($('pfAcc').innerHTML = ACC_HTML), ($('acIn').dataset.v2 = 1);
-  session_ = (await ACCOUNT.session()).data;
-  const r = session_?.signedIn ? await ACCOUNT.me() : { ok: false, data: { code: 'login' } };
-  me_ = r.ok ? r.data : null;
+  const s = await ACCOUNT.session(),
+    r = !s.ok ? s : s.data?.signedIn ? await ACCOUNT.me() : { ok: false, data: { code: 'login' } },
+    off = !r.ok && ACCOUNT.hasSession() && ['network', 'load', 'server'].includes(r.data?.code); // 로그인은 되어 있는데 서버에 닿지 않음
+  session_ = s.data;
+  me_ = r.ok ? r.data : off ? me_ : null;
   if (view !== 'profile') return;
-  $('acIn').hidden = !!me_;
-  $('acOn').hidden = !me_;
-  if (!me_) return say_(r.data?.code === 'login' ? '' : r.error);
+  $('acIn').hidden = !!me_ || off;
+  $('acOff').hidden = !off;
+  $('acOn').hidden = !me_ || off;
+  if (!me_ || off) return say_(off || r.data?.code === 'login' ? '' : r.error);
   $('pfId').textContent = me_.publicId;
   $('pfNote').textContent = 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요. ID만으로는 아무도 로그인할 수 없어요.';
   await syncNow();
@@ -178,11 +182,12 @@ async function drawAccount() {
   $('acSync').textContent = a.text + (a.at ? ` · ${dateText(a.at)} ${new Date(a.at).toTimeString().slice(0, 5)}` : '');
 }
 const ACC_DO = {
+  again: () => drawAccount().then(() => ({ ok: true })),
   google: () => ACCOUNT.signIn('google'),
   apple: () => ACCOUNT.signIn('apple'),
   out: async () => {
     const r = await ACCOUNT.signOut();
-    if (r.ok) (me_ = null), drawProfile();
+    if (r.ok) (me_ = null), forgetPals(), drawProfile();
     return r;
   },
   sync: () => syncNow(true),
@@ -200,6 +205,7 @@ const ACC_DO = {
     if (r.ok) {
       CLOUD.forget();
       me_ = null;
+      forgetPals();
       drawProfile();
       toast('계정을 지웠어요', r.data?.loginRemoved ? '서버의 기록과 로그인 정보를 모두 지웠어요' : '기록은 모두 지웠어요. 로그인 정보는 운영자가 지울게요', 4);
     }
@@ -254,13 +260,17 @@ async function drawFriends() {
   const [r, inv, board, pair] = await Promise.all([ACCOUNT.friends(), ACCOUNT.invites(), ACCOUNT.friendBoard(), ACCOUNT.coupleStats()]);
   if (view !== 'friends') return;
   if (!r.ok) return say_(r.error);
+  for (const k of ['friends', 'incoming', 'outgoing', 'blocked']) pals[k] = r.data[k] || [];
+  pals.at = Date.now();
+  if (inv.ok) pals.invites = inv.data || [];
+  drawPals();
   const d = r.data,
     part = (t, list, f) => (list?.length ? `<h2>${t}</h2>` + list.map(f).join('') : ''),
     id = (q) => okId(q.publicId),
     p = pair.ok ? pair.data : null,
     canPair = !d.couple && !d.coupleOutgoing?.length;
   $('frOn').innerHTML =
-    `<p class="myid">내 ID <b>${okId(me_?.publicId)}</b>${btn_('복사', 'copy')}</p><div class="row2"><input id="acFind" aria-label="친구 ID" placeholder="FP-12345678" maxlength="14" autocomplete="off" inputmode="numeric"><button class="go" data-a="find">찾기</button></div><div id="acFound"></div>` +
+    `<p class="myid">내 ID <b>${okId(me_?.publicId)}</b>${btn_('복사', 'copy')}</p><button class="alt" data-a="mylink">내 친구 링크 보내기</button><div class="row2"><input id="acFind" aria-label="친구 ID" placeholder="FP-12345678" maxlength="14" autocomplete="off" inputmode="numeric"><button class="go" data-a="find">찾기</button></div><div id="acFound"></div>` +
     part('방 초대가 왔어요', inv.ok ? inv.data || [] : [], (q) => person(q.from || q, btn_('들어가기', 'join', /^[A-Z0-9]{6}$/.test(q.roomCode) ? q.roomCode : '', 'go'), ` · ${MODE_ASK[q.mode] || '대전'}`)) +
     part('받은 친구 신청', d.incoming, (q) => person(q, btn_('수락', 'accept', id(q), 'go') + btn_('거절', 'decline', id(q)))) +
     part('단짝 신청이 왔어요', d.coupleIncoming, (q) => person(q, btn_('좋아요', 'cAccept', id(q), 'go') + btn_('거절', 'cDecline', id(q)))) +
@@ -296,6 +306,7 @@ $('frBody').onclick = async (e) => {
   const { a, id } = b.dataset;
   if (a === 'room') return withTutorial(() => hostRoom());
   if (a === 'login') return openProfile();
+  if (a === 'mylink') return shareMyLink(b);
   if (a === 'join') return id && enter(id);
   if (a === 'copy') {
     try {
@@ -337,16 +348,27 @@ function afterMatch(info) {
   if (info.coop) ACCOUNT.reportCoop({ matchKey: info.key, partner: op, mission: info.mission, success: info.success, score: info.score, melons: info.melons });
   else ACCOUNT.reportMatch({ matchKey: info.key, opponent: op, mode: info.mode, result: info.result, myScore: info.my, opponentScore: info.his });
 }
-if (ACCOUNT.ready && ACCOUNT.hasSession()) {
-  (async () => {
-    const back = await ACCOUNT.redirectResult();
-    if (!back.ok && back.error) toast('로그인하지 못했어요', back.error, 4);
-    const r = await ACCOUNT.me();
-    if (!r.ok) return;
-    me_ = r.data;
-    await syncNow();
-    ACCOUNT.setPresence('online');
-    ACCOUNT.saveDiscoveries([...Object.keys(dexNow().lab).map((id) => 'lab:' + id), ...STAGES.filter((s) => growth().stars >= s.need).map((s) => 'coop:' + s.id)]);
-  })();
-  setInterval(() => me_ && !document.hidden && ACCOUNT.setPresence(game || mini ? 'playing' : 'online'), 60000);
+/** 저장된 로그인을 조용히 되살린다. 인터넷이 없어서 못 했으면 연결될 때 다시 한다 */
+let waking = false;
+async function wakeAccount() {
+  if (me_ || waking || !ACCOUNT.hasSession()) return;
+  waking = true;
+  const r = await ACCOUNT.me();
+  waking = false;
+  if (!r.ok) return;
+  me_ = r.data;
+  ACCOUNT.setPresence(game || mini ? 'playing' : 'online');
+  pullPals(true);
+  await syncNow();
+  ACCOUNT.saveDiscoveries([...Object.keys(dexNow().lab).map((id) => 'lab:' + id), ...STAGES.filter((s) => growth().stars >= s.need).map((s) => 'coop:' + s.id)]);
+}
+if (ACCOUNT.ready) {
+  if (ACCOUNT.hasSession())
+    (async () => {
+      const back = await ACCOUNT.redirectResult();
+      if (!back.ok && back.error) toast('로그인하지 못했어요', back.error, 4);
+      await wakeAccount();
+    })();
+  addEventListener('online', () => setTimeout(wakeAccount, 1500));
+  setInterval(() => (me_ ? !document.hidden && ACCOUNT.setPresence(game || mini ? 'playing' : 'online') : navigator.onLine && !document.hidden && wakeAccount()), 60000);
 }

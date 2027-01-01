@@ -25,6 +25,7 @@ function afterScreen(v) {
   $('hand').setAttribute('hidden', '');
   $('upNote').hidden = true;
   tintEdge();
+  drawPals();
   if (v === 'home') {
     drawStar();
     trySwap();

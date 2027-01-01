@@ -11,7 +11,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=fe108efabb">
+<link rel="stylesheet" href="css/style.css?h=89b38009cb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v28">
-<meta name="fp-stamp" content="042d413f8a">
+<meta name="fp-stamp" content="a5c8b95af2">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -62,7 +62,7 @@
   <div class="world"><canvas id="hero" role="img" aria-label="내 과일 친구와 과일들이 노는 모습. 누르면 인사해요"></canvas><div id="heroSay" hidden></div></div>
   <div class="land"><svg class="edge" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 30V14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1V30z"/><path class="l" d="M0 14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1"/></svg><div class="in">
     <button class="rejoin" id="rejoin" hidden><i>↩</i><span></span></button>
-    <button class="cta" id="mOnline"><canvas data-c="0"></canvas><span><b>온라인 대전</b><small>링크만 보내면 바로 시작</small></span><canvas data-c="1"></canvas></button>
+    <button class="cta" id="mOnline"><canvas data-c="0"></canvas><span><b>온라인 대전</b><small id="ctaSub">링크만 보내면 바로 시작</small></span><canvas data-c="1"></canvas></button>
     <div class="g4">
       <button id="mSolo" style="--t:#2fae5c;--u:#1b7d3d"><canvas data-mi="solo"></canvas><b>혼자</b><small id="soloSub"></small></button>
       <button id="mLocal" style="--t:#f0628a;--u:#b63a60"><canvas data-mi="local"></canvas><b>한 폰</b><small>둘이 대결</small></button>
@@ -175,6 +175,7 @@
   <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
     <div class="invs"><button class="alt" id="inv">초대 링크 보내기</button><button class="alt" id="qrB">QR로 초대</button></div>
     <div id="qr" hidden></div>
+    <div id="wPals" hidden><b>친구 바로 초대</b><div></div></div>
   </div>
   <div id="wGame"><label id="wGl">할 게임</label><div class="seg" id="wGs"></div><p class="sub" id="wGn"></p><div class="mis" id="wMis" hidden></div></div>
   <div id="wPick"><label>내 과일 친구</label><div class="pick" id="wCh"></div><button class="rnd" data-r="wCh"><i>?</i>랜덤으로 고르기</button></div>
@@ -265,6 +266,7 @@
 </nav>
 <div id="turn" role="status"><canvas data-f="10"></canvas><b>휴대폰을 세로로 돌려 주세요</b><span>세로 화면에서 과일판이 훨씬 커져요</span></div>
 <div id="intro" hidden></div>
+<div id="news" role="status" hidden><canvas></canvas><div><b id="newsT"></b><span id="newsS"></span></div><button id="newsGo"></button><button id="newsX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div id="roundBox" hidden></div>
 <div id="tut" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="tutT">
   <h2 id="tutT">처음이라면 이것만 알면 돼요</h2>
@@ -277,6 +279,7 @@
   <p class="gap" id="eGap" hidden></p>
   <ol id="ranks" hidden></ol>
   <p class="erec" id="eRec" hidden></p>
+  <div id="eFr" hidden><span></span><button class="ask1"></button></div>
   <div id="xpBox" hidden><b id="xpL"></b><u><s id="xpS"></s></u><em id="xpG"></em></div>
   <div id="eAch" hidden></div>
   <div class="stats" id="stats"></div>
@@ -303,7 +306,7 @@
 <script src="js/records.js?h=1b1432b2b8"></script>
 <script src="js/session.js?h=1b6ae161e0"></script>
 <script src="js/seal.js?h=7c14aeabe1"></script>
-<script src="js/online.js?h=489e3a41fa"></script>
+<script src="js/online.js?h=64054f99ce"></script>
 <script src="js/net.js?h=31d26feb42"></script>
 <script src="js/battle.js?h=2ed8f6791f"></script>
 <script src="js/party.js?h=db7be493b5"></script>
@@ -314,12 +317,13 @@
 <script src="js/modes.js?h=c1d3d1b3b8"></script>
 <script src="js/extra.js?h=4e99a1300b"></script>
 <script src="js/config.js?h=c9d1ed03a2"></script>
-<script src="js/account.js?h=ef5d27167e"></script>
+<script src="js/account.js?h=a210164f3e"></script>
 <script src="js/cloud.js?h=a44544c22c"></script>
-<script src="js/profile.js?h=84906e51dd"></script>
+<script src="js/profile.js?h=6cf9d10d87"></script>
+<script src="js/social.js?h=faa9def8ed"></script>
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=f10e79293d"></script>
-<script src="js/settings.js?h=67950e84e1"></script>
-<script src="js/game.js?h=b2b3e5f728"></script>
+<script src="js/settings.js?h=6a25d3e6d6"></script>
+<script src="js/game.js?h=be5448b794"></script>
 </body>
 </html>
