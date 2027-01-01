@@ -733,6 +733,7 @@ function drawBoard(c, b, name) {
     }
   }
   g.globalAlpha = 1;
+  if (b.tip) drawTip(g, b);
   if (b.pend) {
     const n = Math.min(8, b.pend),
       pop = reducedMotion.matches ? 1 : Math.min(1, (now - (A.pendAt ?? -9)) / 0.35); // 씨앗이 막 날아왔다

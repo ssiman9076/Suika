@@ -54,6 +54,9 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
     T = bs.map(() => P.gap[shared ? 0 : 1] * wait());
   const can = { key: 'help', min: 0, max: G.HELP.max }, same = (b, l) => b.fs.filter((f) => f.l === l && !f.gone);
   let n = 0, best = 0, ph = null, gifts = 0;
+  // HF=1이면 하이파이브도 한다: 열 번에 여덟 번은 마주치고, 그 가운데 넷은 딱 맞는다
+  const five = process.env.HF === '1' && G.HighFive ? new G.HighFive() : null;
+  let fives = 0, clap = 0;
   const lim = Math.round(maxT * 60);
   while (!ph) {
     n++;
@@ -85,10 +88,15 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
       }
     });
     for (const b of bs) b.step(1 / 60);
+    if (five) {
+      const sum = teamCount(bs.map(boardCount)).m, now = n / 60;
+      if (five.tick(sum, now) === 'open') clap = Math.random() < 0.8 ? now + 1 + Math.random() * 2 : 1e9;
+      if (five.ph === 1 && now >= clap) { five.press(0, five.k, now, sum); const r = five.press(1, five.k, now + (Math.random() < 0.4 ? 0.3 : 2), sum); fives++; bs.forEach((b) => b.cheerUp(r === 'best')); }
+    }
     best = Math.max(best, M.get(teamCount(bs.map(boardCount))));
     ph = coopJudge({ ...M, goal: S.goal }, best, (lim - n) / 60, bs.some((b) => b.dead));
   }
   Object.assign(BRAIN, keep);
-  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
+  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, fives, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
 }
 export { loadFast };

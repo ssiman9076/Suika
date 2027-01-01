@@ -841,6 +841,11 @@ function waitSeats() {
     ...(Array.isArray(p?.roster) ? p.roster : []).filter((r) => r && r.id !== peerLink.id).slice(0, PARTY_MAX - 2),
   ];
 }
+/** 대기 화면을 다시 그려야 하는지 가르는 값. 방장이 고른 미션과 난이도가 바뀌어도 친구 화면에 바로 보이게 한다 */
+const waitSig = (seats, playing) => {
+  const h = !match.host && findPeer(match.to)?.presence;
+  return JSON.stringify([seats, playing, roomGame(), h ? [h.mi, h.ml] : 0]);
+};
 function waitDraw(msg) {
   const seats = waitSeats(),
     friends = seats.length - 1,
@@ -849,7 +854,7 @@ function waitDraw(msg) {
     ready = seats.filter((q) => !q.h && q.r).length,
     playing = !host && findPeer(match.to)?.presence.pl,
     gm = roomGame();
-  match.sig = JSON.stringify([seats, playing, gm]);
+  match.sig = waitSig(seats, playing);
   $('wGl').textContent = host ? '할 게임' : '방장이 고른 게임';
   $('wGame').hidden = !ok && !host;
   $('wGs').innerHTML = Object.keys(MODES)
@@ -1113,7 +1118,7 @@ function onPeers(ps) {
   // 누가 들어오거나 과일을 바꾸거나 준비하면 대기실 화면을 고친다
   if (view === 'wait' && !(match.gone && !match.host)) {
     const playing = !match.host && findPeer(match.to)?.presence.pl;
-    if (match.sig !== JSON.stringify([waitSeats(), playing, roomGame()]) && (match.host || match.to)) waitDraw();
+    if (match.sig !== waitSig(waitSeats(), playing) && (match.host || match.to)) waitDraw();
   }
   if (game?.mode === 'online' && !game.done && !game.party) readOpp();
   drawRematch();

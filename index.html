@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=e7cab21d5c">
+<link rel="stylesheet" href="css/style.css?h=f98dac3584">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v29">
-<meta name="fp-stamp" content="d28632fa69">
+<meta name="fp-stamp" content="568aee241e">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -248,8 +248,8 @@
   <div id="rivals" hidden></div>
   <div id="coTop" hidden><b id="coMis"></b><span id="coNum" class="num"></span><u><s id="coBar"></s></u><em id="coTurn"></em></div>
   <div class="tb" id="t2"></div><div class="hb" id="h2" hidden></div>
-  <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas></div>
-  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div id="rope" hidden><i class="end"></i><i class="end"></i><s></s><b></b><span id="ropeTxt"></span></div><div id="base" hidden></div><canvas id="pe0" class="perch" hidden></canvas><canvas id="pe1" class="perch" hidden></canvas><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="peek" hidden><canvas id="peekC"></canvas><b id="peekN"></b><button id="peekT" class="go" hidden>이 친구 노리기</button></div><div id="pickBar" role="status" hidden><canvas id="pickC"></canvas><div><b id="pickT"></b><small id="pickW"></small><u><s id="pickL"></s></u></div><span id="pickS" class="num"></span><button id="pickX">취소</button></div><svg id="hand" viewBox="0 0 48 56" aria-hidden="true" hidden><path d="M17 31V9.500a4.5 4.5 0 0 1 9 0V25l1-.2a4 4 0 0 1 5 2.700l1.2-.2a4 4 0 0 1 4.7 2.800l.6 0A4 4 0 0 1 43 34v6c0 8-5.5 13-13 13h-4c-5 0-8.2-2-10.7-6L7.5 35.500a4 4 0 0 1 6.5-4.700z"/></svg><div id="labBox" hidden></div><div id="want" role="status" hidden><canvas id="wantC"></canvas><div><b id="wantN"></b><small><span id="wantT"></span>초 안에 답해 주세요</small></div><button id="wantY" class="go">보내기</button><button id="wantX" class="alt">거절</button></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
+  <div class="area" id="a2"><canvas id="c2" aria-label="위쪽 플레이어 판"></canvas><div class="five" id="fv2" hidden></div></div>
+  <div class="area" id="a1"><canvas id="c1" aria-label="내 판. 좌우 화살표로 움직이고 스페이스로 떨어뜨려요. 숫자 1, 2, 3으로 아이템을 써요" tabindex="0"></canvas><div id="rope" hidden><i class="end"></i><i class="end"></i><s></s><b></b><span id="ropeTxt"></span></div><div id="base" hidden></div><canvas id="pe0" class="perch" hidden></canvas><canvas id="pe1" class="perch" hidden></canvas><div class="five" id="fv1" hidden></div><div class="bub" id="bub1" hidden></div><div class="bub" id="bub0" hidden></div><div id="ebox" hidden></div><div id="netMsg" role="status" hidden></div><div id="peek" hidden><canvas id="peekC"></canvas><b id="peekN"></b><button id="peekT" class="go" hidden>이 친구 노리기</button></div><div id="pickBar" role="status" hidden><canvas id="pickC"></canvas><div><b id="pickT"></b><small id="pickW"></small><u><s id="pickL"></s></u></div><span id="pickS" class="num"></span><button id="pickX">취소</button></div><svg id="hand" viewBox="0 0 48 56" aria-hidden="true" hidden><path d="M17 31V9.500a4.5 4.5 0 0 1 9 0V25l1-.2a4 4 0 0 1 5 2.700l1.2-.2a4 4 0 0 1 4.7 2.800l.6 0A4 4 0 0 1 43 34v6c0 8-5.5 13-13 13h-4c-5 0-8.2-2-10.7-6L7.5 35.500a4 4 0 0 1 6.5-4.700z"/></svg><div id="labBox" hidden></div><div id="want" role="status" hidden><canvas id="wantC"></canvas><div><b id="wantN"></b><small><span id="wantT"></span>초 안에 답해 주세요</small></div><button id="wantY" class="go">보내기</button><button id="wantX" class="alt">거절</button></div><div id="watch" role="status" hidden><b></b><span>위 칸을 누르면 다른 친구를 볼 수 있어요</span></div></div>
   <div class="tb" id="t1"></div><div class="hb" id="h1" hidden></div>
   <div id="cnt" hidden></div>
 </main>
@@ -303,26 +303,26 @@
 <script defer src="vendor/qrcode.js?h=79ec86f828"></script>
 <script src="js/core.js?h=a9ccd3c34f"></script>
 <script src="js/fruits.js?h=6f496fa76d"></script>
-<script src="js/audio.js?h=01ce65d6ff"></script>
+<script src="js/audio.js?h=264c584469"></script>
 <script src="js/board.js?h=3bb5d586ea"></script>
 <script src="js/rules.js?h=0f1505b74d"></script>
-<script src="js/coop-rules.js?h=5b0f19a85c"></script>
+<script src="js/coop-rules.js?h=a44427efb4"></script>
 <script src="js/omok-rules.js?h=341a7eb3d3"></script>
-<script src="js/render.js?h=b6beb01298"></script>
+<script src="js/render.js?h=b2c0743e63"></script>
 <script src="js/scene.js?h=47e618f365"></script>
 <script src="js/records.js?h=7b97d27e80"></script>
 <script src="js/session.js?h=1b6ae161e0"></script>
 <script src="js/seal.js?h=7c14aeabe1"></script>
 <script src="js/relay.js?h=9f8e58cd4d"></script>
-<script src="js/online.js?h=4ce3ba4eff"></script>
+<script src="js/online.js?h=03899e809e"></script>
 <script src="js/net.js?h=31d26feb42"></script>
 <script src="js/battle.js?h=623f7483c2"></script>
 <script src="js/party.js?h=db7be493b5"></script>
 <script src="js/boardfx.js?h=b8b6855850"></script>
 <script src="js/omok.js?h=b0796a91a4"></script>
-<script src="js/coop.js?h=958fc9e164"></script>
+<script src="js/coop.js?h=d891e9b970"></script>
 <script src="js/lab.js?h=64ddf4a76a"></script>
-<script src="js/modes.js?h=c1d3d1b3b8"></script>
+<script src="js/modes.js?h=c23fd2530d"></script>
 <script src="js/extra.js?h=61663e333d"></script>
 <script src="js/config.js?h=f743535ec2"></script>
 <script src="js/account.js?h=a210164f3e"></script>
@@ -334,6 +334,6 @@
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=f10e79293d"></script>
 <script src="js/settings.js?h=622b105981"></script>
-<script src="js/game.js?h=872fdd3b50"></script>
+<script src="js/game.js?h=f5f060f4f4"></script>
 </body>
 </html>

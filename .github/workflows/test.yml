@@ -29,7 +29,7 @@ jobs:
           - relay net login friends
           - ui sizes
           - pang party lab
-          - coop resume
+          - coop five resume
           - dare pals omok extra
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +46,7 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
           SHOTS: /tmp/shots/
+          DBTEST_MODULES: ${{ github.workspace }}/node_modules
         run: |
           bad=""
           for t in ${{ matrix.set }}; do
@@ -64,7 +65,7 @@ jobs:
   # 아이폰 사파리와 같은 계열의 엔진
   safari:
     name: 사파리 계열(WebKit)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # webkit2gtk-driver가 들어 있는 판
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

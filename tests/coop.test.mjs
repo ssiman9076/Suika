@@ -10,7 +10,7 @@ const C = (() => {
   const read = (f) => fs.readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'),
     ctx = vm.createContext({ Matter: createRequire(import.meta.url)('matter-js'), Math, JSON, console, setTimeout: () => 0, navigator: {}, matchMedia: () => ({ matches: true }), document: { getElementById: () => ({}) }, addEventListener() {} });
   vm.runInContext(['core', 'board', 'rules', 'coop-rules'].map(read).join('\n'), ctx);
-  return vm.runInContext('({ Board, RADIUS, MISSIONS, COOP_LEVELS, coopSetup, TurnKeeper, claimStar, cleanGrow, STAGES, HELP })', ctx);
+  return vm.runInContext('({ Board, RADIUS, MISSIONS, COOP_LEVELS, coopSetup, TurnKeeper, claimStar, cleanGrow, STAGES, HELP, HighFive, FIVE, weekNo, weekMission, WEEK_STARS })', ctx);
 })();
 const { Board, RADIUS, TurnKeeper, MISSIONS, teamCount, boardCount, coopJudge, STAGES, cleanGrow, claimStar, topStage, HELP, TX_WAIT } = G;
 const mk = (side = 'a') => new Board(360, 520, 5, { rule: 'coop', solo: true, side, round: 1 });
@@ -155,4 +155,55 @@ test('협동 판: 공격이 없고, 한 번은 봐준다', () => {
   Object.assign(a.add(6, 180, 60), { age: 3 });
   a.step(1 / 60);
   assert.deepEqual([a.dead, a.rescue], [false, 0]);
+});
+
+test('하이파이브: 합체가 모이면 열리고, 둘 다 눌러야 성공, 늦으면 놓치고 마음이 반 남는다', () => {
+  const { HighFive, FIVE } = C;
+  const F = new HighFive();
+  assert.equal(F.tick(FIVE.need - 1, 10), null);
+  assert.ok(F.fill(FIVE.need / 2) === 0.5);
+  assert.equal(F.press(0, 1, 10, 0), null, '열리기 전에는 눌러도 아무 일 없음');
+  assert.equal(F.tick(FIVE.need, 11), 'open');
+  assert.equal(F.press(0, 0, 11, FIVE.need), null, '지난 번호');
+  assert.equal(F.press(0, 1, 11.5, FIVE.need), 'wait');
+  assert.equal(F.press(0, 1, 11.6, FIVE.need), null, '같은 사람이 두 번 눌러도 한 번');
+  assert.equal(F.press(1, 1, 11.5 + FIVE.sync + 0.1, 20), 'win', '늦게 마주쳐도 성공');
+  assert.equal(F.press(1, 1, 13, 20), null, '끝난 찬스');
+  assert.equal(F.tick(20 + FIVE.need - 1, 20), null);
+  assert.equal(F.tick(20 + FIVE.need, 21), 'open');
+  F.press(1, 2, 21.2, 40);
+  assert.equal(F.press(0, 2, 21.2 + FIVE.sync / 2, 40), 'best', '거의 동시에');
+  assert.equal(F.tick(40 + FIVE.need, 30), 'open');
+  F.press(0, 3, 31, 60);
+  assert.equal(F.tick(60, 30 + FIVE.open + 0.1), 'miss');
+  assert.equal(F.fill(60), Math.floor(FIVE.need * FIVE.keep) / FIVE.need);
+  // 저장했다가 되살려도 이어진다
+  const G2 = new HighFive(JSON.parse(JSON.stringify(F.save())));
+  assert.equal(G2.tick(60 + FIVE.need, 50), 'open');
+  assert.equal(G2.k, 4);
+});
+test('하이파이브 보상: 작은 과일부터 한 단계씩 자라고 과일이 사라지지 않는다', () => {
+  for (const best of [false, true]) {
+    const b = new C.Board(360, 520, 5, { rule: 'coop', solo: true, side: 'a', round: 1 });
+    [0, 1, 2, 3, 6, 7].forEach((l, i) => Object.assign(b.add(l, 30 + i * 60, 400 - (i % 2) * 120), { age: 2, hit: true }));
+    const mass = () => b.fs.reduce((a, f) => a + 2 ** f.l, 0),
+      was = mass(), n = b.fs.length;
+    b.cheerUp(best);
+    assert.ok(mass() > was);
+    assert.ok(b.fs.length >= n - 1);
+    assert.equal(b.fs.filter((f) => f.gone).length, 0);
+  }
+});
+test('이번 주 합동 미션: 월요일 0시(한국)에 바뀌고, 일곱 주 동안 겹치지 않고, 별은 한 주에 한 번', () => {
+  const { weekNo, weekMission, claimStar, cleanGrow, WEEK_STARS } = C;
+  const t = (s) => Date.parse(s + '+09:00');
+  assert.equal(weekNo(t('2027-01-03T23:59:59')) + 1, weekNo(t('2027-01-04T00:00:00')));
+  assert.equal(weekNo(t('2027-01-04T00:00:00')), weekNo(t('2027-01-10T23:59:59')));
+  const w = weekNo(t('2027-01-02T12:00:00'));
+  assert.equal(new Set(Array.from({ length: 7 }, (_, i) => weekMission(w + i).mission)).size, 7);
+  assert.ok(Array.from({ length: 30 }, (_, i) => weekMission(w + i)).every((m) => MISSIONS.some((q) => q.id === m.mission) && ['easy', 'normal'].includes(m.level)));
+  let g = cleanGrow(null);
+  const a = claimStar(g, 'week-' + w, 1, WEEK_STARS);
+  assert.deepEqual([a.got, a.grow.stars], [true, WEEK_STARS]);
+  assert.equal(claimStar(a.grow, 'week-' + w, 2, WEEK_STARS).got, false);
 });

@@ -18,7 +18,8 @@ const showScreen = (v) => {
   for (const e of document.querySelectorAll('main')) e.hidden = e.id !== v;
   if (v === 'game' || v === 'mplay') startMark(was);
   $('roundBox').hidden = $('intro').hidden = true;
-  $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('want').hidden = true;
+  $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('want').hidden = $('fv1').hidden = $('fv2').hidden = true;
+  document.querySelector('.clap')?.remove();
   document.querySelector('.found')?.remove();
   if (v !== 'game' && v !== 'mplay') match.again = false;
   scrollTo(0, 0);
@@ -750,18 +751,20 @@ for (const i of [1, 2]) {
   const area = $('a' + i),
     c = $('c' + i),
     bd = () => (i === 1 ? game?.me : game?.mode === 'local' || game?.two ? game.op : null);
-  let id = null;
+  let id = null,
+    pointing = false; // 협동에서 친구 차례에 자리를 가리키는 중
   const mv = (e) => {
     const b = bd();
     if (!b) return;
     const r = c.getBoundingClientRect();
     let x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     if (i === 2 && !isLandscape()) x = 1 - x; // 위쪽 판은 뒤집혀 있다
+    if (pointing) return coopPoint(x * b.W);
     b.aim(b.steerX(x * b.W));
     if (id !== null) b.dx = b.x; // 손가락을 대고 있으면 지연 없이 바로 따라온다
   };
   area.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, #ebox, #peek, #labBox, #want') || (e.button && e.pointerType === 'mouse')) return;
+    if (e.target.closest('button, #ebox, #peek, #labBox, #want, .five') || (e.button && e.pointerType === 'mouse')) return;
     $('ebox').hidden = true;
     const b = bd();
     if (b && game.live && !game.done) {
@@ -771,7 +774,8 @@ for (const i of [1, 2]) {
         Y = (e.clientY - r.top) / r.height;
       if (turn) (X = 1 - X), (Y = 1 - Y);
       if (touchPick(b, X * b.W, Y * b.H)) return e.preventDefault();
-      if (game.co && !coopMine()) return e.preventDefault(); // 협동: 상대 차례
+      pointing = !!game.co && !coopMine(); // 협동: 상대 차례에는 떨어뜨리지 않고 자리만 가리킨다
+      if (pointing) coopPoint(X * b.W, true);
     }
     id = e.pointerId;
     try {
@@ -787,10 +791,10 @@ for (const i of [1, 2]) {
     if (id !== e.pointerId) return;
     mv(e);
     id = null;
-    dropNow(bd());
+    if (pointing) pointing = false;
+    else dropNow(bd());
   });
-  area.addEventListener('pointercancel', () => (id = null));
-  area.addEventListener('lostpointercapture', () => (id = null));
+  for (const k of ['pointercancel', 'lostpointercapture']) area.addEventListener(k, () => ((id = null), (pointing = false)));
 }
 /** 손을 뗐을 때: 협동 한 판은 차례를 거쳐서, 나머지는 바로 떨어뜨린다 */
 function dropNow(b) {

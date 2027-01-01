@@ -114,8 +114,8 @@ setInterval(() => {
   setTimeout(() => sfx('beat', { rate: 0.85, vol: 0.7, vary: false }), 150);
 }, 620);
 /* ---------- 음원(CC0): Kenney 효과음. 배경음악은 이 게임을 위해 만든 곡(music/). audio/CREDITS.md 참고 ---------- */
-const SFX_NAMES = ['drop', 'pop', 'sparkle', 'thud', 'seed', 'item', 'use', 'attack', 'fever', 'bomb', 'click', 'tick', 'go', 'beat', 'special', 'shield', 'counter', 'hit', 'win', 'lose', 'draw', 'record', 'turn', 'round', 'mallet', 'bell', 'stone', 'big', 'deliver', 'combo', 'warn', 'coop', 'dna', ...CHARS.map((_, i) => 'theme' + i)];
-const SFX_GAIN = { click: 0.5, tick: 0.6, thud: 0.8, pop: 0.9, drop: 0.8, beat: 0.9, seed: 0.7, stone: 0.9, big: 0.62, deliver: 0.9, combo: 0.34, warn: 0.6, coop: 1, dna: 0.75 };
+const SFX_NAMES = ['drop', 'pop', 'sparkle', 'thud', 'seed', 'item', 'use', 'attack', 'fever', 'bomb', 'click', 'tick', 'go', 'beat', 'special', 'shield', 'counter', 'hit', 'win', 'lose', 'draw', 'record', 'turn', 'round', 'mallet', 'bell', 'stone', 'big', 'deliver', 'combo', 'warn', 'coop', 'dna', 'clap', ...CHARS.map((_, i) => 'theme' + i)];
+const SFX_GAIN = { click: 0.5, tick: 0.6, thud: 0.8, pop: 0.9, drop: 0.8, beat: 0.9, seed: 0.7, stone: 0.9, big: 0.62, deliver: 0.9, combo: 0.34, warn: 0.6, coop: 1, dna: 0.75, clap: 0.9 };
 const SPECIAL = new Set(['special', 'shield', ...CHARS.map((_, i) => 'theme' + i)]); // 필살기 음량을 따르는 소리
 // 과일 친구 주제음은 악기마다 크기가 달라서, 잰 값(LUFS)으로 -16에 맞춘다
 [0.74, 0.95, 0.67, 0.59, 0.6, 0.44, 0.79, 0.32].forEach((v, i) => (SFX_GAIN['theme' + i] = v));
@@ -209,6 +209,7 @@ const FALLBACK = {
   deliver: () => (tone(380, 0.28, 0.05, 1250), setTimeout(() => popSound(12, 0.09), 240)),
   warn: () => (tone(233, 0.16, 0.12, 233, 'triangle'), setTimeout(() => tone(196, 0.2, 0.12, 196, 'triangle'), 170)),
   coop: () => [0, 2, 4, 5, 7].forEach((q, i) => setTimeout(() => (popSound(q + 5, 0.09), popSound(q + 7, 0.06)), i * 120)),
+  clap: () => (tone(1500, 0.05, 0.16, 700, 'square'), setTimeout(() => popSound(12, 0.1), 90)),
   dna: () => [0, 2, 4, 6, 8, 10].forEach((q, i) => setTimeout(() => popSound(q + 4, 0.08), i * 60)),
   special: () => [0, 4, 7, 12].forEach((q, i) => setTimeout(() => popSound(q, 0.1), i * 60)),
 };

@@ -184,6 +184,59 @@ function claimStar(grow, matchId, now = Date.now(), stars = 1) {
 }
 const topStage = (stars) => [...STAGES].reverse().find((s) => stars >= s.need) || null;
 
+/* ---------- 합동 찬스(하이파이브) ---------- */
+/*
+ * 둘이 과일을 합칠 때마다 마음이 모이고, 다 차면 잠깐 하이파이브 단추가 나온다. 한 사람이 손을 들면 친구가 마주칠 때까지 기다린다.
+ * 둘 다 누르면 작은 과일이 한 단계씩 자라고, 거의 동시에 눌렀으면 더 많이 자라고 짝도 하나 맺어 준다. 판정은 방장이 한다
+ *   need 마음이 차는 합체 수, open 단추가 나와 있는 시간(초), sync 이 안에 마주치면 '딱 맞음', keep 놓쳤을 때 남는 마음
+ */
+const FIVE = { need: 12, open: 7, sync: 0.8, keep: 0.5, grow: 3, best: 6 };
+class HighFive {
+  constructor(o) {
+    this.k = o?.k | 0; // 몇 번째 찬스인지
+    this.base = o?.base | 0; // 이때부터 센다
+    this.ph = 0; // 0 모으는 중, 1 단추가 나옴, 2 성공, 3 놓침
+    this.at = 0;
+    this.hit = [null, null];
+  }
+  /** 모인 정도(0~1). total은 둘이 지금까지 합친 수 */
+  fill(total) {
+    return this.ph === 1 ? 1 : Math.max(0, Math.min(1, (total - this.base) / FIVE.need));
+  }
+  /** 매 틱. 단추가 나오면 'open', 시간이 지나면 'miss' */
+  tick(total, now) {
+    if (this.ph === 1) {
+      if (now - this.at <= FIVE.open) return null;
+      this.ph = 3;
+      this.base = total - Math.floor(FIVE.need * FIVE.keep);
+      return 'miss';
+    }
+    if (total - this.base < FIVE.need) return null;
+    Object.assign(this, { k: this.k + 1, ph: 1, at: now, hit: [null, null] });
+    return 'open';
+  }
+  /** who(0 방장·첫째, 1 친구·둘째)가 k번째 찬스에 손을 들었다. 'wait' 친구를 기다림, 'win' 마주침, 'best' 딱 맞음 */
+  press(who, k, now, total) {
+    if (this.ph !== 1 || k !== this.k || this.hit[who] !== null) return null;
+    this.hit[who] = now;
+    const o = this.hit[1 - who];
+    if (o === null) return 'wait';
+    this.ph = 2;
+    this.base = total;
+    return (this.won = now - o <= FIVE.sync ? 'best' : 'win');
+  }
+  save() {
+    return { k: this.k, base: this.base };
+  }
+}
+
+/* ---------- 이번 주 합동 미션 ---------- */
+/** 한국 시각 월요일 0시에 바뀌는 주 번호. 모두에게 같다 */
+const weekNo = (ms = Date.now()) => Math.floor((Math.floor((ms + 9 * 3600e3) / 864e5) + 3) / 7);
+const WEEK_STARS = 3; // 한 주에 한 번 더 받는 별
+/** 그 주의 미션과 난이도. 미션 일곱 개가 차례로 돌고, 쉬움·보통이 번갈아 나온다 */
+const weekMission = (w = weekNo()) => ({ week: w, mission: MISSIONS[((w * 3) % 7 + 7) % 7].id, level: w % 2 ? 'normal' : 'easy' });
+
 /* ---------- 서로 돕기: 과일 보내기와 부탁 ---------- */
 const HELP = { max: 9, cool: 3, ask: 12 }; // 멜론까지 보낼 수 있다. 부탁은 12초 뒤 저절로 없어진다
 Object.assign(Board.prototype, {
@@ -226,6 +279,12 @@ Object.assign(Board.prototype, {
       Object.assign(this.add(l, x, landingY(this, x, r)), { age: 3, hit: true });
     });
     return S;
+  },
+  /** 하이파이브 성공: 작은 과일부터 한 단계씩 자란다. 딱 맞으면 더 많이 자라고 가장 가까운 한 쌍도 합쳐진다 */
+  cheerUp(best) {
+    const n = this.growSmallest(best ? FIVE.best : FIVE.grow);
+    if (best && this.fs.some((f, i) => f.l <= 9 && this.fs.some((q, j) => j > i && q.l === f.l))) this.pairUp(1);
+    return n;
   },
   /** 친구에게 과일 f를 보낸다. 아이템은 쓰지 않는다 */
   sendHelp(f) {
