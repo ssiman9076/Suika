@@ -1,7 +1,7 @@
 # 최대 4명 대전 통합 테스트: 브라우저 5개(=5대). 실행: CHROME=/usr/bin/google-chrome python3 tests/e2e/party.py [화면 저장 폴더]
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 SHOT=sys.argv[1] if len(sys.argv)>1 else None
 bad=0
 def ck(name,ok,d=''):
@@ -72,8 +72,8 @@ with Env() as E:
     for P in(B,C):P.click('#wRdy')
     A.wait_for_function("document.querySelector('#wGo').textContent.includes('3명')",timeout=9000);A.click('#wGo')
     for P in(A,B,C):live(P)
-    B.click('#quit');A.wait_for_timeout(1500)
+    leave(B,'#quit');A.wait_for_timeout(1500)
     ck('게임 중 나간 친구는 탈락, 나머지는 계속',A.evaluate("game.out.length")==1 and not A.evaluate("game.done"),A.evaluate("game.party.map(o=>o.n+(game.out.includes(o.id)?' 탈락':'')).join()"))
-    A.click('#quit');C.wait_for_selector('#end',state='visible',timeout=9000);ck('방장까지 스스로 나가면 남은 한 명이 이김(방을 이어받아 판정)','끝까지 살아남았' in C.inner_text('#eS'),C.inner_text('#eT')+' / '+C.inner_text('#eS'))
+    leave(A,'#quit');C.wait_for_selector('#end',state='visible',timeout=9000);ck('방장까지 스스로 나가면 남은 한 명이 이김(방을 이어받아 판정)','끝까지 살아남았' in C.inner_text('#eS'),C.inner_text('#eT')+' / '+C.inner_text('#eS'))
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

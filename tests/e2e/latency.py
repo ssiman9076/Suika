@@ -1,7 +1,7 @@
 # 연결 품질 재기: 방 입장, 왕복 지연, 배달 반영, 새로고침 복구. latency.py [횟수] [이름 일부]
 # 이 컴퓨터 안의 서버로 잰다. '늦은 망'은 데이터 채널과 중계에 정해진 지연·흔들림·손실을 넣어 흉내 낸 것이라 실제 통신망과는 다르다
 import sys,time,os,json
-from harness import Env
+from harness import Env,leave
 from resume import ok,U
 N=int(sys.argv[1]) if len(sys.argv)>1 else 10;ONLY=sys.argv[2] if len(sys.argv)>2 else ''
 SIM="""(()=>{const D=%d,J=%d,L=%g;const s=RTCDataChannel.prototype.send;let last=new WeakMap();RTCDataChannel.prototype.send=function(x){const n=performance.now(),t=Math.max(last.get(this)||0,n+D+Math.random()*J+(Math.random()<L?150+2*D:0));last.set(this,t);setTimeout(()=>{try{s.call(this,x)}catch{}},t-n)}})();"""

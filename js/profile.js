@@ -26,10 +26,11 @@ const faceFruit = () => {
   const f = store.get('fp-face', null);
   return Number.isInteger(f) && f >= 0 && f <= 10 ? f : CHARS[myChar].f;
 };
+const levelAt = (l) => 50 * (l - 1) * (l - 1) + 30 * (l - 1);
 /** 레벨은 실제 기록에서 바로 계산한다: 따로 쌓지 않으므로 두 번 받을 수 없다 */
 function levelNow() {
-  const xp = prog.games * 10 + prog.wins * 15 + Math.floor(prog.merges / 40) + Object.keys(prog.ach).length * 20 + Object.keys(dexNow().lab).length * 60 + growth().stars * 30,
-    at = (l) => 50 * (l - 1) * (l - 1) + 30 * (l - 1);
+  const xp = prog.games * 10 + prog.wins * 15 + Math.floor(prog.merges / 40) + Object.keys(prog.ach).length * 20 + Object.keys(dexNow().lab).length * 60 + growth().stars * 30 + Math.max(0, prog.qd | 0) * 20,
+    at = levelAt;
   let l = 1;
   while (l < 99 && xp >= at(l + 1)) l++;
   return { l, xp, from: at(l), to: at(l + 1) };
@@ -55,6 +56,7 @@ function drawProfile() {
   drawIcon($('pfC'), faceFruit(), { m: 1 });
   $('pfN').value = myNick();
   $('pfL').textContent = `Lv ${L.l}`;
+  $('pfT').textContent = titleOf(L.l);
   $('pfX').style.width = ((L.xp - L.from) / (L.to - L.from)) * 100 + '%';
   $('pfId').textContent = me_ ? me_.publicId : '임시 프로필 · 이 기기에만 저장돼요';
   $('pfNote').textContent = me_ ? 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요.' : '브라우저 기록을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 아직 기록을 옮기거나 친구를 검색할 수는 없어요.';

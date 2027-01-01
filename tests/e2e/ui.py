@@ -1,7 +1,7 @@
 # 화면 틀: 여러 크기에서 넘침·누르는 칸 크기·글자 잘림, 아래 탭, 설정, 뒤로 가기, 고르기 안내, 결과, 소리, 앱 업데이트. 실행: CHROME=... python3 tests/e2e/ui.py [화면 폴더]
 import os,sys,re,shutil,tempfile,subprocess,time
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env,ROOT,lib,font
+from harness import Env,ROOT,lib,font,leave
 SHOT=sys.argv[1] if len(sys.argv)>1 else None
 bad=0
 def ck(name,ok,d=''):
@@ -44,7 +44,7 @@ def sw_test():
             q.click('#mSolo');q.wait_for_function('game&&game.live',timeout=15000);b0=q.evaluate('__born');bump(cur,'suika-v991')
             q.evaluate("caches.open('suika-v90').then(()=>swReg.update())");q.wait_for_function('swNew',timeout=60000);q.wait_for_timeout(5000)
             ck('앱: 경기 중에는 새 버전이 와도 새로고침하지 않음',q.evaluate('__born')==b0 and q.evaluate("BUILD+game.live")==cur+'true' and not q.is_visible('#upNote'))
-            q.click('#quit');q.wait_for_selector('#upNote',state='visible');ck('앱: 첫 화면에 새 버전 알림','새 버전' in q.inner_text('#upNote'))
+            leave(q,'#quit');q.wait_for_selector('#upNote',state='visible');ck('앱: 첫 화면에 새 버전 알림','새 버전' in q.inner_text('#upNote'))
             q.wait_for_function("window.gameReady&&BUILD==='suika-v991'",timeout=30000);q.wait_for_timeout(700)
             ck('앱: 첫 화면에서 새 버전으로 바뀌고 기록은 그대로',q.evaluate("getBest('solo')")==4321);k=q.evaluate('caches.keys()');ck('앱: 옛 저장본 정리',k==['suika-v991'],k)
             b1=q.evaluate('__born');q.wait_for_timeout(5000);ck('앱: 새로고침이 되풀이되지 않음',q.evaluate('__born')==b1)

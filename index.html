@@ -42,13 +42,18 @@
       <button data-k="chaos" style="--t:#5a6bdc"><canvas data-mi="chaos"></canvas><b>카오스</b></button>
       <button data-k="lab" style="--t:#0f9c8c"><canvas data-mi="lab"></canvas><b>연구소</b></button>
     </div>
-    <div class="evt"><button id="qDay"><canvas data-mi="day"></canvas><span><b>오늘의 도전</b><small></small></span></button><button id="qTime"><canvas data-mi="time"></canvas><span><b>타임어택</b><small></small></span></button></div>
+    <div class="evt"><button id="qDay"><canvas data-mi="day"></canvas><span><b>오늘 도전</b><small></small></span></button><button id="qTime"><canvas data-mi="time"></canvas><span><b>타임어택</b><small></small></span></button><button id="qQuest"><canvas data-f="7"></canvas><span><b>미션</b><small></small></span></button></div>
   </div></div>
+</main>
+
+<main id="quest" class="page lob" data-tab="home" hidden>
+  <div class="tophd"><button class="back" id="quBack">뒤로</button><h1>오늘의 미션</h1></div>
+  <div id="quBody"></div>
 </main>
 
 <main id="mychar" class="page lob" data-tab="char" hidden>
   <div class="tophd"><button class="back" id="mcBack">뒤로</button><h1>과일 친구</h1><span class="cnt" id="mcCnt"></span></div>
-  <div class="stage" id="mcStage"><canvas id="mcC"></canvas><div><b id="mcN"></b><em id="mcL"></em><u><s id="mcX"></s></u><small id="mcG"></small></div></div>
+  <div class="stage" id="mcStage"><canvas id="mcC"></canvas><div><b id="mcN"></b><em id="mcL"></em><u><s id="mcX"></s></u><small id="mcG"></small><small id="mcR"></small></div></div>
   <div class="spx"><b id="mcS"></b><p id="mcD"></p></div>
   <button class="go" id="mcGo"></button>
   <div class="tokens" id="mcList"></div>
@@ -62,6 +67,7 @@
 <main id="profile" class="page lob" data-tab="rec" hidden>
   <div class="tophd"><button class="back" id="pfBack">뒤로</button><h1>내 기록</h1></div>
   <div class="mhd"><canvas id="pfC"></canvas><div><label for="pfN" class="sr">닉네임</label><input id="pfN" maxlength="10" autocomplete="off"><p class="sub" id="pfId"></p></div><b class="lv" id="pfL"></b></div>
+  <button class="ttl" id="pfR2"><span>칭호 <b id="pfT"></b></span><i>레벨 보상 보기 ›</i></button>
   <u class="xp"><s id="pfX"></s></u>
   <p class="sub note" id="pfNote"></p>
   <label>대표 과일</label>
@@ -131,7 +137,7 @@
   <button class="back" id="wBack">방 나가기</button>
   <h1 id="wTitle">친구를 기다리고 있어요</h1>
   <p class="sub" id="wSub" role="status"></p>
-  <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><em id="r3"></em></div></div>
+  <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><small id="v0"></small><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><small id="v1"></small><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><small id="v2"></small><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><small id="v3"></small><em id="r3"></em></div></div>
   <div class="fr" id="duoCard" hidden></div><p class="sub" id="bests" hidden></p>
   <div class="invite" id="wInv">
   <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
@@ -213,7 +219,7 @@
     <section><h3>소리</h3><div class="vol"><label for="v_all">전체 음량</label><input type="range" id="v_all" data-v="all" min="0" max="100" step="5"><output id="o_all"></output></div><button id="bgm" class="tg" role="switch"><span>배경음악<small></small></span><i></i></button><div class="vol"><label for="v_bgm">음악 크기</label><input type="range" id="v_bgm" data-v="bgm" min="0" max="100" step="5"><output id="o_bgm"></output></div><button id="sfx" class="tg" role="switch"><span>효과음<small></small></span><i></i></button><div class="vol"><label for="v_sfx">소리 크기</label><input type="range" id="v_sfx" data-v="sfx" min="0" max="100" step="5"><output id="o_sfx"></output></div><div class="vol"><label for="v_sp">필살기 크기</label><input type="range" id="v_sp" data-v="sp" min="0" max="100" step="5"><output id="o_sp"></output></div></section>
     <section><h3>느낌</h3><div class="vib" id="oVib"><span>진동</span><div id="oVibs"><button data-vib="0">끔</button><button data-vib="1">약</button><button data-vib="2">중</button><button data-vib="3">강</button></div></div><button id="oShake" class="tg" data-o="shake" role="switch"><span>화면 흔들림<small>큰 과일이 터질 때</small></span><i></i></button><button id="oFx" class="tg" data-o="fx" role="switch"><span>강한 효과<small>번쩍임과 많은 과즙</small></span><i></i></button><button id="oEco" class="tg" data-o="eco" role="switch"><span>절전 모드<small>배터리와 발열 줄이기</small></span><i></i></button></section>
     <section><h3>과일 오목</h3><button id="oOmok" class="tg" data-o="omokConfirm" role="switch"><span>확인 후 두기<small>끄면 누르는 대로 바로 놓여요</small></span><i></i></button></section>
-    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button class="alt" id="stUp">업데이트 확인</button><p class="sub" id="stUpT" role="status"></p></section>
+    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button class="alt" id="stUp">업데이트 확인</button><div class="row2 st2"><button class="alt" id="stBug">문제 알리기</button><a class="alt" href="privacy.html">개인정보 안내</a></div><p class="sub" id="stUpT" role="status"></p></section>
   </div></div></div>
 <div id="netBox" hidden role="dialog" aria-label="연결 상태"><b id="nbN"></b><span id="nbT"></span><small id="nbD"></small></div>
 <div id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askT"><div class="card"><b id="askT">게임을 그만할까요?</b><p id="askD"></p><div class="row2"><button class="alt" id="askN">계속하기</button><button class="go" id="askY">나가기</button></div></div></div>
@@ -247,9 +253,11 @@
 </div></div>
 
 <div id="fatal" hidden><b>게임을 불러오지 못했어요</b><span>인터넷 연결을 확인하고 새로고침해 주세요.</span><button class="go" onclick="location.reload()">새로고침</button></div>
+<script src="js/diag.js"></script>
 <script src="vendor/matter.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/mqtt.min.js"></script>
+<script src="vendor/nacl.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="js/core.js"></script>
 <script src="js/fruits.js"></script>
@@ -262,6 +270,7 @@
 <script src="js/scene.js"></script>
 <script src="js/records.js"></script>
 <script src="js/session.js"></script>
+<script src="js/seal.js"></script>
 <script src="js/online.js"></script>
 <script src="js/net.js"></script>
 <script src="js/battle.js"></script>
@@ -275,6 +284,7 @@
 <script src="js/account.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/profile.js"></script>
+<script src="js/grow.js"></script>
 <script src="js/play.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/game.js"></script>

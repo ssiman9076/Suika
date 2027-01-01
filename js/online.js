@@ -196,8 +196,9 @@ const peerLink = {
   },
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code, host, up) {
-    if (typeof mqtt === 'undefined') return;
-    const base = 'subak-suika/v1/' + code + '/',
+    if (typeof mqtt === 'undefined' || typeof nacl === 'undefined') return;
+    const seal = roomSeal(code),
+      base = 'fruits-pang/v2/' + seal.room + '/',
       own = base + (host ? 'h' : this.id),
       beacon = base + 'b', // 방장끼리만 듣는 자리: 한 방에 방장이 둘이면 세대가 낮은 쪽이 내려간다
       me = this.id;
@@ -223,11 +224,7 @@ const peerLink = {
         return ms.some((x) => x.connected);
       },
       publish(t, o) {
-        const p = JSON.stringify({
-          id: me,
-          n: ++seq,
-          ...o,
-        });
+        const p = seal.lock({ id: me, n: ++seq, ...o });
         for (const x of ms) if (x.connected) x.publish(t, p);
       },
     });
@@ -270,12 +267,8 @@ const peerLink = {
       x.on('error', () => {});
       x.on('message', (t, b) => {
         if (this.mq !== m || b.length > 24000) return;
-        let o;
-        try {
-          o = JSON.parse(b.toString());
-        } catch {
-          return;
-        }
+        const o = seal.open(b);
+        if (!o || typeof o !== 'object') return;
         if (t === beacon) {
           const g = +o?.gen || 0;
           if (match.host && o.tok !== match.tok && (g > (match.gen || 0) || (g === (match.gen || 0) && String(o.tok) < match.tok))) stepDown();
@@ -517,7 +510,7 @@ function syncRoster() {
   const roster = match.guests.map((id) => {
       const p = findPeer(id)?.presence;
       const old = peerLink.mine.roster?.find((r) => r.id === id);
-      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0, nv: p.nv | 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
+      return p ? { id, n: nickOf({ presence: p }), c: charOf(p), lv: p.lv | 0, mk: p.mk | 0, r: p.rdy ? 1 : 0, v: p.rv ? 1 : 0, nv: p.nv | 0 } : { ...(old || { id, n: '친구', c: 0 }), r: 0, l: 1 };
     }),
     k = JSON.stringify(roster);
   if (k !== match.rosterKey) {
@@ -656,7 +649,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -800,6 +793,8 @@ function joinRoom(id) {
     rj: match.back && !match.back.lobby ? 1 : null, // 하던 판으로 돌아가는 중: 방장이 옛 연결의 끊김을 기다리지 않고 바로 자리를 넘긴다
     ver: PROTO,
     nv: NETV,
+    lv: levelNow().l,
+    mk: rankOf(myChar),
     fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
     bs: getBest('solo'),
     to: id,
@@ -815,14 +810,14 @@ function lobbyDraw() {
 }
 /** 대기실 자리: 나부터 차례로. r은 준비 여부, h는 방장, l은 연결이 끊긴 상태 */
 function waitSeats() {
-  const me = { n: myNick(), c: myChar, r: !!peerLink.mine.rdy, me: true, h: match.host };
+  const me = { n: myNick(), c: myChar, lv: levelNow().l, mk: rankOf(myChar), r: !!peerLink.mine.rdy, me: true, h: match.host };
   if (match.host) return [me, ...(peerLink.mine.roster || [])];
   const h = findPeer(match.to);
   if (!match.in) return [me];
   const p = h?.presence;
   return [
     me,
-    { n: nickOf(h), c: charOf(p), h: true, l: !p, v: p?.rv },
+    { n: nickOf(h), c: charOf(p), lv: p?.lv, mk: p?.mk, h: true, l: !p, v: p?.rv },
     ...(Array.isArray(p?.roster) ? p.roster : []).filter((r) => r && r.id !== peerLink.id).slice(0, PARTY_MAX - 2),
   ];
 }
@@ -857,6 +852,8 @@ function waitDraw(msg) {
     $('d' + i).classList.toggle('off', !q);
     drawChar($('dc' + i), q ? Math.min(CHARS.length - 1, Math.max(0, q.c | 0)) : (i * 2) % CHARS.length, q ? 1 : 0);
     $('n' + i).textContent = q ? String(q.n).slice(0, 10) + (q.me ? ' (나)' : '') + '\n' + CHARS[Math.min(CHARS.length - 1, Math.max(0, q.c | 0))].name : '빈자리';
+    setRank($('d' + i), q ? q.mk : 0);
+    $('v' + i).textContent = q && q.lv > 0 ? `Lv ${Math.min(99, q.lv | 0)} ${titleOf(q.lv)}` : '';
     $('r' + i).textContent = !q ? '' : q.l ? '다시 연결 중' : q.v ? '복수전 신청!' : q.h ? '방장' : q.r ? '준비 완료' : '고르는 중';
     $('r' + i).className = q && q.v ? 'on rv' : q && !q.h && q.r ? 'on' : '';
   }

@@ -68,11 +68,12 @@ const STEPS = [
   [[4, '→', '11s', '11s'], '귤부터 공격', '수박씨를 보내면 내 판의 작은 과일도 같이 날아가요'],
   [['c2', '✦'], '필살기', '게이지가 차면 과일 친구마다 다른 필살기!'],
   [['c1', '<em>〰</em>', 'c0'], '줄다리기', '점수가 앞서면 밧줄이 내 쪽으로 와요. 400점 앞서면 바로 이겨요'],
+  [[3, '↗', 'c4'], '과일 배달', '팡팡 대전에서는 아이템으로 내 과일을 상대 판에 보내요'],
   [['11s', '⇄', '11s'], '반격', '씨가 떨어지기 직전에 막으면 되돌려 보내요'],
 ];
-/** quick: 처음에는 꼭 필요한 네 가지만 보여 준다. 나머지는 첫 화면의 '이렇게 놀아요'에 있다 */
+/** quick: 처음에는 꼭 필요한 여섯 가지만 보여 준다. 나머지는 첫 화면의 '이렇게 놀아요'에 있다 */
 function drawSteps(el, quick) {
-  el.innerHTML = (quick ? [1, 2, 3, 5].map((i) => STEPS[i]) : STEPS).map(
+  el.innerHTML = (quick ? [1, 2, 3, 5, 4, 6].map((i) => STEPS[i]) : STEPS).map(
     ([pic, t, d]) =>
       `<div><p class="pic">${pic.map((x) => (/^c\d$/.test(x) ? `<canvas data-c="${x[1]}"></canvas>` : typeof x === 'number' || /^\d+s$/.test(x) ? `<canvas data-f="${parseInt(x)}"${String(x).endsWith('s') ? ' class="s"' : ''}></canvas>` : x)).join('')}</p><b>${t}</b><span>${d}</span></div>`,
   ).join('');

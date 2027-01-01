@@ -232,6 +232,11 @@ function finishOmok(res, why = '') {
   // 상대별 전적: 컴퓨터는 난이도마다, 온라인은 둘이 할 때 닉네임마다. 한 폰은 남기지 않는다
   const key = !rank || n !== 2 ? null : M.mode === 'ai' ? 'ai' + M.o.lv : M.mode === 'online' ? 'nick:' + M.seats[1 - M.my].n : null;
   if (key) sub += ' · ' + recordText(saveOmok(key, res.tie ? 2 : pos === 1 ? 0 : 1));
+  if (rank) {
+    questAdd('game');
+    questAdd('omok');
+    if (pos === 1 && M.mode !== 'local' && !res.tie) questAdd('win');
+  }
   $('eT').textContent = title;
   $('eS').textContent = sub;
   document.querySelector('#sheet .sc').hidden = $('tip').hidden = true;
@@ -308,7 +313,7 @@ function quitMini() {
   if (M.mode === 'online') leaveRoom();
   else openMode(M.kind);
 }
-$('mQuit').onclick = quitMini;
+$('mQuit').onclick = () => (mini && mini.live && !mini.done && mini.log.length ? askLeave() : quitMini());
 
 /* ---------- 조작 ---------- */
 /** 규칙에 맞을 때만 놓는다. 이미 둔 자리, 남의 차례, 끝난 판이면 아무 일도 없다 */

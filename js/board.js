@@ -316,6 +316,7 @@ class Board {
     } else if (c === 7) {
       this.pairUp(1);
     }
+    this.fx.push({ spx: c, t: 0, life: 1 });
     this.say(CHARS[c].sp);
     this.flash = 0.35;
     this.shake = c === 0 ? 0.5 : 0.2;
@@ -410,6 +411,12 @@ class Board {
     if (this.dead) return;
     // 자두 방패: 방해를 그대로 되돌려 보낸다
     if (this.shield > 0 && t >= 3 && t <= 10) {
+      // 팡팡: 마법과 연막 필살기는 막기만 한다. 되돌리기까지 하면 사과마법사가 자두기사를 이길 길이 없다(자동 대전 32%)
+      if (this.skills && (t === 7 || t === 8)) {
+        this.label(this.W / 2, this.line + 60, '막았다!');
+        this.snd && sfx('shield');
+        return;
+      }
       // 둘 다 방패를 켰을 때 같은 방해가 끝없이 오가지 않게, 방금 되돌린 것이 다시 오면 여기서 없어진다
       if (this.t - (this.bounceAt?.[t] ?? -9) < 1.5) return;
       (this.bounceAt ||= {})[t] = this.t;

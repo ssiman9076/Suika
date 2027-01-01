@@ -519,7 +519,7 @@ function startMark(was) {
   if (!mark || mark.shown || (was !== 'game' && was !== 'mplay')) mark = newMark();
   $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = true; // 지난 결과의 글이 남지 않게
 }
-const count = (k, n = 1) => mark && (mark.n[k] = (mark.n[k] || 0) + n);
+const count = (k, n = 1) => (k === 'special' && questAdd('sp', n), mark && (mark.n[k] = (mark.n[k] || 0) + n));
 function addRound(b) {
   if (!mark) return;
   mark.rounds++;
@@ -572,7 +572,7 @@ function drawGains() {
     s.style.width = pct(b.xp);
     if (up) setTimeout(() => sfx('record', { vary: false }), 500);
   }
-  const news = [...mark.up, ...ACH.filter((q) => prog.ach[q[0]] && !mark.ach.has(q[0])).map((q) => ['새 업적', q[1], q[3]])],
+  const news = [...roadGot(a.l, b.l).map((r) => [{ title: '새 칭호', skin: '새 스킨', theme: '새 배경' }[r[1]], r[2], 10]), ...mark.up, ...ACH.filter((q) => prog.ach[q[0]] && !mark.ach.has(q[0])).map((q) => ['새 업적', q[1], q[3]])],
     box = $('eAch');
   box.hidden = !news.length;
   box.innerHTML = news.map(() => '<div><canvas></canvas><span><small></small><b></b></span></div>').join('');
@@ -590,7 +590,7 @@ function openChars() {
   mcAt = myChar;
   showScreen('mychar');
   $('mcList').innerHTML = CHARS.map((c, i) => `<button data-c="${i}" style="--c:${c.c}"><canvas></canvas><b>${c.name}</b><small>Lv ${masterOf(i).l}</small></button>`).join('');
-  $('mcList').querySelectorAll('canvas').forEach((c, i) => drawChar(c, i, 0));
+  $('mcList').querySelectorAll('canvas').forEach((c, i) => (drawChar(c, i, 0), setRank(c.parentNode, rankOf(i))));
   drawChars();
 }
 function drawChars() {
@@ -605,6 +605,9 @@ function drawChars() {
   $('mcL').textContent = '숙련도 ' + m.l;
   $('mcX').style.width = (m.to ? ((m.x - m.from) / (m.to - m.from)) * 100 : 100) + '%';
   $('mcG').textContent = (r.g ? `${r.g}경기 ${r.w}승 · ` : '') + (m.to ? `다음 숙련도까지 ${m.to - m.x}점` : '숙련도를 모두 채웠어요');
+  const k = rankOf(mcAt);
+  setRank($('mcStage'), k);
+  $('mcR').textContent = [k && RANKS[k] + '를 둘렀어요', k < 3 && `숙련도 ${RANK_AT[k + 1]}에 ${RANKS[k + 1]}`].filter(Boolean).join(' · ');
   $('mcS').textContent = C.sp;
   $('mcD').textContent = C.desc;
   $('mcGo').textContent = mine ? '지금 대표 캐릭터예요' : '대표 캐릭터로 정하기';

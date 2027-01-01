@@ -1,7 +1,7 @@
 # 오늘의 도전, 타임어택, 도감, 업적, 설정, 꾸미기, 둘만의 기록. 실행: CHROME=... python3 tests/e2e/extra.py [화면 폴더]
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 SHOT=sys.argv[1] if len(sys.argv)>1 else None
 bad=0
 def ck(name,ok,d=''):

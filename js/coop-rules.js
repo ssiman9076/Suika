@@ -26,6 +26,9 @@ const MISSIONS = [
   { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [375, 158], unit: '개', get: (c) => c.p },
   { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [295, 127], unit: '점', get: (c) => c.s },
   { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [205, 74], unit: '콤보', get: (c) => c.c },
+  { id: 'melons', name: '멜론 둘', desc: '둘이 멜론을 모두 2개 만들어요', f: 9, goal: 2, time: [576, 360], unit: '개', get: (c) => c.l },
+  { id: 'merge', name: '쉴 틈 없이 합체', desc: '둘이 합쳐 과일을 80번 합쳐요', f: 2, goal: 80, time: [281, 122], unit: '번', get: (c) => c.m },
+  { id: 'kinds', name: '과일 바구니', desc: '감·사과·복숭아·배를 하나씩 만들어요', f: 8, goal: 4, time: [209, 96], unit: '가지', get: (c) => [1, 2, 4, 8].filter((x) => c.k & x).length },
 ];
 /* ---------- 난이도 네 단계 ---------- */
 // 별은 깼을 때 받는 수. turn은 '함께 만들기'에서 한 번 떨어뜨리는 제한 시간(초)
@@ -98,6 +101,28 @@ const COOP_BASE = {
       expert: { time: 40, rescue: 1, line: 96 },
     },
   },
+  melons: {
+    coop: {
+      easy: { time: 600, rescue: 8, sweep: 5, line: 76, start: [[8, 8]], pool: [2, 2, 3, 3, 4] },
+      normal: { time: 576, rescue: 6, sweep: 4, start: [[8]] },
+      hard: { time: 482, rescue: 4, sweep: 4, start: [[8]] },
+      expert: { time: 412, rescue: 3, start: [[8]], line: 96 },
+    },
+    help: {
+      easy: { time: 380, rescue: 3, pool: [1, 2, 2, 3, 4] },
+      normal: { time: 360, rescue: 2 },
+      hard: { time: 273, rescue: 1 },
+      expert: { time: 220, rescue: 1, line: 96 },
+    },
+  },
+  merge: {
+    coop: { easy: { time: 304, rescue: 6 }, normal: { time: 281, rescue: 4 }, hard: { time: 251, rescue: 2 }, expert: { time: 222, rescue: 1, line: 96 } },
+    help: { easy: { time: 128, rescue: 3 }, normal: { time: 122, rescue: 2 }, hard: { time: 111, rescue: 1 }, expert: { time: 98, rescue: 1, line: 96 } },
+  },
+  kinds: {
+    coop: { easy: { time: 246, rescue: 6 }, normal: { time: 209, rescue: 4 }, hard: { time: 180, rescue: 2 }, expert: { time: 138, rescue: 1, line: 96 } },
+    help: { easy: { time: 110, rescue: 3 }, normal: { time: 96, rescue: 2 }, hard: { time: 77, rescue: 1 }, expert: { time: 60, rescue: 1, line: 96 } },
+  },
 };
 /** 미션 하나의 설정을 모두 모아 준다. kind 'coop' 함께 만들기, 'help' 서로 돕기. 모르는 난이도는 보통으로 */
 function coopSetup(missionId, kind = 'coop', levelId = 'normal') {
@@ -114,9 +139,9 @@ const missionOf = (id) => MISSIONS.find((m) => m.id === id) || MISSIONS[0];
 /** 두 판(함께 만들기는 한 판)의 기록을 합친다. 상대 판은 받은 숫자만 믿고 범위를 자른다 */
 function teamCount(list) {
   const n = (x, m) => (Number.isFinite(x) ? Math.max(0, Math.min(m, Math.trunc(x))) : 0);
-  return list.reduce((o, q) => ({ s: o.s + n(q.s, 99999), p: o.p + n(q.p, 99), w: o.w + n(q.w, 9), c: o.c + n(q.c, 30) }), { s: 0, p: 0, w: 0, c: 0 });
+  return list.reduce((o, q) => ({ s: o.s + n(q.s, 99999), p: o.p + n(q.p, 99), w: o.w + n(q.w, 9), c: o.c + n(q.c, 30), l: o.l + n(q.l, 30), m: o.m + n(q.m, 999), k: o.k | n(q.k, 15) }), { s: 0, p: 0, w: 0, c: 0, l: 0, m: 0, k: 0 });
 }
-const boardCount = (b) => ({ s: b.score, p: b.made[7], w: b.made[10], c: b.ct > 0 ? b.combo : 0 });
+const boardCount = (b) => ({ s: b.score, p: b.made[7], w: b.made[10], c: b.ct > 0 ? b.combo : 0, l: b.made[9], m: b.merges, k: [5, 6, 7, 8].reduce((a, v, i) => a | (b.made[v] > 0 ? 1 << i : 0), 0) });
 /** 'win' 성공, 'lose' 실패, null 아직. 같은 순간이면 성공이 먼저다 */
 function coopJudge(mission, best, left, dead) {
   if (best >= mission.goal) return 'win';
@@ -130,6 +155,8 @@ const STAGES = [
   { id: 'rainbow', name: '무지개수박', art: 21, need: 4, hint: '별을 4개 모으면' },
   { id: 'crystal', name: '크리스탈수박', art: 22, need: 10, hint: '별을 10개 모으면' },
   { id: 'king', name: '왕수박', art: 23, need: 20, hint: '별을 20개 모으면' },
+  { id: 'galaxy', name: '은하수박', art: 24, need: 40, hint: '별을 40개 모으면' },
+  { id: 'phoenix', name: '불새수박', art: 25, need: 70, hint: '별을 70개 모으면' },
 ];
 const cleanGrow = (o) => {
   const ok = o && o.v === 1 && Number.isFinite(o.stars),

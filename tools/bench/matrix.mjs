@@ -1,6 +1,6 @@
 // 캐릭터 상성 재기: 모든 짝을 같은 씨앗으로 자리까지 바꿔 겨루고, 한 라운드를 한 줄로 파일에 덧붙인다(멈췄다 이어 하기 가능).
 // 짝마다 다른 씨앗을 쓰고, 자리를 바꾼 두 판(a,b)(b,a)은 같은 씨앗이라 자리와 과일 순서의 운이 서로 지워진다.
-// 실행: OUT=결과.jsonl RULE=classic,pang LV=2 SEEDS=1-25 PART=0/2 node tools/bench/matrix.mjs   (MIRROR=1이면 같은 캐릭터끼리)
+// 실행: OUT=결과.jsonl RULE=classic,pang LV=2 SEEDS=1-25 PART=0/2 [PAIR=2-4] node tools/bench/matrix.mjs   (MIRROR=1이면 같은 캐릭터끼리)
 import fs from 'node:fs';
 import { loadFast, duel } from './sim.mjs';
 const E = process.env, G = loadFast(), B = G.BALANCE;
@@ -16,7 +16,7 @@ all: for (let s = s0; s <= s1; s++)
   for (const rule of (E.RULE || 'classic').split(','))
     for (let a = 0; a < 8; a++)
       for (let b = E.MIRROR ? a : a + 1; b < (E.MIRROR ? a + 1 : 8); b++) {
-        if (k++ % parts !== part) continue;
+        if (E.PAIR ? E.PAIR !== `${a}-${b}` || s % parts !== part : k++ % parts !== part) continue;
         if (E.ONLY && !JSON.parse(E.ONLY).some((c) => c === a || c === b)) continue;
         for (const [x, y] of E.MIRROR ? [[a, b]] : [[a, b], [b, a]]) {
           if (Date.now() - T0 > maxMs) break all;

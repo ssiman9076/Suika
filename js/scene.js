@@ -14,6 +14,8 @@ const SCENE = {
   summer: { sky: ['#6fc6f5', '#bfeafb', '#fff6dc'], far: ['#a8d5e6', '#bfe3df'], hill: ['#cdeaa6', '#aee08e', '#86cd78'], grass: ['#94d576', '#57ad62'], tree: ['#b4e886', '#62bb6a', '#38905a'], fruit: ['#ffd27a', '#ff9a2e'], fall: 'pollen', dots: ['#ffe26a', '#ffffff', '#ffb8a0'], sea: ['#7fd6ee', '#3fb4dc'] },
   autumn: { sky: ['#a5d3ea', '#e4eee6', '#ffeccb'], far: ['#cbcfd6', '#e6d9c8'], hill: ['#f3e0a6', '#efca86', '#dfae6c'], grass: ['#ecc583', '#c99657'], tree: ['#ffd48c', '#f2955a', '#cf6240'], fruit: ['#ff9d86', '#d83a3a'], fall: 'leaf', dots: ['#fff3d2', '#ffb27a', '#e88a5a'] },
   winter: { sky: ['#9cc8f0', '#dbe9f8', '#fdf4ee'], far: ['#c3d5ea', '#dfe8f5'], hill: ['#eaf1fb', '#f3f7fd', '#fbfdff'], grass: ['#fafcff', '#cfdef0'], tree: ['#a9d8c4', '#66a897', '#3f8078'], fall: 'snow', snow: 1, dots: [] },
+  sunset: { sky: ['#6f7fd0', '#ff9f8c', '#ffe0a0'], far: ['#a58fc4', '#d79aa8'], hill: ['#e8a878', '#d08a68', '#a86a62'], grass: ['#c79a62', '#8a6450'], tree: ['#e8a860', '#b06a4c', '#6e4448'], fruit: ['#ffd27a', '#ff8a4c'], fall: 'pollen', dots: ['#ffe0a0', '#ffb0a0'] },
+  candy: { sky: ['#b8e4ff', '#ffe0f2', '#fff6dc'], far: ['#f4c8e6', '#d8d4f8'], hill: ['#ffe2ef', '#d6f4e4', '#fff0c0'], grass: ['#ffd9ea', '#f2a8cc'], tree: ['#c8f4e4', '#8adcc4', '#ff9cc4'], fruit: ['#ff8fb8', '#ffd24c'], fall: 'heart', dots: ['#ffffff', '#ff9cc4', '#8ad8ff'] },
   love: { sky: ['#ffb9cf', '#ffdbe2', '#fff3e4'], far: ['#f6cbd9', '#fbdde0'], hill: ['#ffdfe2', '#ffcbd4', '#ffb6c6'], grass: ['#ffc2cf', '#ee8fa8'], tree: ['#ffd5df', '#ff9ab3', '#e86a8e'], fruit: ['#ffffff', '#ffd6de'], fall: 'heart', dots: ['#ffffff', '#ff8fae', '#fff0b8'] },
 };
 SCENE.night = { ...SCENE.orchard, night: 1, fall: 'firefly' };
@@ -699,9 +701,9 @@ function paintBoardLand(g, W, H, th, dark, sun) {
     g.fillStyle = '#23214a70';
     g.fillRect(0, 0, W, H);
   } else {
-    if (!sun) paintHour(K, W, H, dayPart());
+    if (!sun && !(P.snow && dayPart() === 0)) paintHour(K, W, H, dayPart());
     // 과일이 도드라지게 풍경 전체를 옅게
-    g.fillStyle = grad(0, H, '#f3fbff50', '#fffaf078', '#fffaf08c');
+    g.fillStyle = P.snow ? grad(0, H, '#eaf6ff48', '#f3f9ff66', '#ffffff80') : grad(0, H, '#f3fbff50', '#fffaf078', '#fffaf08c'); // 눈밭에 크림색을 덮으면 회색이 된다
     g.fillRect(0, 0, W, H);
   }
   // 안쪽 벽 그늘: 상자 속에 담긴 듯한 깊이

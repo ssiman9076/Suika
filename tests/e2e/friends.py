@@ -1,6 +1,6 @@
 # 계정·친구 화면을 가짜 서버로 확인한다(실제 서버와 로그인은 확인하지 못함)
 import sys
-from harness import Env
+from harness import Env,leave
 from pang import ck
 import pang
 FAKE="""window.__log=[];window.ACCOUNT=(()=>{const P=(id,n)=>({publicId:id,nickname:n,fruit:2,level:3}),S={friends:[{...P('FP-11112222','<img src=x onerror=window.__x=1>'),presence:'online'}],incoming:[P('FP-33334444','새친구')],outgoing:[],blocked:[],couple:null,coupleIncoming:[],coupleOutgoing:[]};const ok=(d=null)=>Promise.resolve({ok:true,data:d,error:null}),L=(n,d)=>(...a)=>(__log.push([n,...a]),ok(d));let inn=true;

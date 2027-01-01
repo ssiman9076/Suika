@@ -1,6 +1,6 @@
 # A 단계: 팡팡 대전(배달·낚시·맞바꾸기)을 실제 두 브라우저로 확인한다
 import sys,os
-from harness import Env
+from harness import Env,leave
 OUT=os.environ.get('SHOTS','/tmp/s/');os.makedirs(OUT,exist_ok=True);bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패','|',name,'|',d if d!='' else '')
@@ -60,7 +60,7 @@ if __name__=='__main__':
     B.evaluate("series.wins=[0,1]");A.evaluate("series.wins=[1,0];game.me.score=9999");A.wait_for_selector('#end',state='visible',timeout=15000);B.wait_for_selector('#end',state='visible',timeout=15000);A.wait_for_timeout(700);shot(A,'a-result');r0=A.evaluate("match.round")
     A.click('#again');A.wait_for_timeout(900);ck('친구가 누르기 전에는 시작하지 않음',A.evaluate("match.round")==r0 and '기다려요' in A.inner_text('#again'))
     B.click('#again');A.wait_for_function(f"match.round=={r0+1}",timeout=9000);live(A);live(B);ck('둘 다 누르면 대기실 없이 바로 재대결',A.evaluate("series.n")==1 and B.evaluate("game.me.rule")=='pang')
-    A.click('#quit');B.wait_for_selector('#end',state='visible',timeout=15000);ck('방장이 나가면 친구에게 알림',B.is_disabled('#again'),B.inner_text('#again'))
+    leave(A,'#quit');B.wait_for_selector('#end',state='visible',timeout=15000);ck('방장이 나가면 친구에게 알림',B.is_disabled('#again'),B.inner_text('#again'))
     # 옛 버전 친구와는 새 놀이를 시작할 수 없다
     A,(B,)=room(E,'suika');B.evaluate("sendState({ver:null})");A.wait_for_timeout(500);A.click('#wGs [data-g=pang]');A.wait_for_timeout(500);ck('옛 버전 친구면 팡팡을 막고 이유를 알림',A.is_disabled('#wGo') and '옛 버전' in A.inner_text('#wSub'),A.inner_text('#wSub'))
     A.click('#wGs [data-g=suika]');A.wait_for_timeout(300);ck('클래식은 옛 버전과도 됨',A.is_enabled('#wGo'));

@@ -570,3 +570,183 @@ function drawAnyItem(c, t) {
     arrow(28, 74, 1.2 + Math.PI, 0.7, '#ffd84a');
   }
 }
+
+/* ---------- 필살기마다 다른 판 위 연출 ---------- */
+/** e: {spx 과일 친구, t, life}. 1초 안에 사라지고, 과일과 조준을 가리지 않게 옅게 그린다 */
+function drawSpx(g, b, e) {
+  if (reducedMotion.matches || !OPT.fx) return;
+  const q = Math.min(1, e.t / e.life),
+    out = 1 - q,
+    W = b.W,
+    H = b.H,
+    cx = W / 2,
+    C = CHARS[e.spx].c,
+    lite = perf.low,
+    up = 1 - (1 - q) ** 3, // 빠르게 나왔다 느려진다
+    rnd = (i) => (((i * 7919 + 13) % 97) + 0.5) / 97;
+  g.save();
+  g.lineCap = g.lineJoin = 'round';
+  if (e.spx === 0) {
+    // 수박 쿵: 바닥에서 충격파가 번지고 수박 줄무늬가 갈라진다
+    for (let i = 0; i < 3; i++) {
+      const r = Math.max(0, up * W * 0.75 - i * 34);
+      g.globalAlpha = out * 0.75;
+      g.strokeStyle = i % 2 ? '#bdf0a8' : '#2fa65a';
+      g.lineWidth = 12 * out + 2;
+      g.beginPath();
+      g.ellipse(cx, H - 8, r, r * 0.42, 0, Math.PI, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = out;
+    g.fillStyle = '#7bc86a';
+    for (let i = 0; i < (lite ? 6 : 14); i++) {
+      const x = W * rnd(i);
+      g.beginPath();
+      g.arc(x, H - 12 - Math.sin(q * Math.PI) * (60 + 130 * rnd(i + 20)), 3 + 5 * rnd(i + 40), 0, TAU);
+      g.fill();
+    }
+  } else if (e.spx === 1) {
+    // 귤 폭죽: 세 번 터지는 불꽃
+    for (let k = 0; k < 3; k++) {
+      const p = Math.max(0, Math.min(1, q * 1.7 - k * 0.3));
+      if (!p || p >= 1) continue;
+      const x = W * [0.25, 0.72, 0.5][k],
+        y = H * [0.3, 0.24, 0.45][k],
+        n = lite ? 8 : 14;
+      g.globalAlpha = 1 - p * p;
+      g.strokeStyle = ['#ffb020', '#ff6b3d', '#ffe27a'][k];
+      g.lineWidth = 5 * (1 - p) + 1;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = (i * TAU) / n + k,
+          r = 84 * (1 - (1 - p) ** 2);
+        g.moveTo(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55 + p * 12);
+        g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r + p * 18);
+      }
+      g.stroke();
+    }
+  } else if (e.spx === 2) {
+    // 자두 방패: 육각 방패가 펼쳐진다
+    g.translate(cx, H * 0.44);
+    g.scale(0.5 + up * 0.55, 0.5 + up * 0.55);
+    g.globalAlpha = out * 0.85;
+    g.strokeStyle = '#c79bff';
+    g.fillStyle = '#9b5de533';
+    g.lineWidth = 7;
+    for (const r of [W * 0.4, W * 0.26]) {
+      g.beginPath();
+      for (let i = 0; i < 6; i++) g.lineTo(Math.cos((i * TAU) / 6 + TAU / 12) * r, Math.sin((i * TAU) / 6 + TAU / 12) * r * 1.1);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+  } else if (e.spx === 3) {
+    // 복숭아 행운: 꽃잎이 흩날린다
+    for (let i = 0; i < (lite ? 8 : 20); i++) {
+      const x = W * rnd(i) + Math.sin(q * 6 + i) * 18,
+        y = H * (rnd(i + 30) * 0.9 - 0.25 + q * 0.5);
+      g.save();
+      g.globalAlpha = Math.min(1, out * 1.6) * 0.9;
+      g.translate(x, y);
+      g.rotate(i + q * 5);
+      g.fillStyle = i % 3 ? '#ffb3c4' : '#fff0b8';
+      g.beginPath();
+      g.ellipse(0, 0, 9, 5, 0, 0, TAU);
+      g.fill();
+      g.restore();
+    }
+  } else if (e.spx === 4) {
+    // 뻥튀기 마법: 마법진이 돌며 별이 튄다
+    g.translate(cx, H * 0.4);
+    g.rotate(q * 2.4);
+    g.globalAlpha = out * 0.9;
+    g.strokeStyle = '#ff8f7a';
+    g.lineWidth = 4;
+    const r = W * 0.36 * up;
+    for (const z of [1, 0.84]) {
+      g.beginPath();
+      g.arc(0, 0, r * z, 0, TAU);
+      g.stroke();
+    }
+    g.strokeStyle = '#ffe27a';
+    for (const o of [0, Math.PI / 3]) {
+      g.beginPath();
+      for (let i = 0; i < 3; i++) g.lineTo(Math.cos((i * TAU) / 3 + o) * r * 0.84, Math.sin((i * TAU) / 3 + o) * r * 0.84);
+      g.closePath();
+      g.stroke();
+    }
+  } else if (e.spx === 5) {
+    // 멜론 철벽: 그물 덩굴이 아래에서 자라 올라온다
+    g.globalAlpha = Math.min(1, out * 1.8) * 0.75;
+    g.strokeStyle = '#4fae62';
+    g.lineWidth = 6;
+    g.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const x = (W * i) / 5,
+        h = (H - b.line) * up;
+      g.moveTo(x, H);
+      g.bezierCurveTo(x + 30, H - h * 0.35, x - 30, H - h * 0.7, x + (i % 2 ? 12 : -12), H - h);
+    }
+    g.stroke();
+    g.strokeStyle = '#d3f0b8';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let y = 1; y <= 4; y++) if (up > y / 5) g.moveTo(0, H - ((H - b.line) * y) / 5), g.quadraticCurveTo(cx, H - ((H - b.line) * y) / 5 - 16, W, H - ((H - b.line) * y) / 5);
+    g.stroke();
+  } else if (e.spx === 6) {
+    // 블루베리 연막: 표창이 가로지르고 연기가 인다
+    g.fillStyle = '#6a76c8';
+    for (let i = 0; i < (lite ? 5 : 10); i++) {
+      g.globalAlpha = out * 0.26;
+      g.beginPath();
+      g.arc(W * rnd(i), H * (0.25 + 0.5 * rnd(i + 9)), 24 + 56 * up * (0.5 + rnd(i + 3)), 0, TAU);
+      g.fill();
+    }
+    for (let k = 0; k < 3; k++) {
+      const p = q * 1.5 - k * 0.16;
+      if (p < 0 || p > 1) continue;
+      g.save();
+      g.globalAlpha = 0.95;
+      g.translate(-30 + (W + 60) * p, H * (0.22 + k * 0.17) + Math.sin(p * 3) * 14);
+      g.rotate(p * 16);
+      g.fillStyle = '#dfe4ff';
+      g.strokeStyle = '#2b2f6b';
+      g.lineWidth = 2.5;
+      g.beginPath();
+      for (let i = 0; i < 8; i++) g.lineTo(Math.cos((i * TAU) / 8) * (i % 2 ? 6 : 18), Math.sin((i * TAU) / 8) * (i % 2 ? 6 : 18));
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+  } else {
+    // 체리 짝꿍: 하트 둘이 가운데에서 만난다
+    const gap = W * 0.42 * (1 - Math.min(1, up * 1.15)),
+      hop = Math.sin(Math.min(1, q * 1.4) * Math.PI) * 30;
+    g.globalAlpha = Math.min(1, out * 2);
+    for (const s of [-1, 1]) {
+      g.save();
+      g.translate(cx + s * (gap + 17), H * 0.36 - hop);
+      g.rotate(s * 0.22);
+      g.scale(1.5, 1.5);
+      g.fillStyle = s < 0 ? '#ff4d6d' : '#ff86a8';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, 14);
+      g.bezierCurveTo(-26, -4, -14, -24, 0, -10);
+      g.bezierCurveTo(14, -24, 26, -4, 0, 14);
+      g.stroke();
+      g.fill();
+      g.restore();
+    }
+  }
+  // 가장자리를 친구 색으로 한 번 밝힌다
+  g.globalAlpha = 1;
+  g.restore();
+  g.globalAlpha = out * 0.6;
+  g.strokeStyle = C;
+  g.lineWidth = 14 * out;
+  g.strokeRect(0, 0, W, H);
+  g.globalAlpha = 1;
+}

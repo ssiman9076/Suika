@@ -7,7 +7,7 @@
  */
 const RULES = {
   classic: { name: '클래식', sub: '처음부터 있던 규칙 그대로' },
-  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true, spRate: [0.81, 1.2, 1, 0.88, 0.9, 1.13, 1.85, 0.39] },
+  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true, spRate: [0.81, 1.2, 1.03, 0.92, 0.86, 1.13, 1.85, 0.4] },
   chaos: { name: '카오스', sub: '빙판, 태풍, 화산이 번갈아 와요', env: true },
   lab: { name: '연구소', sub: '두 과일을 조합해 새 과일 발견', lab: true, keepMelon: true },
   coop: { name: '협동', sub: '한 팀이 되어 미션을 깨요', keepMelon: true },

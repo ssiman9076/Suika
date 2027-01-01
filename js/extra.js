@@ -90,10 +90,17 @@ function addBoard(b) {
   prog.melons += b.melons;
   prog.combo = Math.max(prog.combo, b.maxCombo);
   b.made.forEach((n, i) => (prog.made[i] += n));
+  questAdd('merge', b.merges);
+  questAdd('peach', b.made[7]);
+  questAdd('melon', b.made[9]);
+  questAdd('seed', b.sent);
+  questAdd('combo', b.maxCombo >= 4 ? 1 : 0);
 }
 /** 한 경기가 끝났을 때. win: 이겼는지(혼자 하기는 null) */
 function addGame(win, ch = -1, lv = -1) {
   prog.games++;
+  questAdd('game');
+  if (win) questAdd('win');
   if (win) prog.wins++, (prog.bestStreak = Math.max(prog.bestStreak, ++prog.streak));
   else if (win === false) prog.losses++, (prog.streak = 0);
   if (win && lv >= 0) prog['ai' + lv] = (prog['ai' + lv] || 0) + 1;
@@ -118,6 +125,7 @@ function startDaily() {
 const startTime = () => startGame('solo', { names: ['나', '최고 기록'], sub: 'time', limit: TIME_ATTACK });
 /** 오늘의 도전 점수를 저장하고 예전 최고 점수를 돌려준다 */
 function saveDaily(k, score) {
+  questAdd('daily');
   const old = prog.daily[k] || 0;
   if (!(k in prog.daily)) {
     const y = new Date(k + 'T12:00');
@@ -149,6 +157,12 @@ const SKINS = [
   ['왕관', 'suika10'],
   ['선글라스', 'c8'],
   ['산타 모자', 'ai3'],
+  // 여기부터는 레벨로 열린다(grow.js의 ROAD)
+  ['리본', 2],
+  ['고양이 귀', 4],
+  ['헤드폰', 6],
+  ['하트 안경', 12],
+  ['유니콘', 18],
 ];
 const plainSprites = fruitSprites.map((c) => {
   const d = document.createElement('canvas');
@@ -157,7 +171,7 @@ const plainSprites = fruitSprites.map((c) => {
   d.getContext('2d').drawImage(c, 0, 0);
   return d;
 });
-const skinOpen = (i) => !SKINS[i][1] || !!prog.ach[SKINS[i][1]] || (i === 4 && new Date().getMonth() === 11); // 산타 모자는 12월에 모두에게 열린다
+const skinOpen = (i) => (typeof SKINS[i][1] === 'number' ? levelNow().l >= SKINS[i][1] : !SKINS[i][1]) || !!prog.ach[SKINS[i][1]] || (i === 4 && new Date().getMonth() === 11); // 산타 모자는 12월에 모두에게 열린다
 function applySkin(k) {
   const pt = (g, ...p) => {
     g.beginPath();
@@ -202,6 +216,89 @@ function applySkin(k) {
       g.fillStyle = '#ffffff55';
       pt(g, -50, -4, -34, -4, -46, 20, -54, 20);
       pt(g, 16, -4, 32, -4, 20, 20, 12, 20);
+    } else if (k === 5) {
+      // 리본
+      g.strokeStyle = '#b81e55';
+      g.lineWidth = 5;
+      g.fillStyle = l === 1 || l === 2 || l === 6 ? '#ffe27a' : '#ff6f9f';
+      for (const s of [-1, 1]) pt(g, 0, -84, s * 24, -112, s * 56, -116, s * 54, -66, s * 26, -66), g.stroke();
+      g.fillStyle = l === 1 || l === 2 || l === 6 ? '#ffc93a' : '#ff4d86';
+      g.beginPath();
+      g.ellipse(0, -87, 13, 16, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+    } else if (k === 6) {
+      // 고양이 귀
+      for (const s of [-1, 1]) {
+        g.fillStyle = FRUITS[l][3];
+        g.strokeStyle = '#00000038';
+        g.lineWidth = 5;
+        pt(g, s * 24, -90, s * 62, -128, s * 80, -56);
+        g.stroke();
+        g.fillStyle = '#ffc4d4';
+        pt(g, s * 39, -88, s * 60, -110, s * 69, -70);
+      }
+    } else if (k === 7) {
+      // 헤드폰
+      g.strokeStyle = '#3a3560';
+      g.lineWidth = 15;
+      g.beginPath();
+      g.arc(0, 0, 99, Math.PI + 0.25, -0.25);
+      g.stroke();
+      g.strokeStyle = '#7f78c8';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(0, 0, 101, Math.PI + 0.35, -0.35);
+      g.stroke();
+      for (const s of [-1, 1]) {
+        g.fillStyle = '#3a3560';
+        g.beginPath();
+        g.ellipse(s * 93, 2, 17, 30, 0, 0, TAU);
+        g.fill();
+        g.fillStyle = '#ff7f6b';
+        g.beginPath();
+        g.ellipse(s * 97, 2, 9, 20, 0, 0, TAU);
+        g.fill();
+      }
+    } else if (k === 8) {
+      // 하트 안경
+      const heart = (x) => {
+        g.beginPath();
+        g.moveTo(x, 36);
+        g.bezierCurveTo(x - 46, 8, x - 32, -24, x, -6);
+        g.bezierCurveTo(x + 32, -24, x + 46, 8, x, 36);
+        g.fill();
+        g.stroke();
+      };
+      g.strokeStyle = '#d81f5c';
+      g.lineWidth = 6;
+      g.fillStyle = '#ff6f9f66';
+      heart(-35);
+      heart(35);
+      g.beginPath();
+      g.moveTo(-8, 4);
+      g.lineTo(8, 4);
+      g.stroke();
+    } else if (k === 9) {
+      // 유니콘 뿔과 갈기
+      ['#ff9fc0', '#ffd66b', '#8fe0b0', '#8fc8ff', '#c3a2ff'].forEach((c, i) => {
+        g.fillStyle = c;
+        g.beginPath();
+        g.ellipse(30 + i * 13, -86 + i * i * 4, 15, 12, 0.5, 0, TAU);
+        g.fill();
+      });
+      g.fillStyle = '#fff2c0';
+      g.strokeStyle = '#d9a428';
+      g.lineWidth = 5;
+      pt(g, -17, -84, 0, -140, 17, -84);
+      g.stroke();
+      g.lineWidth = 4;
+      for (const y of [-98, -113]) {
+        g.beginPath();
+        g.moveTo(-(140 + y) * 0.3, y + 4);
+        g.lineTo((140 + y) * 0.3, y - 4);
+        g.stroke();
+      }
     } else if (k === 4) {
       g.fillStyle = '#e02d3f';
       g.beginPath();
@@ -222,13 +319,41 @@ function applySkin(k) {
   stonePics.clear();
 }
 /* ---------- 꾸미기: 계절 배경 ---------- */
-const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트' };
-const themeOpen = (k) => k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0; // 하트는 친구와 한 번이라도 대전하면 열린다
+const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트', sunset: '노을', candy: '과자 나라' };
+const THEME_LV = { sunset: 3, candy: 8 }; // 레벨로 열리는 배경(grow.js의 ROAD)
+const themeOpen = (k) => (THEME_LV[k] ? levelNow().l >= THEME_LV[k] : k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0); // 하트는 친구와 한 번이라도 대전하면 열린다
+let themeTry = null; // 꾸미기 화면의 작은 그림을 그리는 동안만
 const themeNow = () => {
-  if (prog.theme !== 'auto') return prog.theme;
+  if (themeTry) return themeTry;
+  if (prog.theme !== 'auto') return THEMES[prog.theme] ? prog.theme : 'orchard';
   const m = new Date().getMonth();
   return m < 2 || m === 11 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
 };
+
+/** 작은 그림: 스킨을 잠깐 입혀 수박을 그리고 되돌린다 */
+function drawSkinPics(list, ks = list.map((_, i) => i)) {
+  const keep = prog.skin;
+  list.forEach((c, i) => {
+    applySkin((prog.skin = ks[i]));
+    drawIcon(c, [10, 7, 9, 4, 6, 7, 4, 10, 2, 9][ks[i]] ?? 10, { m: 1 });
+  });
+  applySkin((prog.skin = keep));
+}
+const drawSkinPic = (c, k) => drawSkinPics([c], [k]);
+function drawThemePic(c, k) {
+  const w = c.clientWidth || 96,
+    h = c.clientHeight || 64,
+    d = Math.min(3, devicePixelRatio || 1);
+  c.width = w * d;
+  c.height = h * d;
+  themeTry = k === 'auto' ? null : k;
+  try {
+    const p = backdrop(Math.round(w * 3), Math.round(h * 3), true);
+    c.getContext('2d').drawImage(p, 0, 0, c.width, c.height);
+  } finally {
+    themeTry = null;
+  }
+}
 
 /* ---------- 도감 화면 ---------- */
 const DEX = ['눈이 반짝이는 통통한 막내예요.', '속눈썹이 자랑인 멋쟁이. 둘이 붙어 있는 걸 좋아해요.', '수줍음이 많아서 눈이 마주치면 살짝 피해요.', '느긋하고 차분한 신비주의자예요.', '기운이 넘쳐서 가장 높이 폴짝 뛰어요.', '말수는 적지만 믿음직한 친구예요.', '자신만만해요. 가끔 윙크도 해요.', '부끄러움이 많아서 볼이 늘 발그레해요.', '안경 쓴 척척박사. 다음 과일을 다 알고 있대요.', '느리고 포근해요. 곁에 있으면 마음이 놓여요.', '모두가 되고 싶어 하는 늠름한 대장이에요.'];
@@ -254,17 +379,10 @@ function openDex(tab = dexTab) {
     el.querySelectorAll('canvas').forEach((c, i) => drawChar(c, i, 1));
   } else if (tab === 'deco') {
     el.className = 'dxd';
-    const lock = (id) => ACH.find((a) => a[0] === id)?.[1];
-    el.innerHTML = `<h2>과일 스킨</h2><div class="opts">${SKINS.map(([n, id], i) => `<button data-s="${i}" aria-pressed="${prog.skin === i}"${skinOpen(i) ? '' : ' disabled'}>${n}${skinOpen(i) ? '' : `<small>업적 "${lock(id)}"</small>`}</button>`).join('')}</div><canvas id="dxP"></canvas><h2>배경</h2><div class="opts">${Object.entries(THEMES).map(([k, n]) => `<button data-b="${k}" aria-pressed="${prog.theme === k}"${themeOpen(k) ? '' : ' disabled'}>${n}${themeOpen(k) ? '' : '<small>친구와 대전하면 열려요</small>'}</button>`).join('')}</div>`;
-    const c = $('dxP'),
-      d = Math.min(3, devicePixelRatio || 1);
-    c.width = c.clientWidth * d;
-    c.height = c.clientHeight * d;
-    const g = c.getContext('2d'),
-      k = c.width / 440;
-    g.scale(k, k);
-    g.drawImage(backdrop(440, Math.round(c.height / k), true), 0, 0, 440, c.height / k);
-    [10, 7, 4, 2].forEach((l, i) => drawFruit(g, l, [80, 210, 312, 390][i], c.height / k - [70, 56, 42, 30][i], [66, 52, 38, 26][i], 0, { m: 1 }));
+    const why = (v) => (typeof v === 'number' ? `Lv ${v}에 열려요` : `업적 "${ACH.find((q) => q[0] === v)?.[1]}"`);
+    el.innerHTML = `<h2>과일 스킨</h2><div class="opts pics">${SKINS.map(([n, id], i) => `<button data-s="${i}" aria-pressed="${prog.skin === i}"${skinOpen(i) ? '' : ' disabled'}><canvas></canvas><b>${n}</b>${skinOpen(i) ? '' : `<small>${why(id)}</small>`}</button>`).join('')}</div><h2>배경</h2><div class="opts pics land_">${Object.entries(THEMES).map(([k, n]) => `<button data-b="${k}" aria-pressed="${prog.theme === k}"${themeOpen(k) ? '' : ' disabled'}><canvas></canvas><b>${n}</b>${themeOpen(k) ? '' : `<small>${THEME_LV[k] ? why(THEME_LV[k]) : '친구와 대전하면 열려요'}</small>`}</button>`).join('')}</div>`;
+    drawSkinPics([...el.querySelectorAll('[data-s] canvas')]);
+    el.querySelectorAll('[data-b]').forEach((b) => drawThemePic(b.firstChild, b.dataset.b));
   } else {
     el.className = 'dxs';
     const f = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at);
@@ -336,6 +454,7 @@ function drawQuick() {
   $('qDay').querySelector('small').textContent = d ? `오늘 ${d}점` : prog.lastDay && prog.days > 1 ? `${prog.days}일 연속 중` : '모두 같은 순서';
   $('qDay').classList.toggle('new', !d);
   $('qTime').querySelector('small').textContent = getBest('time') ? `최고 ${getBest('time')}점` : '2분 승부';
+  drawQuestBtn();
   const L = levelNow();
   $('chipX').style.width = ((L.xp - L.from) / (L.to - L.from)) * 100 + '%';
 }

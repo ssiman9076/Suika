@@ -2,7 +2,7 @@
 import sys,time,json
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 R=[]
 def rec(no,name,ok,detail=''):
     R.append((no,name,ok,detail));print(f"{no:>3} {'통과' if ok else '실패'} {name} | {detail}",flush=True)
@@ -34,7 +34,7 @@ with Env() as E:
     n=q.evaluate("game.me.fs.length");q.evaluate("clearInterval(window.__t);game.me.dead=true");q.wait_for_timeout(1500)
     rec(1,'혼자 게임 시작하기',n>3 and q.is_visible('#end'),f'과일 {n}개 떨어뜨림, 종료 화면 표시, 최고 기록 {q.evaluate("getBest(`solo`)")}점 저장')
     # 10 다시 시작
-    q.click('#again');live(q);rec(10,'게임 종료 후 다시 시작하기',q.evaluate("game.me.score===0&&game.mode==='solo'"),'한 판 더 → 새 판, 점수 0에서 시작');q.click('#quit')
+    q.click('#again');live(q);rec(10,'게임 종료 후 다시 시작하기',q.evaluate("game.me.score===0&&game.mode==='solo'"),'한 판 더 → 새 판, 점수 0에서 시작');leave(q,'#quit')
     # 2 AI 세 난이도
     res=[]
     for lv in range(3):
@@ -88,7 +88,7 @@ with Env() as E:
     after=[A.evaluate("peerLink.status(match.guest)"),A.evaluate("game.done"),B.evaluate("game.done")]
     rec(8,'인터넷 연결이 끊겼다가 복구되기',mid[0] and after[0]=='direct' and not after[1] and not after[2],f'끊긴 동안 안내 표시 {mid}, 복구 후 연결 {after[0]}, 게임 계속 진행')
     # 7 상대가 나가기
-    B.click('#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='상대가 나가서 끝났어요' and '부전승' in A.inner_text('#eS'),'방장 화면: '+A.inner_text('#eS'))
+    leave(B,'#quit');A.wait_for_timeout(2500);rec(7,'상대방이 중간에 나가기',A.inner_text('#eT')=='상대가 나가서 끝났어요' and '부전승' in A.inner_text('#eS'),'방장 화면: '+A.inner_text('#eS'))
     A.context.close();B.context.close()
     # 13 친구도 과일 친구를 고르고 준비해야 시작
     A,B=room(E)

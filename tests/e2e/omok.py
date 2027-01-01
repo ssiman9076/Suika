@@ -1,7 +1,7 @@
 # 과일 오목 통합 테스트. 실행: CHROME=/usr/bin/google-chrome python3 tests/e2e/omok.py [화면 저장 폴더]
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 SHOT=sys.argv[1] if len(sys.argv)>1 else None
 bad=0
 def ck(name,ok,d=''):
@@ -21,11 +21,11 @@ with Env() as E:
     for i in range(4):put(q,3+i,5);put(q,3+i,6)
     tap(q,3,5);ck('오목: 이미 둔 자리는 고를 수 없음',q.evaluate("mini.pick")==-1)
     tap(q,7,5);q.wait_for_timeout(200);shot(q,'omok');q.click('#mGo');end(q);ck('오목: 한 폰으로 둘이, 다섯 개로 승리',q.inner_text('#eT')=='1번 승리!',q.inner_text('#eS'))
-    q.click('#again');live(q);ck('오목: 다음 판은 다른 사람이 먼저',q.inner_text('#mT')=='2번 차례');q.click('#mQuit')
+    q.click('#again');live(q);ck('오목: 다음 판은 다른 사람이 먼저',q.inner_text('#mT')=='2번 차례');leave(q,'#mQuit')
     q.click('#mhM [data-m=ai2]');live(q)
     for i in range(3):
         q.wait_for_function("omokMine()>=0",timeout=9000);c=q.evaluate("omokBoard(mini.log).indexOf(-1)");put(q,c%13,c//13)
-    q.wait_for_function("mini.log.length>=6",timeout=9000);ck('오목: 컴퓨터가 번갈아 둠',True,q.evaluate("mini.log.length"));q.click('#mQuit');q.click('#mhBack')
+    q.wait_for_function("mini.log.length>=6",timeout=9000);ck('오목: 컴퓨터가 번갈아 둠',True,q.evaluate("mini.log.length"));leave(q,'#mQuit');q.click('#mhBack')
     q.context.close()
     # 판 모양, 미리 보기 끄기, 판 밖에서 떼기, 두 손가락, 이어하기, 비김
     q=E.page(320,568,scale=2);q.goto('http://localhost:8123/');q.click('#mOmok');q.click('#mhM [data-m=local]');live(q)
@@ -44,7 +44,7 @@ with Env() as E:
     q.evaluate("(()=>{const b=[];for(let i=0;i<169;i++){const x=i%13,y=i/13|0;b.push(((x>>1)+y)&1)}const z=[[],[]];b.forEach((p,i)=>z[p].push(i));const l=[];mini.log=[];let t=0;while(z[t].length){l.push(z[t].pop()*4+t);t^=1}window.rest=[...z[0],...z[1]];for(const i of rest)l.push(i*4+(b[i]));mini.log=l})()")
     end(q);q.wait_for_timeout(500);shot(q,'draw');ck('오목: 판이 차면 비김',q.inner_text('#eT')=='비겼어요',q.inner_text('#eS'));q.click('#again');live(q);ck('오목: 비긴 뒤 한 판 더',q.evaluate("mini.log.length")==0)
     # 컴퓨터가 생각하는 동안 화면이 멈추지 않는지(어려움, 6배 느린 기기 흉내)
-    q.click('#mQuit');q.click('#mhM [data-m=ai2]');live(q);q.context.new_cdp_session(q).send('Emulation.setCPUThrottlingRate',{'rate':6})
+    leave(q,'#mQuit');q.click('#mhM [data-m=ai2]');live(q);q.context.new_cdp_session(q).send('Emulation.setCPUThrottlingRate',{'rate':6})
     q.evaluate("(()=>{const f=omokThink;window.runs=[];window.tot=[];omokThink=(...a)=>{const t=f(...a),r=t.run;t.run=(ms)=>{if(t.done)return true;const s=performance.now(),d=r(ms);runs.push(performance.now()-s);if(d)tot.push(t.info.used);return d};return t}})()")
     for i in range(6):
         q.wait_for_function("mini.done||omokMine()>=0",timeout=15000)
@@ -91,6 +91,6 @@ with Env() as E:
     ck('오목: 끝난 뒤에는 못 둠',F.evaluate("omokPut(100,0)||omokPut(100,1)")==False)
     A.click('#toRoom');B.click('#toRoom');A.click('#wGs [data-g=suika]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo')
     for P in(A,B):P.wait_for_function("game&&game.live",timeout=15000)
-    ck('같은 방에서 수박 대전으로 돌아가기',True);A.click('#quit')
+    ck('같은 방에서 수박 대전으로 돌아가기',True);leave(A,'#quit')
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

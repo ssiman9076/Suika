@@ -307,7 +307,7 @@ function netCoop(now, force) {
     } else {
       if (Array.isArray(p.tx)) for (const t of p.tx.slice(0, 6)) b.handleTx(t);
       if (Array.isArray(p.ak)) for (const a of p.ak) b.handleAck(a);
-      if (p.cc) c.his = { s: p.cc[0], p: p.cc[1], w: p.cc[2], c: p.cc[3] };
+      if (p.cc) c.his = { s: p.cc[0], p: p.cc[1], w: p.cc[2], c: p.cc[3], l: p.cc[4], m: p.cc[5], k: p.cc[6] };
       c.hisDead = !!p.d;
       g.rs = c.his?.s | 0;
       if (Array.isArray(p.rq) && p.rq[0] > c.asked && p.rq[1] >= 0 && p.rq[1] <= HELP.max) (c.asked = +p.rq[0]), (c.want = { id: +p.rq[0], l: p.rq[1] | 0, at: now }), b.say('친구의 부탁!'), sfx('item');
@@ -521,7 +521,7 @@ function finishCoop(ph, why = '') {
     open = r.open;
   }
   addRound(g.me);
-  if (ph !== 'void') addBoard(g.me), addGame(null);
+  if (ph !== 'void') addBoard(g.me), addGame(null), questAdd('coop');
   const fp = g.net === 'online' && ph !== 'void' && findPeer(match.host ? match.guest : match.to)?.presence.fp;
   if (fp) {
     const n = teamCount([boardCount(g.me), c.his || {}]);
@@ -537,12 +537,12 @@ function finishCoop(ph, why = '') {
   $('stats').innerHTML = [[`${g.net === 'online' || g.op ? teamCount([boardCount(g.me), g.op ? boardCount(g.op) : c.his || {}]).s : g.me.score}점`, '함께 낸 점수'], [`${g.me.maxCombo || '-'}`, '최대 콤보'], [`${st}개`, '모은 별']].map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   jingle(win ? (open ? 'record' : 'win') : ph === 'void' ? 'draw' : 'lose');
   drawRematch(g.net);
-  setTimeout(() => {
+  endScene(ph !== 'void' && (win ? '미션 성공!' : '아쉬워요'), win ? 'win' : 'lose', ph === 'void' ? 900 : 2000, () => {
     if (game !== g) return;
     $('end').hidden = false;
     if (win) confetti();
     drawIcon($('eC'), win ? open?.art ?? topStage(st)?.art ?? 10 : 4, { m: win ? 1 : 3 });
     if (open) setTimeout(() => game === g && showFound({ art: open.art, name: open.name, tag: '함께 키운 수박', color: '#e07800', text: `별 ${open.need}개를 모아 처음 만났어요!` }), 700);
     $('again').focus();
-  }, 900);
+  });
 }

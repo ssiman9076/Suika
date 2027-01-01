@@ -1,6 +1,6 @@
 # 재접속·방장 복구·방장 이어받기(지시서 4.4). 독립된 브라우저 여러 개로 한다. 사용: resume.py [시험 이름 일부]
 import sys,time
-from harness import Env
+from harness import Env,leave
 import pang
 from pang import ck,shot
 U='http://localhost:8123/';ONLY=sys.argv[1] if len(sys.argv)>1 else ''
@@ -73,8 +73,8 @@ def party(E):
     B.wait_for_function("game.out.length==1",timeout=45000);C.wait_for_function("game.out.length==1",timeout=9000);C.evaluate("game.me.dead=true;0");[P.wait_for_selector('#end',state='visible',timeout=60000) for P in(B,C)];ck('3인: 옛 방장은 탈락, 결과가 양쪽에서 같음',B.inner_text('#eT').startswith('최후') and '2등' in C.inner_text('#eT'),[B.inner_text('#eT'),C.inner_text('#eT')])
 @test
 def party_quit(E):
-    A,(B,C,D)=room(E,'chaos',3);A.wait_for_timeout(800);A.click('#quit');s=time.time();B.wait_for_function("match.host",timeout=20000);[ok(P,30) for P in(B,C,D)];ck('4인: 방장이 나가기를 눌러도 셋이 계속',[P.evaluate("game.out.length") for P in(B,C,D)]==[1]*3,f'{time.time()-s:.1f}초')
-    B.click('#quit');C.wait_for_function("match.host",timeout=20000);ok(C,30);ok(D,30);ck('4인: 새 방장까지 나가도 둘이 계속',C.evaluate("match.gen")==2 and C.evaluate("game.out.length")==2 and not D.evaluate("game.done"),C.evaluate("game.out.length"))
+    A,(B,C,D)=room(E,'chaos',3);A.wait_for_timeout(800);leave(A,'#quit');s=time.time();B.wait_for_function("match.host",timeout=20000);[ok(P,30) for P in(B,C,D)];ck('4인: 방장이 나가기를 눌러도 셋이 계속',[P.evaluate("game.out.length") for P in(B,C,D)]==[1]*3,f'{time.time()-s:.1f}초')
+    leave(B,'#quit');C.wait_for_function("match.host",timeout=20000);ok(C,30);ok(D,30);ck('4인: 새 방장까지 나가도 둘이 계속',C.evaluate("match.gen")==2 and C.evaluate("game.out.length")==2 and not D.evaluate("game.done"),C.evaluate("game.out.length"))
 @test
 def lobby(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');l=A.inner_text('#link');B=E.page(h=844);C=E.page(h=844)

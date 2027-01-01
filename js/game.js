@@ -516,6 +516,7 @@ function showTip(on) {
   if (on) $('tip').textContent = '요령 · ' + TIPS[(Math.random() * TIPS.length) | 0];
 }
 function finishSolo(score, oldBest, newBest) {
+  if (game.o.sub === 'time') questAdd('time');
   fillStats(game.me, true);
   const { sub, day } = game.o;
   $('eT').textContent = newBest ? '새 기록이에요!' : '게임 끝';
@@ -540,6 +541,28 @@ function finishSolo(score, oldBest, newBest) {
     drawIcon($('eC'), newBest ? 10 : 4, { m: newBest ? 1 : 3 });
     $('again').focus();
   }, 900);
+}
+/** 결과 창이 덮기 전에 이긴 과일과 진 과일의 몸짓을 잠깐 보여 준다. 판을 누르면 바로 넘어간다 */
+function endScene(text, kind, ms, then) {
+  let done = false;
+  const e = text && document.createElement('div'),
+    go = () => {
+      if (done) return;
+      done = true;
+      e?.remove();
+      removeEventListener('pointerdown', tap, true);
+      then();
+    },
+    at = performance.now(),
+    tap = () => performance.now() - at > 600 && go();
+  if (e) {
+    e.className = 'endmark ' + kind;
+    e.innerHTML = '<b></b>';
+    e.firstChild.textContent = text;
+    document.body.append(e);
+  }
+  addEventListener('pointerdown', tap, true);
+  setTimeout(go, ms);
 }
 function finishGame(w, why, final = false) {
   // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
@@ -591,7 +614,7 @@ function finishGame(w, why, final = false) {
           $('lState').textContent = '방이 닫혔어요';
         }
       });
-    }, 700);
+    }, 1300);
     return;
   }
   if (m === 'online' && match.host) sendState({ pl: null });
@@ -625,8 +648,10 @@ function finishGame(w, why, final = false) {
   drawRematch(m);
   jingle(w === 2 || w === 3 || walkover ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
   showTip(m !== 'local' && w !== 0);
-  const g = game;
-  setTimeout(
+  const g = game,
+    show = w < 2 && !walkover && m !== 'local';
+  endScene(
+    show && (w ? '아쉬워요' : '승리!'), w ? 'lose' : 'win', show ? 2000 : m === 'local' ? 1200 : 900,
     () => {
       if (game !== g || !g.done) return;
       $('end').hidden = false;
@@ -645,14 +670,13 @@ function finishGame(w, why, final = false) {
       }
       $('again').focus();
     },
-    m === 'local' ? 700 : 900,
   );
 }
 $('again').onclick = () => {
   if (mini) return miniAgain();
   if (!game) return;
   const g = game;
-  if (g.co) return g.net === 'online' ? askRematch() : startCoop(g.kind, g.net, { mission: g.co.mission.id });
+  if (g.co) return g.net === 'online' ? askRematch() : startCoop(g.kind, g.net, { mission: g.co.mission.id, level: g.co.level });
   if (g.mode === 'online') return askRematch();
   if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
   else if (g.mode !== 'solo') newSeries(series.chars);
@@ -671,7 +695,8 @@ const quitGame = () => {
   else showScreen('home');
 };
 $('leave').onclick = quitGame;
-$('quit').onclick = quitGame;
+/** 왼쪽 위 화살표: 하는 중이면 먼저 묻는다(잘못 눌러 판을 잃지 않게) */
+$('quit').onclick = () => (game && game.live && !game.done ? askLeave() : quitGame());
 
 /* ---------- 조작 ---------- */
 // 판 바깥 여백을 눌러도 조준되도록 판을 감싼 칸 전체에서 손가락을 받는다

@@ -1,7 +1,7 @@
 # 과일 줄다리기, 방으로 돌아가기, 처음 온 사람 화면. 실행: CHROME=... python3 tests/e2e/v20.py
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패',name,'|',d,flush=True)
@@ -44,7 +44,7 @@ with Env() as E:
     # 둘 다 새로고침
     fill(A,50);A.wait_for_timeout(900);A.reload();B.wait_for_timeout(300);B.reload();A.wait_for_function(GO,timeout=60000);B.wait_for_function(GO,timeout=60000);ck('둘 다 새로고침해도 이어짐',A.evaluate("match.round")==B.evaluate("match.round"))
     # 스스로 나가면 바로 끝난다
-    B.click('#quit');A.wait_for_selector('#end:not([hidden])',timeout=9000);ck('나가기를 누르면 바로 끝나고 이어하기는 안 나옴','나갔' in A.inner_text('#eS') and B.evaluate("lastPlay(lastRoom()?.code)")is None)
+    leave(B,'#quit');A.wait_for_selector('#end:not([hidden])',timeout=9000);ck('나가기를 누르면 바로 끝나고 이어하기는 안 나옴','나갔' in A.inner_text('#eS') and B.evaluate("lastPlay(lastRoom()?.code)")is None)
     B.context.close();A.wait_for_timeout(900);A.click('#toRoom');A.click('#wBack');A.click('#lBack');ck('스스로 나간 방은 다시 권하지 않음',not A.is_visible('#rejoin'))
     # 랜덤으로 고르기
     A.click('#mAi');A.click('[data-lv="0"]');A.click('.rnd[data-r=charList]');A.wait_for_timeout(1900);c=A.evaluate("[...$('charList').children].findIndex(b=>b.getAttribute('aria-pressed')==='true')");A.click('#cGo');live(A);ck('랜덤: 뽑힌 친구로 시작',A.evaluate("game.me.ch")==c>=0,c)

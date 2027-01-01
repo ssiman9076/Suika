@@ -635,6 +635,53 @@ const ART = {
       b.curve(4, '#ffffffaa', -46, -96, -44, -84, -41, -76);
     },
   },
+  // 은하수박: 밤하늘과 별, 둘레의 고리
+  24: {
+    c: ['#b9a8ff', '#5b4fd0', '#2c2a86', '#14113f', '#8a5cff'],
+    gloss: 1.1,
+    skin: (b) => {
+      b.stripes(['#1b1858', '#3b2f9a'], 22, 2, 8);
+      b.glow(-40, -40, 60, '#ff8fd8', '66');
+      b.glow(56, 44, 64, '#58c8ff', '66');
+      for (const [x, y, r] of [[-62, -38, 3.5], [-30, -72, 2.6], [34, -70, 3.4], [70, -26, 2.6], [-78, 18, 2.8], [76, 30, 3.4], [-50, 70, 3], [44, 74, 2.6], [4, 88, 3]]) b.ell(x, y, r, r, '#ffffff');
+      faceGlow(b, '#8f82f0', 'd8');
+    },
+    over: (b) => {
+      b.g.save();
+      b.g.rotate(-0.22);
+      for (const [w, c] of [[15, '#7a4a10'], [10, '#ffd66b'], [4, '#fff6cf']]) {
+        b.g.strokeStyle = c;
+        b.g.lineWidth = w;
+        b.g.beginPath();
+        b.g.ellipse(0, 54, 112, 26, 0, 0.12, Math.PI - 0.12);
+        b.g.stroke();
+      }
+      b.g.restore();
+      b.stem(9, '#c9b8ff', '#3a2f90', 0, -92, -2, -108, 10, -117);
+      b.star(12, -116, 17, 5, 0.5, '#ffe27a', '#b57a10', 5);
+      b.spark(62, -56, 14);
+      b.spark(-82, -20, 9);
+    },
+  },
+  // 불새수박: 불꽃 깃과 날개
+  25: {
+    c: ['#fff0a8', '#ffb13a', '#f0532a', '#8f1a12', '#ffd24c'],
+    gloss: 1.15,
+    under: (b) => {
+      for (const s of [-1, 1]) {
+        b.poly([s * 60, 30, s * 124, -58, s * 112, -14, s * 132, -2, s * 112, 20, s * 124, 44, s * 70, 66], '#ff7a2e', '#8f1a12', 6);
+        b.poly([s * 62, 32, s * 106, -26, s * 100, 2, s * 110, 12, s * 70, 52], '#ffd24c');
+      }
+    },
+    skin: (b) => (b.stripes(['#c2331a', '#ffd24c'], 22, 3, 8), faceGlow(b, '#ffdf8a')),
+    over: (b) => {
+      b.poly([-34, -84, -42, -124, -17, -103, 0, -138, 17, -103, 42, -124, 34, -84, 0, -76], '#ff5a2a', '#8f1a12', 6);
+      b.poly([-17, -86, -12, -106, 0, -122, 12, -106, 17, -86, 0, -80], '#ffd84a');
+      b.heart(0, -90, 7, '#fff6cf', '#d8690077', 2);
+      b.spark(70, -44, 12, '#fff3a0');
+      b.spark(-78, 46, 8, '#fff3a0');
+    },
+  },
 };
 /** 무늬가 있는 과일은 얼굴 자리를 부드럽게 비운다 */
 function faceGlow(b, col, a = 'e6') {
@@ -964,6 +1011,8 @@ const FACE = {
   21: { z: 1, gap: 32, rx: 12, ry: 15.5, ink: '#3f2c66', q: 'tongue', hl: 'star' },
   22: { cheek: '#ff908cd8', z: 1, gap: 32, rx: 11, ry: 14, ink: '#0d4550', q: 'cool', mouth: 'smirk' },
   23: { cheek: '#ff908cd8', z: 0.94, gap: 32, rx: 11, ry: 13, ink: '#0a2a18', q: 'king', mouth: 'open' },
+  24: { cheek: '#ff9fd8d8', z: 1, gap: 32, rx: 12, ry: 15, ink: '#14103c', q: 'cocky', hl: 'star', mouth: 'smirk' },
+  25: { cheek: '#ff7a5cd8', z: 0.98, gap: 32, rx: 11.5, ry: 14, ink: '#4a0d08', q: 'brave', hl: 'star', mouth: 'grin' },
 };
 /** 평소 얼굴에 붙는 과일마다의 특징 */
 function quirk(F, b, line, lx, ly) {

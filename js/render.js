@@ -525,6 +525,8 @@ function drawFx(g, b, K) {
       const q = e.t / e.life;
       g.globalAlpha = 1 - q;
       drawFruit(g, e.l, e.x, e.y - q * q * 260, e.r * (1 - q * 0.4), q * 5, { m: 13, k: K, w: 0.4, s: reducedMotion.matches ? 0 : -0.1, n: TAU / 4 }); // 날아가며 당황한다
+    } else if (e.spx != null) {
+      drawSpx(g, b, e);
     } else if (e.ring) {
       if (reducedMotion.matches) continue;
       const q = e.t / e.life,

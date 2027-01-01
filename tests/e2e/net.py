@@ -1,7 +1,7 @@
 # 느린 인터넷에서 온라인 대전: 지연 350~650ms, 동시 탈락, 공격 누락·중복. 실행: CHROME=... python3 tests/e2e/net.py
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env
+from harness import Env,leave
 bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패',name,'|',d,flush=True)

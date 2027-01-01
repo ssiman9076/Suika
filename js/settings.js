@@ -130,6 +130,16 @@ sheet.addEventListener('click', (e) => {
   } else return;
   drawSettings();
 });
+/** 적어 둔 오류와 기기 정보를 글로 만들어 직접 보내게 한다 */
+$('stBug').onclick = async () => {
+  const t = diagText();
+  try {
+    if (navigator.share) await navigator.share({ text: t });
+    else await navigator.clipboard.writeText(t), setText('stUpT', '복사했어요. 알려 줄 곳에 붙여 넣어 주세요');
+  } catch (e) {
+    if (e.name !== 'AbortError') setText('stUpT', '복사하지 못했어요');
+  }
+};
 $('stX').onclick = closeSettings;
 $('snd').onclick = $('msnd').onclick = $('gear').onclick = openSettings;
 
@@ -148,7 +158,7 @@ addEventListener('pointerdown', (e) => {
  * 안드로이드 뒤로 단추와 브라우저 뒤로가 페이지를 떠나지 않고 창을 닫거나 앞 화면으로 가게 한다.
  * 지금 화면의 깊이만큼 방문 기록을 쌓아 두고, 뒤로를 누를 때마다 하나씩 닫는다. 기록에는 숫자만 넣는다(주소는 그대로)
  */
-const BACKS = { profile: 'pfBack', help: 'hpBack', lobby: 'lBack', wait: 'wBack', level: 'vBack', chars: 'cBack', dex: 'dxBack', mhome: 'mhBack', mychar: 'mcBack', friends: 'frBack' };
+const BACKS = { profile: 'pfBack', help: 'hpBack', lobby: 'lBack', wait: 'wBack', level: 'vBack', chars: 'cBack', dex: 'dxBack', mhome: 'mhBack', mychar: 'mcBack', friends: 'frBack', quest: 'quBack' };
 let backN = history.state?.fp || 0;
 const open_ = (id) => !$(id).hidden;
 /** 열려 있는 창을 위에서부터 하나 닫는다. 닫았으면 true */

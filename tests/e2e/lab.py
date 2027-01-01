@@ -1,6 +1,6 @@
 # C 단계: 과일 연구소
 import sys
-from harness import Env
+from harness import Env,leave
 import pang
 from pang import ck,shot,live,room,tapB
 R=[('love',2,1),('bolt',0,4),('pink',6,7),('plum',3,5),('fairy',7,9),('gold',9,10)]
@@ -26,7 +26,7 @@ with Env() as E:
     d=q.evaluate("dexNow().lab.love.at");reset(q,[[2,90],[1,260]]);q.click('#t1 .sp');tapB(q,90,494);tapB(q,260,501);q.click('#labBox [data-l=ok]');q.wait_for_timeout(1500);ck('두 번째 발견: 날짜 유지, 연출 없음',q.evaluate("dexNow().lab.love.at")==d and q.evaluate("dexNow().lab.love.n")==2 and not q.is_visible('.found'))
     q.reload();q.click('#qDex');q.click('#dxTabs [data-t=found]');q.wait_for_timeout(300);ck('다시 켜도 도감 유지',q.inner_text('#dxBody .sub').startswith('6 / 10'));shot(q,'l-dex')
     q.click('[data-ff=no]');ck('아직 못 찾은 것만 보기',q.locator('#dxBody .no').count()==4 and '힌트' in q.inner_text('#dxBody'));q.click('#dxBack')
-    q.click('#mSolo');live(q);ck('클래식에는 조합이 없음',q.evaluate("game.me.isLab")==False and not q.is_visible('#t1 .sp'));q.click('#quit')
+    q.click('#mSolo');live(q);ck('클래식에는 조합이 없음',q.evaluate("game.me.isLab")==False and not q.is_visible('#t1 .sp'));leave(q,'#quit')
     q.context.close()
     A,(B,)=room(E,'lab');A.click('#wGo');live(A);live(B);reset(A,[[9,90],[10,250]]);B.evaluate("game.me.cool=1e9")
     A.click('#t1 .sp');A.wait_for_timeout(200)

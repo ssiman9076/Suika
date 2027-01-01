@@ -50,3 +50,8 @@ class Env:
         s.b.close();s.p.stop()
         for x in s.pr:x.terminate();x.wait()
         s.lk.close()
+
+def leave(p,b='#quit'):
+    # 경기 중이면 '그만하기'를 한 번 더 누른다
+    p.click(b);p.wait_for_timeout(60)
+    if p.is_visible('#ask'):p.click('#askY')

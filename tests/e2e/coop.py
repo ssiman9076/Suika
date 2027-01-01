@@ -1,6 +1,6 @@
 # B 단계: 협동(함께 만들기, 서로 돕기)과 카오스를 실제 두 브라우저로 확인한다
 import sys
-from harness import Env
+from harness import Env,leave
 import pang
 from pang import ck,shot,live,room,put,fr,tapB
 def both(A,B,e):return [P.evaluate(e) for P in(A,B)]
@@ -30,7 +30,7 @@ with Env() as E:
     ck('같은 경기 보상은 한 번만',B.evaluate("(()=>{const r=claimStar(growth(),game.co.id);return r.got})()")==False)
     for P in(A,B):P.click('.found .go')
     B.click('#again');A.wait_for_timeout(500);r0=A.evaluate("match.round");A.click('#again');A.wait_for_function(f"match.round=={r0+1}",timeout=9000);live(B);ck('협동도 바로 다시 하기',B.evaluate("game.co.id")==A.evaluate("game.co.id") and both(A,B,STAR)==[1,1])
-    B.click('#quit');A.wait_for_selector('#end',state='visible',timeout=15000);ck('친구가 나가면 별 없이 끝남',A.evaluate(STAR)==1 and '못했어요' in A.inner_text('#eT'),A.inner_text('#eS'));A.context.close();B.context.close()
+    leave(B,'#quit');A.wait_for_selector('#end',state='visible',timeout=15000);ck('친구가 나가면 별 없이 끝남',A.evaluate(STAR)==1 and '못했어요' in A.inner_text('#eT'),A.inner_text('#eS'));A.context.close();B.context.close()
 
     # 서로 돕기
     A,(B,)=room(E,'help');A.click('#wMis [data-mi=melon]');A.click('#wGo');live(A);live(B)
@@ -55,16 +55,16 @@ with Env() as E:
     for P in ALL:P.evaluate(J)
     A.wait_for_timeout(400);s=[P.evaluate("game.me.env.phase+game.me.env.next") for P in ALL];ck('카오스: 3명 모두 같은 예고',len(set(s))==1 and s[0].startswith('warn'),s);shot(A,'x-warn')
     A.wait_for_timeout(3600);s=[P.evaluate("game.me.env.on+game.me.env.k") for P in ALL];ck('카오스: 3명 모두 같은 환경',len(set(s))==1 and s[0].startswith('true'),s)
-    A.click('#quit');[P.context.close() for P in ALL]
+    leave(A,'#quit');[P.context.close() for P in ALL]
     # 여섯 환경의 그림
     q=E.page(h=844,scale=2);q.goto('http://localhost:8123/');q.click('#newMenu [data-k=chaos]');q.click('#mhM [data-m=solo]');live(q)
     q.evaluate("(()=>{const b=game.me;b.over=-1e9;b.cool=1e9;[[8,80],[6,220],[4,310],[3,150],[2,290],[1,40],[0,200],[0,120],[5,260]].forEach(([l,x],i)=>{b.add(l,x,440-i*36)})})()");q.wait_for_timeout(1500)
     for k in ['ice','space','beach','wind','magnet','volcano']:
         q.evaluate(f"(()=>{{let i=0;while(envAt(game.me.env.seed,i*24+13).k!='{k}')i++;game.t=i*24+13.2}})()");q.wait_for_timeout(2300);shot(q,'x-'+k);ck('환경 '+k,q.evaluate("game.me.env.k")==k and q.evaluate("game.me.fs.every(f=>f.x>-5&&f.x<365&&f.y<530)"))
     q.evaluate("game.t=24*6+1");q.wait_for_timeout(400);ck('끝나면 물리값이 처음으로',q.evaluate("JSON.stringify([game.me.engine.gravity.x,game.me.engine.gravity.y,game.me.fs.every(f=>f.body.friction===FRUIT.friction)])")=='[0,1.5,true]')
-    q.click('#quit');ck('나가면 카오스 화면으로',q.evaluate("view")=='mhome');q.click('#mhBack');q.click('#mSolo');live(q);ck('클래식 혼자 하기에는 환경이 없음',q.evaluate("game.me.env===null&&game.me.rule==='classic'"));q.click('#quit')
+    leave(q,'#quit');ck('나가면 카오스 화면으로',q.evaluate("view")=='mhome');q.click('#mhBack');q.click('#mSolo');live(q);ck('클래식 혼자 하기에는 환경이 없음',q.evaluate("game.me.env===null&&game.me.rule==='classic'"));leave(q,'#quit')
     # 한 폰, 컴퓨터 친구
-    q.click('#newMenu [data-k=coop]');shot(q,'c-home');q.click('#mhM [data-m=ai]');live(q);tapB(q,100,300);q.wait_for_timeout(3200);ck('컴퓨터 친구도 자기 차례에만 놓음',q.evaluate("game.me.drops")==2 and q.evaluate("game.co.turn.who")==0,q.evaluate("game.me.drops"));q.click('#quit')
-    q.click('#mhTabs [data-k=help]');q.click('#mhM [data-m=local]');live(q);shot(q,'h-local');ck('한 폰 서로 돕기: 두 판과 단추 두 줄',q.is_visible('#h1') and q.is_visible('#h2') and q.is_visible('#c2'));q.click('#quit')
+    q.click('#newMenu [data-k=coop]');shot(q,'c-home');q.click('#mhM [data-m=ai]');live(q);tapB(q,100,300);q.wait_for_timeout(3200);ck('컴퓨터 친구도 자기 차례에만 놓음',q.evaluate("game.me.drops")==2 and q.evaluate("game.co.turn.who")==0,q.evaluate("game.me.drops"));leave(q,'#quit')
+    q.click('#mhTabs [data-k=help]');q.click('#mhM [data-m=local]');live(q);shot(q,'h-local');ck('한 폰 서로 돕기: 두 판과 단추 두 줄',q.is_visible('#h1') and q.is_visible('#h2') and q.is_visible('#c2'));leave(q,'#quit')
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(pang.bad>0)

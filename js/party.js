@@ -275,11 +275,11 @@ function finishParty(rank, why = '') {
   drawRematch('online');
   jingle(!rank ? 'draw' : pos === 1 ? 'win' : 'lose');
   showTip(pos > 1);
-  setTimeout(() => {
+  endScene(rank && (pos === 1 ? '우승!' : pos ? pos + '등' : ''), pos === 1 ? 'win' : 'lose', rank ? 1800 : 900, () => {
     if (game !== g) return;
     $('end').hidden = false;
     if (pos === 1) confetti();
     drawIcon($('eC'), pos > 1 ? SEED : 10);
     $('again').focus();
-  }, 900);
+  });
 }
