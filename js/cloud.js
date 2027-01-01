@@ -438,7 +438,7 @@ window.CLOUD = (() => {
   function status() {
     if (!ACCOUNT.ready) return { state: 'off', at: 0, error: null, code: null };
     const m = readMeta();
-    return { state: state_ || (!ACCOUNT.hasSession() ? 'signedOut' : m.at && !m.dirty ? 'ok' : 'pending'), at: num(m.at), error: error_?.error ?? null, code: error_?.data?.code ?? null };
+    return { state: state_ || (!ACCOUNT.hasSession() ? 'signedOut' : m.at && !m.dirty ? 'ok' : 'pending'), at: time(m.at), error: error_?.error ?? null, code: error_?.data?.code ?? null };
   }
   const read = (r) => (r.save === null ? null : r.save?.v === 2 ? normalize(r.save) : upgrade(r.save, r.device));
 

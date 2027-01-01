@@ -74,14 +74,18 @@ function nextToast() {
     if (toasts.length) nextToast();
   }, 2600);
 }
+/** 새로 이룬 업적이 있으면 true. 저장은 부른 쪽에서 한다 */
 function checkAch() {
+  let got = false;
   for (const [id, name, , l, ok, gift] of ACH)
     if (!prog.ach[id] && ok(prog)) {
       prog.ach[id] = Date.now();
+      got = true;
       // 결과 화면이 곧 뜨는 때에는 거기서 한꺼번에 보여 준다(drawGains)
       if ((game || mini)?.done) continue;
       toast('업적 달성! ' + name, gift ? gift + '을 열었어요' : ACH.find((a) => a[0] === id)[2], l);
     }
+  return got;
 }
 /** 한 판(라운드)이 끝날 때마다 내 판의 기록을 더한다 */
 function addBoard(b) {
