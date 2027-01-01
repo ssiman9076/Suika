@@ -464,4 +464,4 @@ $('qDex').onclick = () => openDex('fruit');
 $('share').onclick = () => game && shareText(`후르츠팡팡 오늘의 도전(${game.o.day}) ${game.me.score}점! 같은 과일 순서로 겨뤄 봐요\n${location.origin + location.pathname}?daily=1`, $('share'));
 if (!SKINS[prog.skin] || !skinOpen(prog.skin)) prog.skin = 0;
 if (!THEMES[prog.theme] || !themeOpen(prog.theme)) prog.theme = 'auto';
-checkAch();
+if (checkAch()) saveProg();
