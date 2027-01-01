@@ -32,7 +32,7 @@ with Env() as E:
     A.evaluate("document.querySelector('.gift')?.remove();0");A.click('#toRoom');ck('바로 다시 찾음',until(A,"QUICK.state?.st==='seek'",5) and A.is_visible('#qkBox'));ck('상대에게 나갔다고 알려짐',until(B,"document.getElementById('again').disabled||/나갔/.test(document.getElementById('again').textContent)",12),B.inner_text('#again'));B.evaluate("document.querySelector('.gift')?.remove();0");B.click('#leave');B.wait_for_timeout(300);ck('나가면 내 닉네임으로 돌아옴',B.evaluate("myNick()")=='박실명' and not B.evaluate("QUICK.on") and not B.evaluate("document.body.classList.contains('quick')"))
     # 세 사람: 둘만 이어지고 한 사람은 계속 찾는다
     C=page(E,'최실명',NO_MQ);B.click('#qk');C.click('#qk');P3=[A,B,C];t=time.time()
-    while time.time()-t<30 and sum(bool(P.evaluate("game?.mode==='online'&&game.live")) for P in P3)<2:A.wait_for_timeout(200)
+    while time.time()-t<30 and sum(bool(P.evaluate("QUICK.state?.st==='play'&&game?.live&&!game.done")) for P in P3)<2:A.wait_for_timeout(200)
     r=[P.evaluate("QUICK.state?.st") for P in P3];ck('셋이 찾으면 둘만 이어지고 하나는 계속 찾음',sorted(r)==['play','play','seek'],[r,f'{time.time()-t:.1f}초']);L=P3[r.index('seek')] if 'seek' in r else A;G=[P for P in P3 if P is not L]
     # 경기 중에 창을 닫으면 상대가 바로 안다
     G[0].reload();ck('새로고침하면 그 판은 끝나고 상대는 기다리지 않음',until(G[1],"game.done",9),G[1].evaluate("[game.done,document.getElementById('eT').textContent]"));G[0].wait_for_function('window.gameReady');G[0].wait_for_timeout(600);ck('새로고침한 쪽은 첫 화면',G[0].evaluate("view")=='home',G[0].evaluate("view"))

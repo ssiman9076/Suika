@@ -26,7 +26,7 @@ def _font(r):
 def lib(r):
     u=r.request.url
     if 'pretendard' in u:
-        rel=u.split('/dist/web/static/')[1]
+        rel=u.split('/dist/web/static/')[1].replace('.min.css','.css') # 줄인 파일은 jsdelivr가 만들어 주는 것이라 꾸러미에는 없다
         p=PRE+rel
         try:return r.fulfill(body=open(p,'rb').read(),content_type=mimetypes.guess_type(p)[0] or 'text/css')
         except FileNotFoundError:return r.abort()
