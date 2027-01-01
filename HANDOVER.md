@@ -1,5 +1,7 @@
 # 넘겨받는 사람에게
 
+> 2차 개발(v25)의 기록은 `docs/` 폴더에 있다: [진행](docs/PROGRESS.md) · [오류](docs/BUG_REPORT.md) · [네트워크](docs/NETWORK_REPORT.md) · [균형](docs/BALANCE_REPORT.md) · [성능](docs/PERFORMANCE_REPORT.md) · [시험](docs/QA_REPORT.md) · [계정](docs/ACCOUNT_SETUP.md) · [다음 일](docs/NEXT_TASKS.md)
+
 - 개발판: 브랜치 `fruits-pangpang-renewal`. 상태와 다음 작업은 `docs/PROGRESS.md`가 기준이다.
 - 빌드 과정이 없다. `index.html`을 웹 서버로 열면 된다(`npx serve .`).
 - 스크립트는 `index.html`에 적힌 순서대로 불러와 전역을 함께 쓴다. 파일을 더하면 `sw.js` 목록에도 넣는다(시험이 확인한다).

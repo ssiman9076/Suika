@@ -1,5 +1,7 @@
 <div align="center">
 
+> 2차 개발(v25)의 기록은 `docs/` 폴더에 있다: [진행](docs/PROGRESS.md) · [오류](docs/BUG_REPORT.md) · [네트워크](docs/NETWORK_REPORT.md) · [균형](docs/BALANCE_REPORT.md) · [성능](docs/PERFORMANCE_REPORT.md) · [시험](docs/QA_REPORT.md) · [계정](docs/ACCOUNT_SETUP.md) · [다음 일](docs/NEXT_TASKS.md)
+
 # 후르츠팡팡
 
 **과일을 합치고, 배달하고, 함께 키우는 대전 퍼즐 게임**

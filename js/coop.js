@@ -48,7 +48,7 @@ function startCoop(kind, net, o = {}) {
     const h = (innerHeight - 66) / 2 - 64;
     H = Math.round(Math.max(320, Math.min(560, (W * h) / (innerWidth - 24))));
   }
-  const names = o.names || (net === 'local' ? (two ? ['아래쪽', '위쪽'] : ['첫째', '둘째']) : ['나', '컴퓨터 친구']),
+  const names = o.names || (net === 'local' ? (two ? ['아래쪽', '위쪽'] : ['첫째', '둘째']) : ['나', '컴퓨터']),
     chars = o.chars || [myChar, (myChar + 3) % CHARS.length],
     mk = (side, snd) => new Board(W, H, seed + (side === 'a' ? 0 : 1), { snd, solo: true, rule: 'coop', side, round: o.round || 1, noItems: kind === 'coop' }),
     me = mk(o.me ? 'b' : 'a', true),
