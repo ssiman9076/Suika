@@ -55,6 +55,7 @@ function saveBest(key, score) {
 /** 온라인 상대 닉네임별 전적 [승, 패, 무] */
 const friendRecord = (nick) => store.get('suika-rec', {})[nick]?.r || [0, 0, 0];
 function saveFriendResult(nick, result) {
+  if (match.quick) return [0, 0, 0]; // 모르는 사람의 별명은 전적에 남기지 않는다
   const fp = findPeer(match.host ? match.guest : match.to)?.presence.fp;
   if (fp && typeof afterMatch === 'function')
     afterMatch({ opponent: fp, key: `B-${peerLink.code || match.code || match.to?.slice(6)}-${game.o.seed}-${match.round}`, mode: match.gm, result: ['win', 'loss', 'draw'][result], my: game.me.score, his: game.rs });
@@ -106,5 +107,6 @@ function withTutorial(then) {
 
 /** 첫 화면의 '혼자 하기' 아래 글자 */
 function drawRecords() {
+  $('mAi').querySelector('small').textContent = leagueWins() ? `리그 ${leagueWins()}/${LG_SIZE}` : '리그와 연습';
   $('soloSub').textContent = getBest('solo') ? `최고 ${getBest('solo').toLocaleString()}점` : '기록에 도전';
 }

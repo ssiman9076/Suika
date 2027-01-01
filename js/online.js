@@ -17,6 +17,7 @@ const match = {
   base: 0,
   in: false,
   gone: 0,
+  quick: '', // 빠른 대전의 별명. 비어 있으면 친구와 하는 방
 };
 /** 연결 점검용: 주소 뒤에 ?net=own(우리 서버), ?net=mqtt(공개 중계), ?net=direct(직접)를 붙이면 그 길 하나만 쓴다 */
 const NET_ONLY = new URLSearchParams(location.search).get('net');
@@ -404,10 +405,11 @@ const peerLink = {
   join(code) {
     this.tries = 0;
     this.want = code;
-    this.rt = setTimeout(() => this.knock?.(), tab.get('fp-via') === 'relay' ? 200 : 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
+    this.rt = setTimeout(() => this.knock?.(), match.quick ? 50 : tab.get('fp-via') === 'relay' ? 200 : 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
     const dial = (p) => {
       if (this.peer !== p || match.to) return;
-      if (NET_ONLY && NET_ONLY !== 'direct') return this.knock?.();
+      // 모르는 사람과는 기기끼리 바로 잇지 않는다. 서로의 인터넷 주소가 보이기 때문이다
+      if (match.quick || (NET_ONLY && NET_ONLY !== 'direct')) return this.knock?.();
       this.tries++;
       if (this.tries > 2 && match.wasHost) {
         // 내가 방장이던 방인데 아무도 없다: 다시 방장으로 연다
@@ -458,7 +460,8 @@ addEventListener('pagehide', () => {
   // 새로고침이나 앱 전환일 수 있으므로 '나갔다'가 아니라 '잠깐 자리를 비웠다'고 알린다. 나가기 단추만 진짜로 나간 것이다
   savePlay(true);
   if (match.to) tab.set('fp-via', peerLink.status(match.to)); // 중계로 하던 중이었으면 돌아올 때 바로 중계부터
-  sendState({ aw: 1 });
+  // 빠른 대전은 돌아오지 않으므로(quick.js) 상대가 기다리지 않게 나갔다고 알린다
+  sendState(match.quick ? clean : { aw: 1 });
   for (const c of peerLink.conns) if (c.put) {
     c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
     c.bye();
@@ -568,7 +571,8 @@ if (!nick) {
 }
 tab.set('fp-nick', nick);
 $('nick').value = nick;
-const myNick = () => $('nick').value.trim().slice(0, 10) || '나';
+/** 모르는 사람과 하는 빠른 대전(quick.js)에서는 닉네임 대신 그때 지은 별명을 쓴다 */
+const myNick = () => match.quick || $('nick').value.trim().slice(0, 10) || '나';
 $('nick').oninput = () => {
   tab.set('fp-nick', $('nick').value);
   try {
@@ -631,6 +635,7 @@ const clean = {
   ht: null,
 };
 function leaveRoom() {
+  if (QUICK.on && !QUICK.moving) QUICK.stop();
   tab.set('fp-room', null); // 스스로 나간 방에는 새로고침해도 저절로 돌아가지 않는다(첫 화면의 돌아가기 단추로만)
   sendState(clean);
   peerLink.close();
@@ -669,7 +674,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -815,7 +820,7 @@ function joinRoom(id) {
     nv: NETV,
     lv: levelNow().l,
     mk: rankOf(myChar),
-    fp: typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
+    fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
     bs: getBest('solo'),
     to: id,
     ch: myChar,
@@ -826,6 +831,7 @@ function joinRoom(id) {
 }
 function lobbyDraw() {
   $('lState').textContent = '방을 만들고 친구에게 링크를 보내세요';
+  $('qk').hidden = !quickOn();
   drawRejoin();
 }
 /** 대기실 자리: 나부터 차례로. r은 준비 여부, h는 방장, l은 연결이 끊긴 상태 */
@@ -1363,6 +1369,7 @@ function drawRematch(mode) {
   const on = (mode || g.net_ || g.mode) === 'online',
     b = $('again');
   $('toRoom').hidden = !on;
+  $('toRoom').textContent = match.quick ? '다른 상대 찾기' : '과일이나 놀이 바꾸기';
   if (!on) {
     b.disabled = false;
     b.textContent = '한 판 더';
@@ -1377,6 +1384,7 @@ function drawRematch(mode) {
   if (match.host && match.again && here.length && ready.length === here.length && !$('end').hidden) hostStart(true);
 }
 $('toRoom').onclick = () => {
+  if (match.quick) return leaveRoom(), startQuick();
   if (match.again && !match.host) sendState({ rdy: false });
   match.again = false;
   sendState({ rv: game?.lost ? 1 : null });

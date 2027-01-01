@@ -16,7 +16,11 @@ const showScreen = (v) => {
   const was = view;
   view = v;
   for (const e of document.querySelectorAll('main')) e.hidden = e.id !== v;
-  if (v === 'game' || v === 'mplay') startMark(was);
+  document.querySelector('.gift')?.remove();
+  if (v === 'game' || v === 'mplay') {
+    startMark(was);
+    if (was !== 'game' && was !== 'mplay') irisIn();
+  } else if (was !== v) document.body.classList.add('moved');
   $('roundBox').hidden = $('intro').hidden = true;
   $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('festBar').hidden = $('want').hidden = $('fv1').hidden = $('fv2').hidden = true;
   document.querySelector('.clap')?.remove();
@@ -288,6 +292,7 @@ function startGame(mode, o = {}) {
     // 팡팡 규칙은 첫 라운드부터 바로 배달해 볼 수 있게 하나씩 주고 시작한다
     if (b.skills) b.items = [10];
   }
+  if (o.sub === 'league') rivalTwist(op, o.lg);
   if (op && me.skills) for (const [p, q] of [[me, op], [op, me]]) p.onTx = (tx) => (sendSound(p, tx), p.handleAck(q.handleTx(tx)));
   else if (me.skills) me.onTx = (tx) => sendSound(me, tx); // 온라인은 online.js가 보낸다. 여기서는 소리만
   if (me.env) me.onEnv = (k) => k && (sfx('round'), k === 'volcano' && sfx('bomb', { vol: 0.5 }));
@@ -573,9 +578,9 @@ function finishSolo(score, oldBest, newBest) {
   jingle(r === 0 ? 'win' : newBest ? 'record' : r === 2 ? 'draw' : 'lose');
   showTip(!good && sub !== 'fest');
   const g = game;
-  setTimeout(() => {
-    if (game !== g) return;
+  popAway(g.me, () => {
     $('end').hidden = false;
+    rollUp($('es0'), score);
     if (good || newBest) confetti();
     if (sub !== 'fest') drawIcon($('eC'), good ? 10 : 4, { m: good ? 1 : 3 });
     if (r === 0 || r === 1) {
@@ -588,7 +593,7 @@ function finishSolo(score, oldBest, newBest) {
       });
     }
     $('again').focus();
-  }, 900);
+  });
 }
 /** 결과 창이 덮기 전에 이긴 과일과 진 과일의 몸짓을 잠깐 보여 준다. 판을 누르면 바로 넘어간다 */
 function endScene(text, kind, ms, then) {
@@ -626,6 +631,7 @@ function finishGame(w, why, final = false) {
     game.me[w ? 'lost' : 'won'] = true;
     if (game.op) game.op[w ? 'won' : 'lost'] = true;
   }
+  if (mark?.flow?.at(-1)?.g === game) mark.flow.at(-1).w = w < 3 ? w : 2; // 경기 흐름에 이긴 쪽을 표시한다
   const m = game.mode,
     n = game.names,
     score = game.me.score,
@@ -640,7 +646,7 @@ function finishGame(w, why, final = false) {
     addGame(null);
     return game.o.day ? finishSolo(score, d, score > d) : finishSolo(score, oldBest, newBest);
   }
-  if (m === 'online' && w < 3) addDuo(n[1], game.me, game.rc);
+  if (m === 'online' && w < 3 && !match.quick) addDuo(n[1], game.me, game.rc);
   // 3판 2선승: 아직 경기가 안 끝났으면 라운드 결과를 보여 주고 다음 라운드로
   if (w < 2) series.wins[w]++;
   if (!final && w !== 3 && Math.max(...series.wins) < 2) {
@@ -669,8 +675,8 @@ function finishGame(w, why, final = false) {
   w = w === 3 ? 3 : final ? w : series.wins[0] > series.wins[1] ? 0 : 1; // 경기 승자
   if (w < 2) wins[w]++;
   // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
-  const together = m === 'online' && w < 3 ? `${n[1]}님과 ${recordText(saveFriendResult(n[1], w))}` : '',
-    streak = m === 'online' && w < 3 ? streakText(addStreak(n[1], w)) : '',
+  const together = m === 'online' && w < 3 && !match.quick ? `${n[1]}님과 ${recordText(saveFriendResult(n[1], w))}` : '',
+    streak = m === 'online' && w < 3 && !match.quick ? streakText(addStreak(n[1], w)) : '',
     walkover = w === 0 && final && /나갔|나가/.test(why); // 상대가 나가서 이긴 것은 실력으로 이긴 것과 다르게 보여 준다
   if (m !== 'local') addGame(w === 0, game.me.ch, m === 'ai' ? LEVELS.indexOf(game.o.lv) : -1);
   game.lost = w === 1;
@@ -695,6 +701,10 @@ function finishGame(w, why, final = false) {
   $('es0').textContent = game.me.score;
   $('es1').textContent = game.op ? game.op.score : game.rs;
   drawRematch(m);
+  if (game.o.sub === 'league') {
+    endRival(w);
+    $('again').textContent = w ? '다시 도전하기' : game.o.lg < RIVALS.length - 1 ? '다음 상대 만나기' : '한 번 더 겨루기';
+  }
   jingle(w === 2 || w === 3 || walkover ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
   showTip(m !== 'local' && w !== 0);
   const g = game,
@@ -704,6 +714,8 @@ function finishGame(w, why, final = false) {
     () => {
       if (game !== g || !g.done) return;
       $('end').hidden = false;
+      rollUp($('es0'), game.me.score);
+      rollUp($('es1'), game.op ? game.op.score : game.rs);
       if ((!w && !walkover) || (m === 'local' && w < 2)) confetti();
       drawIcon($('eC'), w === 1 && m !== 'local' ? SEED : 10);
       if (w < 2) {
@@ -727,6 +739,7 @@ $('again').onclick = () => {
   const g = game;
   if (g.co) return g.net === 'online' ? askRematch() : startCoop(g.kind, g.net, { mission: g.co.mission.id, level: g.co.level });
   if (g.mode === 'online') return askRematch();
+  if (g.o.sub === 'league') return rivalAgain();
   if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
   else if (g.mode !== 'solo') newSeries(series.chars);
   if (g.o.sub === 'daily') return startDaily(); // 오늘의 도전은 다시 해도 같은 순서
@@ -743,6 +756,7 @@ const quitGame = () => {
   if (m === 'online' || game?.net === 'online') leaveRoom();
   else if (kind) openMode(kind);
   else if (game?.o.sub === 'fest') openFest();
+  else if (game?.o.sub === 'league') openLeague();
   else showScreen('home');
 };
 $('leave').onclick = quitGame;
@@ -853,8 +867,15 @@ const openLevels = (rule = null, back = 'home') => {
   levelRule = rule;
   levelBack = back;
   showScreen('level');
+  $('lgOpen').hidden = !!rule; // 카오스·연구소의 연습 상대를 고를 때는 리그가 나오지 않는다
+  const i = lgNext(),
+    n = leagueWins();
+  $('lgCard').textContent = n === RIVALS.length ? '챔피언이 됐어요!' : `${i + 1}번째 상대 · ${RIVALS[i].name}`;
+  $('lgCardS').textContent = `${n} / ${RIVALS.length}명 이김 · 별 ${leagueStars()} / ${RIVALS.length * 3}`;
+  drawChar($('lgOpen').firstChild, RIVALS[i].ch, 1);
 };
 $('mAi').onclick = () => openLevels();
+$('lgOpen').onclick = () => openLeague();
 $('mSolo').onclick = () => withTutorial(() => startGame('solo', { names: ['나', '최고 기록'] }));
 $('howBtn').onclick = () => {
   store.set('suika-tut', false);
@@ -1346,6 +1367,14 @@ if (new URLSearchParams(location.search).has('daily') && !q) {
     history.replaceState(history.state, '', location.pathname);
   } catch {}
   withTutorial(startDaily);
+}
+// 홈 화면의 아이콘을 길게 눌러 고른 것(manifest의 shortcuts). 하던 판이 있으면 그쪽이 먼저다
+const goTo = new URLSearchParams(location.search).get('go');
+if (goTo && !q) {
+  try {
+    history.replaceState(history.state, '', location.pathname);
+  } catch {}
+  if (!resuming) goTo === 'online' ? $('mOnline').click() : goTo === 'fest' && openFest();
 }
 if (q && !resuming) {
   try {

@@ -22,13 +22,13 @@ class TurnKeeper {
 }
 // id는 저장에 쓰이므로 바꾸거나 다시 쓰지 않는다. time은 [함께 만들기, 서로 돕기] 제한 시간(초)
 const MISSIONS = [
-  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [290, 230], unit: '개', get: (c) => c.w },
-  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [375, 158], unit: '개', get: (c) => c.p },
-  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [295, 127], unit: '점', get: (c) => c.s },
-  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [205, 74], unit: '콤보', get: (c) => c.c },
-  { id: 'melons', name: '멜론 둘', desc: '둘이 멜론을 모두 2개 만들어요', f: 9, goal: 2, time: [576, 360], unit: '개', get: (c) => c.l },
-  { id: 'merge', name: '쉴 틈 없이 합체', desc: '둘이 합쳐 과일을 80번 합쳐요', f: 2, goal: 80, time: [281, 122], unit: '번', get: (c) => c.m },
-  { id: 'kinds', name: '과일 바구니', desc: '감·사과·복숭아·배를 하나씩 만들어요', f: 8, goal: 4, time: [209, 96], unit: '가지', get: (c) => [1, 2, 4, 8].filter((x) => c.k & x).length },
+  { id: 'melon', name: '둘이 수박 하나', desc: '힘을 합쳐 수박을 1개 만들어요', f: 10, goal: 1, time: [200, 207], unit: '개', get: (c) => c.w },
+  { id: 'peach', name: '복숭아 다섯', desc: '복숭아를 모두 5개 만들어요', f: 7, goal: 5, time: [354, 142], unit: '개', get: (c) => c.p },
+  { id: 'score', name: '함께 1,000점', desc: '둘의 점수를 합쳐 1,000점을 넘겨요', f: 9, goal: 1000, time: [288, 122], unit: '점', get: (c) => c.s },
+  { id: 'combo', name: '합동 콤보 5', desc: '둘의 콤보를 합쳐 한 번에 5콤보', f: 4, goal: 5, time: [205, 69], unit: '콤보', get: (c) => c.c },
+  { id: 'melons', name: '멜론 둘', desc: '둘이 멜론을 모두 2개 만들어요', f: 9, goal: 2, time: [576, 192], unit: '개', get: (c) => c.l },
+  { id: 'merge', name: '쉴 틈 없이 합체', desc: '둘이 합쳐 과일을 80번 합쳐요', f: 2, goal: 80, time: [274, 122], unit: '번', get: (c) => c.m },
+  { id: 'kinds', name: '과일 바구니', desc: '감·사과·복숭아·배를 하나씩 만들어요', f: 8, goal: 4, time: [185, 85], unit: '가지', get: (c) => [1, 2, 4, 8].filter((x) => c.k & x).length },
 ];
 /* ---------- 난이도 네 단계 ---------- */
 // 별은 깼을 때 받는 수. turn은 '함께 만들기'에서 한 번 떨어뜨리는 제한 시간(초)
@@ -48,80 +48,80 @@ const COOP_BASE = {
   melon: {
     coop: {
       easy: { time: 300, rescue: 8, sweep: 5, line: 76, start: [[9, 8]], pool: [2, 2, 3, 3, 4] },
-      normal: { time: 290, rescue: 5, sweep: 4, start: [[9, 8]], pool: [1, 2, 2, 3, 4] },
-      hard: { time: 235, rescue: 3, start: [[9, 8]] },
-      expert: { time: 172, rescue: 2, start: [[9, 8]], line: 96 },
+      normal: { time: 200, rescue: 5, sweep: 4, start: [[9, 8]], pool: [1, 2, 2, 3, 4] },
+      hard: { time: 173, rescue: 3, start: [[9, 8]] },
+      expert: { time: 145, rescue: 2, start: [[9, 8]], line: 96 },
     },
     help: {
       easy: { time: 240, rescue: 3, start: [[8], [8]], pool: [2, 2, 3, 3, 4] },
-      normal: { time: 230, rescue: 2, start: [[8], [8]] },
-      hard: { time: 122, rescue: 1, start: [[8], [8]] },
-      expert: { time: 105, rescue: 1, start: [[8], [8]], line: 96 },
+      normal: { time: 207, rescue: 2, start: [[8], [8]] },
+      hard: { time: 113, rescue: 1, start: [[8], [8]] },
+      expert: { time: 93, rescue: 1, start: [[8], [8]], line: 96 },
     },
   },
   peach: {
     coop: {
       easy: { time: 430, rescue: 6 },
-      normal: { time: 375, rescue: 4 },
-      hard: { time: 320, rescue: 2 },
-      expert: { time: 285, rescue: 1, line: 96 },
+      normal: { time: 354, rescue: 4 },
+      hard: { time: 288, rescue: 2 },
+      expert: { time: 254, rescue: 1, line: 96 },
     },
     help: {
       easy: { time: 180, rescue: 3 },
-      normal: { time: 158, rescue: 2 },
-      hard: { time: 142, rescue: 1 },
-      expert: { time: 120, rescue: 1, line: 96 },
+      normal: { time: 142, rescue: 2 },
+      hard: { time: 124, rescue: 1 },
+      expert: { time: 103, rescue: 1, line: 96 },
     },
   },
   score: {
     coop: {
       easy: { time: 345, rescue: 6 },
-      normal: { time: 295, rescue: 4 },
-      hard: { time: 263, rescue: 2 },
+      normal: { time: 288, rescue: 4 },
+      hard: { time: 249, rescue: 2 },
       expert: { time: 232, rescue: 1, line: 96 },
     },
     help: {
       easy: { time: 148, rescue: 3 },
-      normal: { time: 127, rescue: 2 },
-      hard: { time: 116, rescue: 1 },
-      expert: { time: 100, rescue: 1, line: 96 },
+      normal: { time: 122, rescue: 2 },
+      hard: { time: 106, rescue: 1 },
+      expert: { time: 90, rescue: 1, line: 96 },
     },
   },
   combo: {
     coop: {
       easy: { time: 325, rescue: 6, pool: [0, 1, 2, 3, 3] },
       normal: { time: 205, rescue: 4 },
-      hard: { time: 142, rescue: 2 },
-      expert: { time: 93, rescue: 1, line: 96 },
+      hard: { time: 128, rescue: 2 },
+      expert: { time: 83, rescue: 1, line: 96 },
     },
     help: {
       easy: { time: 130, rescue: 3, pool: [0, 1, 2, 3, 3] },
-      normal: { time: 74, rescue: 2 },
-      hard: { time: 50, rescue: 1 },
-      expert: { time: 40, rescue: 1, line: 96 },
+      normal: { time: 69, rescue: 2 },
+      hard: { time: 46, rescue: 1 },
+      expert: { time: 35, rescue: 1, line: 96 },
     },
   },
   melons: {
     coop: {
       easy: { time: 600, rescue: 8, sweep: 5, line: 76, start: [[8, 8]], pool: [2, 2, 3, 3, 4] },
       normal: { time: 576, rescue: 6, sweep: 4, start: [[8]] },
-      hard: { time: 482, rescue: 4, sweep: 4, start: [[8]] },
-      expert: { time: 412, rescue: 3, start: [[8]], line: 96 },
+      hard: { time: 448, rescue: 4, sweep: 4, start: [[8]] },
+      expert: { time: 379, rescue: 3, start: [[8]], line: 96 },
     },
     help: {
       easy: { time: 380, rescue: 3, pool: [1, 2, 2, 3, 4] },
-      normal: { time: 360, rescue: 2 },
-      hard: { time: 273, rescue: 1 },
-      expert: { time: 220, rescue: 1, line: 96 },
+      normal: { time: 192, rescue: 2 },
+      hard: { time: 172, rescue: 1 },
+      expert: { time: 136, rescue: 1, line: 96 },
     },
   },
   merge: {
-    coop: { easy: { time: 304, rescue: 6 }, normal: { time: 281, rescue: 4 }, hard: { time: 251, rescue: 2 }, expert: { time: 222, rescue: 1, line: 96 } },
+    coop: { easy: { time: 304, rescue: 6 }, normal: { time: 274, rescue: 4 }, hard: { time: 233, rescue: 2 }, expert: { time: 222, rescue: 1, line: 96 } },
     help: { easy: { time: 128, rescue: 3 }, normal: { time: 122, rescue: 2 }, hard: { time: 111, rescue: 1 }, expert: { time: 98, rescue: 1, line: 96 } },
   },
   kinds: {
-    coop: { easy: { time: 246, rescue: 6 }, normal: { time: 209, rescue: 4 }, hard: { time: 180, rescue: 2 }, expert: { time: 138, rescue: 1, line: 96 } },
-    help: { easy: { time: 110, rescue: 3 }, normal: { time: 96, rescue: 2 }, hard: { time: 77, rescue: 1 }, expert: { time: 60, rescue: 1, line: 96 } },
+    coop: { easy: { time: 246, rescue: 6 }, normal: { time: 185, rescue: 4 }, hard: { time: 154, rescue: 2 }, expert: { time: 119, rescue: 1, line: 96 } },
+    help: { easy: { time: 110, rescue: 3 }, normal: { time: 85, rescue: 2 }, hard: { time: 68, rescue: 1 }, expert: { time: 51, rescue: 1, line: 96 } },
   },
 };
 /** 미션 하나의 설정을 모두 모아 준다. kind 'coop' 함께 만들기, 'help' 서로 돕기. 모르는 난이도는 보통으로 */

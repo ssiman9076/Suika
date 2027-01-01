@@ -3,10 +3,10 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v29';
-const STAMP = '13bd2ef3a5';
+const STAMP = 'd42a724ccd';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
-  'css/style.css?h=776a6b10df',
+  'css/style.css?h=bbc76c577d',
   'js/diag.js?h=dc3ca6f08c',
   'vendor/matter.min.js?h=bdf68e297d',
   'vendor/peerjs.min.js?h=ad5d8870d1',
@@ -14,46 +14,50 @@ const CODE = [
   'vendor/nacl.min.js?h=3ec535c004',
   'vendor/qrcode.js?h=79ec86f828',
   'js/core.js?h=a9ccd3c34f',
-  'js/fruits.js?h=aa408e30e3',
+  'js/fruits.js?h=cabf595125',
   'js/audio.js?h=264c584469',
-  'js/board.js?h=49984ec874',
+  'js/board.js?h=3757bbeea8',
   'js/rules.js?h=b6950f1265',
-  'js/coop-rules.js?h=a44427efb4',
-  'js/fest-rules.js?h=cab403f46d',
+  'js/coop-rules.js?h=abdfb5ecf4',
+  'js/fest-rules.js?h=9f094f946b',
   'js/omok-rules.js?h=341a7eb3d3',
-  'js/render.js?h=b2c0743e63',
+  'js/render.js?h=a464f71108',
   'js/scene.js?h=af9b82850c',
-  'js/records.js?h=7c69529654',
-  'js/session.js?h=1b6ae161e0',
+  'js/records.js?h=4aafa094f4',
+  'js/session.js?h=d29e2ad8a1',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=9f8e58cd4d',
-  'js/online.js?h=03899e809e',
+  'js/online.js?h=4bd0541e72',
+  'js/quick.js?h=49f182428d',
   'js/net.js?h=31d26feb42',
-  'js/battle.js?h=3b0074435c',
+  'js/battle.js?h=19c007c800',
+  'js/show.js?h=a27f740b2c',
   'js/party.js?h=db7be493b5',
   'js/boardfx.js?h=b8b6855850',
   'js/omok.js?h=b0796a91a4',
   'js/coop.js?h=d891e9b970',
   'js/lab.js?h=64ddf4a76a',
   'js/modes.js?h=c23fd2530d',
-  'js/extra.js?h=58a3b22a89',
+  'js/extra.js?h=4a50e0da3f',
   'js/config.js?h=f743535ec2',
   'js/account.js?h=a210164f3e',
   'js/cloud.js?h=f61aa55a8b',
-  'js/profile.js?h=add3c02939',
+  'js/profile.js?h=03ed8549f9',
   'js/social.js?h=c8a475770c',
   'js/dare.js?h=ad9161337b',
-  'js/fest.js?h=856aae79bd',
+  'js/fest.js?h=414c16725f',
+  'js/league.js?h=37b644474a',
   'js/keep.js?h=18ccb40ddb',
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
   'js/settings.js?h=622b105981',
-  'js/game.js?h=db95b16000',
+  'js/game.js?h=b59f92fd02',
 ];
 const FILES = [
   'index.html',
-  'privacy.html?h=db21aa330f',
-  'manifest.webmanifest?h=eb5379900a',
+  'privacy.html?h=8aad7f5b5f',
+  'about.html?h=53afd1149e',
+  'manifest.webmanifest?h=43b2b00e5c',
   'icons/icon-192.png?h=16c01e25be',
   'icons/apple-touch-icon.png?h=c24c0ea545',
   'vendor/supabase.min.js?h=4ec3b7e87b',
@@ -147,7 +151,7 @@ self.addEventListener('activate', (e) => {
 const own = () => caches.open(CACHE);
 /** 화면: 새것 먼저. 늦거나 오류면 받아 둔 것 */
 async function page(req, url) {
-  const key = /privacy\.html$/.test(url.pathname) ? 'privacy.html' : 'index.html',
+  const key = url.pathname.match(/(privacy|about)\.html$/)?.[0] || 'index.html',
     net = fetch(req.url, { cache: 'no-cache' }).then((res) => (res.ok ? res : Promise.reject(res))),
     late = new Promise((_, no) => setTimeout(no, 2000));
   try {

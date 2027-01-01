@@ -532,6 +532,25 @@ function drawFx(g, b, K) {
       drawMade(g, e);
       continue;
     }
+    if (e.pt) {
+      const q = e.t / e.life,
+        z = reducedMotion.matches ? 1 : Math.min(1, easeBack(Math.min(1, q * 3.4)));
+      g.globalAlpha = q < 0.6 ? 1 : (1 - q) / 0.4;
+      g.save();
+      g.translate(e.x, e.y - 26 * (1 - (1 - q) ** 2));
+      g.scale(z, z);
+      g.font = gameFont(15 + e.L * 1.3);
+      g.textAlign = 'center';
+      g.lineJoin = 'round';
+      g.lineWidth = 6;
+      g.strokeStyle = '#ffffff';
+      g.strokeText('+' + e.n, 0, 0);
+      g.fillStyle = FRUITS[e.L][3];
+      g.fillText('+' + e.n, 0, 0);
+      g.restore();
+      g.globalAlpha = 1;
+      continue;
+    }
     if (e.star) {
       if (e.t < 0) continue;
       const q = e.t / e.life,

@@ -49,6 +49,7 @@ const ROOM_AGE = 600000,
   PLAY_AGE = 180000;
 const roleKey = (k, host) => k + (host ? '-h' : '-g');
 function rememberRoom(code, host) {
+  if (code && match.quick) return; // 빠른 대전은 이어 하지 않는다
   if (!code) {
     const r = tab.get('fp-room');
     tab.set('fp-room', null);
@@ -102,6 +103,7 @@ function snapshot() {
 let savedAt = 0;
 /** 0.5초마다 담는다. 닫히기 직전 저장은 덤이고, 갑자기 꺼져도 0.5초 전 판이 남아 있다 */
 function savePlay(force) {
+  if (match.quick) return;
   const now = Date.now();
   if (!force && now - savedAt < 500) return;
   const r = snapshot();

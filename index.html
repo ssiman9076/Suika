@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=776a6b10df">
+<link rel="stylesheet" href="css/style.css?h=bbc76c577d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v29">
-<meta name="fp-stamp" content="13bd2ef3a5">
+<meta name="fp-stamp" content="d42a724ccd">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -179,14 +179,15 @@
   <input id="nick" maxlength="10" autocomplete="off">
   <label>내 과일 친구</label>
   <div class="pick" id="myCh"></div><button class="rnd" data-r="myCh"><i>?</i>랜덤으로 고르기</button>
-  <div class="stack"><button class="go" id="mk">방 만들기</button></div>
+  <div class="stack"><button class="go qkgo" id="qk" hidden>빠른 대전<small>지금 기다리는 사람과 바로 겨뤄요</small></button><button class="go" id="mk">방 만들기</button></div>
   <label for="code">방 코드로 들어가기</label>
   <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리 코드">
   <div class="stack"><button class="alt" id="jn" style="background:var(--blue2)">입장하기</button></div>
-  <p class="sub note">방을 만들고 초대 링크를 보내면 친구는 로그인 없이 들어와요. 먼저 기기끼리 연결하고, 안 되면 공개 중계 서버를 거쳐요. 닉네임에 개인정보는 쓰지 마세요.</p>
+  <p class="sub note">방을 만들고 초대 링크를 보내면 친구는 로그인 없이 들어와요. 먼저 기기끼리 연결하고, 안 되면 중계 서버를 거쳐요. 빠른 대전에서는 닉네임 대신 별명이 보여요. 닉네임에 개인정보는 쓰지 마세요.</p>
 </main>
 
 <main id="wait" class="page lob" hidden>
+  <div id="qkBox" hidden><div class="qkv"><div><canvas id="qkA"></canvas><b id="qkN0"></b></div><strong>VS</strong><div><canvas id="qkB"></canvas><b id="qkN1"></b></div></div><h2 id="qkT" role="status"></h2><p class="sub" id="qkS"></p><div class="stack"><div id="qkMore" hidden><button class="go" id="qkAi">컴퓨터와 겨루기</button></div><button class="alt" id="qkX">그만두기</button></div><p class="sub note">모르는 사람과 하는 대전이에요. 닉네임 대신 별명만 보이고, 글은 주고받을 수 없어요.</p></div>
   <button class="back" id="wBack">방 나가기</button>
   <h1 id="wTitle">친구를 기다리고 있어요</h1>
   <p class="sub" id="wSub" role="status"></p>
@@ -222,8 +223,16 @@
 
 <main id="level" class="page lob" hidden>
   <button class="back" id="vBack">뒤로</button>
-  <h1>누구와 연습할까요?</h1>
-  <div class="menu" style="margin-top:18px" id="lvs"></div>
+  <h1>컴퓨터와 대전</h1>
+  <button class="lgcard" id="lgOpen"><canvas></canvas><span><small>과일 마을 리그</small><b id="lgCard"></b><em id="lgCardS"></em></span><i>›</i></button>
+  <h2>연습 상대</h2>
+  <div class="menu" id="lvs"></div>
+</main>
+
+<main id="league" class="page lob" hidden>
+  <div class="tophd"><button class="back" id="lgBack">뒤로</button><h1>과일 마을 리그</h1><span class="cnt" id="lgSum"></span></div>
+  <u class="fsbar"><s id="lgBar"></s></u>
+  <div class="lglist" id="lgList"></div>
 </main>
 
 <main id="dex" class="page lob" data-tab="dex" hidden>
@@ -273,7 +282,7 @@
     <section><h3>소리</h3><div class="vol"><label for="v_all">전체 음량</label><input type="range" id="v_all" data-v="all" min="0" max="100" step="5"><output id="o_all"></output></div><button id="bgm" class="tg" role="switch"><span>배경음악<small></small></span><i></i></button><div class="vol"><label for="v_bgm">음악 크기</label><input type="range" id="v_bgm" data-v="bgm" min="0" max="100" step="5"><output id="o_bgm"></output></div><button id="sfx" class="tg" role="switch"><span>효과음<small></small></span><i></i></button><div class="vol"><label for="v_sfx">소리 크기</label><input type="range" id="v_sfx" data-v="sfx" min="0" max="100" step="5"><output id="o_sfx"></output></div><div class="vol"><label for="v_sp">필살기 크기</label><input type="range" id="v_sp" data-v="sp" min="0" max="100" step="5"><output id="o_sp"></output></div></section>
     <section><h3>느낌</h3><div class="vib" id="oVib"><span>진동</span><div id="oVibs"><button data-vib="0">끔</button><button data-vib="1">약</button><button data-vib="2">중</button><button data-vib="3">강</button></div></div><button id="oShake" class="tg" data-o="shake" role="switch"><span>화면 흔들림<small>큰 과일이 터질 때</small></span><i></i></button><button id="oFx" class="tg" data-o="fx" role="switch"><span>강한 효과<small>번쩍임과 많은 과즙</small></span><i></i></button><button id="oEco" class="tg" data-o="eco" role="switch"><span>절전 모드<small>배터리와 발열 줄이기</small></span><i></i></button></section>
     <section><h3>과일 오목</h3><button id="oOmok" class="tg" data-o="omokConfirm" role="switch"><span>확인 후 두기<small>끄면 누르는 대로 바로 놓여요</small></span><i></i></button></section>
-    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button id="oRep" class="tg" data-o="report" role="switch" hidden><span>오류 자동으로 알리기<small>이름과 방 코드는 보내지 않아요</small></span><i></i></button><button class="go" id="stAdd" hidden>홈 화면에 추가하기</button><button class="alt" id="stUp">업데이트 확인</button><div class="row2 st2"><button class="alt" id="stBug">문제 알리기</button><a class="alt" href="privacy.html">개인정보 안내</a></div><p class="sub" id="stUpT" role="status"></p></section>
+    <section><h3>앱 정보</h3><dl id="stInfo"><dt>연결</dt><dd id="iNet"></dd><dt>계정</dt><dd id="iAcc"></dd><dt>마지막 저장</dt><dd id="iSync"></dd><dt>버전</dt><dd id="iVer"></dd></dl><button id="oRep" class="tg" data-o="report" role="switch" hidden><span>오류 자동으로 알리기<small>이름과 방 코드는 보내지 않아요</small></span><i></i></button><button class="go" id="stAdd" hidden>홈 화면에 추가하기</button><button class="alt" id="stUp">업데이트 확인</button><button class="alt" id="stBug">문제 알리기</button><div class="row2 st2"><a class="alt" href="about.html">이용 안내</a><a class="alt" href="privacy.html">개인정보 안내</a></div><p class="sub" id="stUpT" role="status"></p></section>
   </div></div></div>
 <div id="netBox" hidden role="dialog" aria-label="연결 상태"><b id="nbN"></b><span id="nbT"></span><small id="nbD"></small></div>
 <div id="ask" hidden role="alertdialog" aria-modal="true" aria-labelledby="askT"><div class="card"><b id="askT">게임을 그만할까요?</b><p id="askD"></p><div class="row2"><button class="alt" id="askN">계속하기</button><button class="go" id="askY">나가기</button></div></div></div>
@@ -304,6 +313,7 @@
   <div id="xpBox" hidden><b id="xpL"></b><u><s id="xpS"></s></u><em id="xpG"></em></div>
   <div id="eAch" hidden></div>
   <div id="eNext" hidden><canvas></canvas><span><small>다음 목표</small><b></b></span><em class="num"></em><u><s></s></u></div>
+  <div id="flow" hidden><p>경기 흐름 <small>위로 갈수록 내가 앞선 때</small></p><canvas role="img" aria-label="점수 차이가 바뀐 흐름"></canvas></div>
   <div class="stats" id="stats"></div>
   <p class="tip" id="tip" hidden></p>
   <div class="stack"><button class="go" id="again">한 판 더</button><button class="alt" id="toRoom" hidden>과일이나 놀이 바꾸기</button><button class="alt" id="share" hidden>친구에게 자랑하기</button><button class="alt" id="leave">나가기</button></div>
@@ -317,40 +327,43 @@
 <script defer src="vendor/nacl.min.js?h=3ec535c004"></script>
 <script defer src="vendor/qrcode.js?h=79ec86f828"></script>
 <script src="js/core.js?h=a9ccd3c34f"></script>
-<script src="js/fruits.js?h=aa408e30e3"></script>
+<script src="js/fruits.js?h=cabf595125"></script>
 <script src="js/audio.js?h=264c584469"></script>
-<script src="js/board.js?h=49984ec874"></script>
+<script src="js/board.js?h=3757bbeea8"></script>
 <script src="js/rules.js?h=b6950f1265"></script>
-<script src="js/coop-rules.js?h=a44427efb4"></script>
-<script src="js/fest-rules.js?h=cab403f46d"></script>
+<script src="js/coop-rules.js?h=abdfb5ecf4"></script>
+<script src="js/fest-rules.js?h=9f094f946b"></script>
 <script src="js/omok-rules.js?h=341a7eb3d3"></script>
-<script src="js/render.js?h=b2c0743e63"></script>
+<script src="js/render.js?h=a464f71108"></script>
 <script src="js/scene.js?h=af9b82850c"></script>
-<script src="js/records.js?h=7c69529654"></script>
-<script src="js/session.js?h=1b6ae161e0"></script>
+<script src="js/records.js?h=4aafa094f4"></script>
+<script src="js/session.js?h=d29e2ad8a1"></script>
 <script src="js/seal.js?h=7c14aeabe1"></script>
 <script src="js/relay.js?h=9f8e58cd4d"></script>
-<script src="js/online.js?h=03899e809e"></script>
+<script src="js/online.js?h=4bd0541e72"></script>
+<script src="js/quick.js?h=49f182428d"></script>
 <script src="js/net.js?h=31d26feb42"></script>
-<script src="js/battle.js?h=3b0074435c"></script>
+<script src="js/battle.js?h=19c007c800"></script>
+<script src="js/show.js?h=a27f740b2c"></script>
 <script src="js/party.js?h=db7be493b5"></script>
 <script src="js/boardfx.js?h=b8b6855850"></script>
 <script src="js/omok.js?h=b0796a91a4"></script>
 <script src="js/coop.js?h=d891e9b970"></script>
 <script src="js/lab.js?h=64ddf4a76a"></script>
 <script src="js/modes.js?h=c23fd2530d"></script>
-<script src="js/extra.js?h=58a3b22a89"></script>
+<script src="js/extra.js?h=4a50e0da3f"></script>
 <script src="js/config.js?h=f743535ec2"></script>
 <script src="js/account.js?h=a210164f3e"></script>
 <script src="js/cloud.js?h=f61aa55a8b"></script>
-<script src="js/profile.js?h=add3c02939"></script>
+<script src="js/profile.js?h=03ed8549f9"></script>
 <script src="js/social.js?h=c8a475770c"></script>
 <script src="js/dare.js?h=ad9161337b"></script>
-<script src="js/fest.js?h=856aae79bd"></script>
+<script src="js/fest.js?h=414c16725f"></script>
+<script src="js/league.js?h=37b644474a"></script>
 <script src="js/keep.js?h=18ccb40ddb"></script>
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=f10e79293d"></script>
 <script src="js/settings.js?h=622b105981"></script>
-<script src="js/game.js?h=db95b16000"></script>
+<script src="js/game.js?h=b59f92fd02"></script>
 </body>
 </html>

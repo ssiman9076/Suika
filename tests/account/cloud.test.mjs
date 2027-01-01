@@ -560,7 +560,7 @@ test('기록 옮기기: 잘리거나 다른 글자는 까닭을 알려 주고 �
     m = mover(a);
   play.game(a, { win: true, merges: 120 });
   const code = await m.pack();
-  for (const bad of ['', '안녕', 'https://a.b', code.slice(0, 60), code.slice(0, -3), code.replace(/.(.{6})$/, 'x$1'), 'FPSAVE1.r.e30.abc']) assert.ok((await m.open(bad)).error, bad.slice(0, 20));
+  for (const bad of ['', '안녕', 'https://a.b', code.slice(0, 60), code.slice(0, -3), code.slice(0, 40) + (code[40] === 'A' ? 'B' : 'A') + code.slice(41), 'FPSAVE1.r.e30.abc']) assert.ok((await m.open(bad)).error, bad.slice(0, 20));
   assert.ok(!code.includes('율떵이') && !/auth-token|eyJ/.test(code));
 });
 test('사본으로 되돌리기: 로그인하지 않았을 때와 로그인했을 때', async () => {

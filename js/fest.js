@@ -308,7 +308,7 @@ function endFest(score, old) {
 const ACH_COUNT = {
   m1000: (p) => [p.merges, 1000], m10000: (p) => [p.merges, 10000], suika10: (p) => [p.made[10], 10], w10: (p) => [p.wins, 10], seed300: (p) => [p.sent, 300],
   s1000: () => [getBest('solo'), 1000], s2000: () => [getBest('solo'), 2000], s3000: () => [getBest('solo'), 3000], t800: () => [getBest('time'), 800],
-  day3: (p) => [p.days, 3], day7: (p) => [p.days, 7], fest3: () => [festTotal(), 3], fest8: () => [festTotal(), 8], fest16: () => [festTotal(), 16], fest24: () => [festTotal(), 24],
+  day3: (p) => [p.days, 3], day7: (p) => [p.days, 7], fest3: () => [festTotal(), 3], fest8: () => [festTotal(), 8], fest16: () => [festTotal(), 16], fest24: () => [festTotal(), 24], league4: () => [leagueWins(), 4], league8: () => [leagueWins(), 8],
 };
 /** 가장 가까운 목표 하나 {t 글, now, to, l 그림}. 레벨, 업적, 오늘의 미션 가운데서 고른다 */
 function nextGoal() {

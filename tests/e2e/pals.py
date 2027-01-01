@@ -10,7 +10,7 @@ U='http://localhost:8123/'
 def phone(E,n,nick,login=True,w=390,h=797,url=U,**k):
     u=f'{n}1111111-1111-4111-8111-111111111111';e=int(time.time())+3600
     s={'access_token':b({'alg':'HS256','typ':'JWT'})+'.'+b({'sub':u,'exp':e,'role':'authenticated'})+'.x','token_type':'bearer','expires_in':3600,'expires_at':e,'refresh_token':u,'user':{'id':u,'aud':'authenticated','role':'authenticated','email':'a@b.c','app_metadata':{},'user_metadata':{},'identities':[],'created_at':'2027-01-01T00:00:00Z'}}
-    init="window.FP_SUPABASE={url:'http://127.0.0.1:8130',anonKey:'sb_publishable_test',lib:'vendor/supabase.min.js',providers:['google']};if(!localStorage.zz){localStorage.zz=1;localStorage.setItem('suika-nick','%s');%s}"%(nick,"localStorage.setItem('sb-127-auth-token',%s)"%json.dumps(json.dumps(s)) if login else '')
+    init="window.OWN_RELAY={};window.FP_SUPABASE={url:'http://127.0.0.1:8130',anonKey:'sb_publishable_test',lib:'vendor/supabase.min.js',providers:['google']};if(!localStorage.zz){localStorage.zz=1;localStorage.setItem('suika-nick','%s');%s}"%(nick,"localStorage.setItem('sb-127-auth-token',%s)"%json.dumps(json.dumps(s)) if login else '')
     q=E.page(w=w,h=h,scale=2,init=init,**k);q.goto(url);q.key_=s
     if login:q.wait_for_function("!!me_&&pals.at>0",timeout=20000);q.evaluate("n=>ACCOUNT.updateProfile({nickname:n})",nick)
     return q

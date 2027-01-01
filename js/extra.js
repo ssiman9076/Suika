@@ -54,6 +54,8 @@ const ACH = [
   ['fest8', '축제 단골', '축제 별을 8개 모았어요', 4, () => festTotal() >= 8, '불꽃 축제 배경'],
   ['fest16', '축제 주인공', '축제 별을 16개 모았어요', 7, () => festTotal() >= 16, '솜사탕 모자 스킨'],
   ['fest24', '축제의 왕', '여덟 축제에서 별을 모두 모았어요', 10, () => festTotal() >= 24],
+  ['league4', '리그 도전자', '과일 마을 리그에서 네 명을 이겼어요', 2, () => leagueWins() >= 4, '밀짚모자 스킨'],
+  ['league8', '마을 챔피언', '과일 마을 리그의 챔피언을 이겼어요', 10, () => leagueWins() >= 8, '금메달 스킨'],
   ['all8', '모두와 친구', '과일 친구 8명을 모두 써 봤어요', 3, (p) => CHARS.every((_, i) => p.ch[i]?.x)],
 ];
 const toasts = [];
@@ -163,6 +165,9 @@ const SKINS = [
   // 이번 주 축제의 별로 열린다(fest.js)
   ['축제 머리띠', 'fest3'],
   ['솜사탕 모자', 'fest16'],
+  // 과일 마을 리그에서 이기면 열린다(league.js)
+  ['밀짚모자', 'league4'],
+  ['금메달', 'league8'],
 ];
 const plainSprites = fruitSprites.map((c) => {
   const d = document.createElement('canvas');
@@ -341,6 +346,56 @@ function applySkin(k) {
       for (const [x, y, r] of puff) (g.fillStyle = '#ffb3d3'), g.beginPath(), g.arc(x, y, r, 0, TAU), g.fill();
       for (const [x, y, r] of puff.slice(0, 4)) (g.fillStyle = '#ffdcea'), g.beginPath(), g.arc(x - r * 0.28, y - r * 0.3, r * 0.5, 0, TAU), g.fill();
       for (const [x, y, c] of [[-36, -84, '#7fd6ff'], [6, -104, '#fff3a8'], [35, -91, '#9df0c0'], [-8, -80, '#ffffff']]) (g.fillStyle = c), g.beginPath(), g.arc(x, y, 3.6, 0, TAU), g.fill();
+    } else if (k === 12) {
+      // 밀짚모자
+      const hay = g.createLinearGradient(0, -128, 0, -66);
+      hay.addColorStop(0, '#ffe7a3');
+      hay.addColorStop(1, '#e9b755');
+      g.strokeStyle = '#a8732a';
+      g.lineWidth = 5;
+      g.fillStyle = hay;
+      g.beginPath();
+      g.ellipse(0, -74, 90, 19, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+      g.beginPath();
+      g.moveTo(-47, -76);
+      g.bezierCurveTo(-46, -134, 46, -134, 47, -76);
+      g.quadraticCurveTo(0, -62, -47, -76);
+      g.fill();
+      g.stroke();
+      g.strokeStyle = '#e5484d';
+      g.lineWidth = 12;
+      g.beginPath();
+      g.moveTo(-45, -86);
+      g.quadraticCurveTo(0, -72, 45, -86);
+      g.stroke();
+      g.strokeStyle = '#c98f3a90';
+      g.lineWidth = 2.5;
+      for (const x of [-26, -9, 9, 26]) g.beginPath(), g.moveTo(x * 1.1, -95), g.quadraticCurveTo(x * 0.9, -110, x * 0.5, -116), g.stroke();
+    } else if (k === 13) {
+      // 금메달: 어깨에서 내려온 리본과 메달
+      g.lineWidth = 15;
+      g.lineCap = 'butt';
+      for (const s of [-1, 1]) {
+        g.strokeStyle = s < 0 ? '#3d7be0' : '#e5484d';
+        g.beginPath();
+        g.moveTo(s * 84, 24);
+        g.quadraticCurveTo(s * 48, 52, 0, 60);
+        g.stroke();
+      }
+      g.fillStyle = '#ffc93a';
+      g.strokeStyle = '#b97b0c';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(0, 66, 21, 0, TAU);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#fff3b8';
+      g.beginPath();
+      for (let i = 0; i < 10; i++) g.lineTo(Math.cos((i * TAU) / 10 - TAU / 4) * (i % 2 ? 5.5 : 12), 66 + Math.sin((i * TAU) / 10 - TAU / 4) * (i % 2 ? 5.5 : 12));
+      g.closePath();
+      g.fill();
     } else if (k === 4) {
       g.fillStyle = '#e02d3f';
       g.beginPath();
@@ -377,7 +432,7 @@ function drawSkinPics(list, ks = list.map((_, i) => i)) {
   const keep = prog.skin;
   list.forEach((c, i) => {
     applySkin((prog.skin = ks[i]));
-    drawIcon(c, [10, 7, 9, 4, 6, 7, 4, 10, 2, 9, 1, 7][ks[i]] ?? 10, { m: 1 });
+    drawIcon(c, [10, 7, 9, 4, 6, 7, 4, 10, 2, 9, 1, 7, 4, 10][ks[i]] ?? 10, { m: 1 });
   });
   applySkin((prog.skin = keep));
 }

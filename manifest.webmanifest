@@ -6,13 +6,96 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "categories": ["games"],
+  "categories": [
+    "games"
+  ],
   "orientation": "portrait",
   "background_color": "#fff8ea",
   "theme_color": "#fff8ea",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "온라인 대전",
+      "short_name": "온라인",
+      "url": "./?go=online",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "이번 주 축제",
+      "short_name": "축제",
+      "url": "./?go=fest",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "오늘의 도전",
+      "short_name": "오늘 도전",
+      "url": "./?daily",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "icons/shot1.jpg",
+      "sizes": "780x1594",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "첫 화면"
+    },
+    {
+      "src": "icons/shot2.jpg",
+      "sizes": "780x1594",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "팡팡 대전"
+    },
+    {
+      "src": "icons/shot3.jpg",
+      "sizes": "780x1594",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "함께 만들기"
+    },
+    {
+      "src": "icons/shot4.jpg",
+      "sizes": "780x1594",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "이번 주 축제"
+    }
   ]
 }

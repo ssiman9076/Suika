@@ -581,6 +581,7 @@ class Board {
     if (L >= 10) this.melons++;
     const cheer = { 4: '좋아요!', 6: '대단해요!', 8: '환상적이에요!', 11: '전설이에요!' }[this.combo];
     if (cheer) this.say(cheer);
+    const was = this.score;
     this.score += Math.round((l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1) * (1 + (this.comboPay || 0) * Math.min(9, this.combo - 1)));
     if (this.fever <= 0) {
       this.gauge += (3 + Math.min(6, this.combo) * 4) * (this.feverFast || 1);
@@ -601,6 +602,8 @@ class Board {
         setTimeout(() => sfx('item'), 160);
     }
     const rr = l < 10 ? RADIUS[L] : RADIUS[10] * 1.2;
+    // 얻은 점수가 합쳐진 자리에서 톡 튀어 오른다(작은 것은 어지러워서 뺀다)
+    if (this.snd && !this.demo && L > 2) this.fx.push({ pt: 1, n: this.score - was, L: Math.min(L, 10), x, y: y - rr * 0.7, t: 0, life: 0.8 });
     for (const s of this.fs)
       if (s.l === SEED && !s.gone && Math.hypot(s.x - x, s.y - y) < rr + s.r + 14) {
         this.remove(s);
@@ -720,7 +723,8 @@ class Board {
       if (a.l === RAIN && b.l < SEED) a.l = b.l;
       else if (b.l === RAIN && a.l < SEED) b.l = a.l;
       // 얼음: 꽁꽁 언 동안은 같은 과일끼리 닿아도 합쳐지지 않는다(녹으면 바로 합쳐짐)
-      if (a.l === b.l && a.l < SEED && !(this.ice > 0) && !(a.wait > 0) && !(b.wait > 0)) this.merge(a, b);
+      // 끝난 판(closed)에서는 마무리 연출로 과일이 움직여도 더 합쳐지지 않는다(점수가 바뀌면 안 된다)
+      if (a.l === b.l && a.l < SEED && !this.closed && !(this.ice > 0) && !(a.wait > 0) && !(b.wait > 0)) this.merge(a, b);
     }
     this.hits.length = 0;
     if (this.fs.some((f) => f.gone)) this.fs = this.fs.filter((f) => !f.gone);

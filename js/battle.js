@@ -309,7 +309,7 @@ function showIntro() {
     drawChar(b.firstChild, ch[1], 1);
     a.lastChild.textContent = n[0];
     b.lastChild.textContent = n[1];
-    el.querySelector('p').textContent = rule ? `${rule.name} 규칙 · ${rule.sub}` : '3판 2선승 · 1라운드';
+    el.querySelector('p').textContent = game.o.sub === 'league' ? RIVALS[game.o.lg].twist || RIVALS[game.o.lg].hi : rule ? `${rule.name} 규칙 · ${rule.sub}` : '3판 2선승 · 1라운드';
   } else {
     el.innerHTML = `<p class="rn"></p><b></b><span></span>`;
     el.firstChild.textContent = `${series.n}라운드 · ${dots(series.wins[0])} : ${dots(series.wins[1])}`;
@@ -326,6 +326,7 @@ function showIntro() {
 
 /** 필살기 컷인: 캐릭터가 화면을 가로지르며 필살기 이름이 나온다 */
 function cutIn(ch, side, who) {
+  noteSpecial(side === 'op' || (game?.mode === 'local' && game.op?.sp === 0 && game.me.sp > 0) ? 1 : 0);
   const C = CHARS[ch],
     el = document.createElement('div');
   el.className = 'cutin ' + side;
@@ -453,6 +454,7 @@ function drawTug(dt) {
     v = tugNow(),
     before = game.tugV ?? 0;
   game.tugV = before + (v - before) * Math.min(1, dt * 7);
+  if (on && !game.dare) noteFlow();
   $('rope').hidden = !on || !perched;
   // 판 위에 자리가 없으면(짧은 화면, 한 폰으로 둘이) 판 안쪽 맨 위에 막대로 그린다
   game.me.tugBar = on && !perched ? game.tugV : null;
@@ -533,7 +535,7 @@ const newMark = () => ({ lv: levelNow(), ach: new Set(Object.keys(prog.ach)), n:
 /** 판을 시작할 때마다 부른다. 라운드가 이어지는 중이면 그대로 둔다 */
 function startMark(was) {
   if (!mark || mark.shown || (was !== 'game' && was !== 'mplay')) mark = newMark();
-  $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = $('eStars').hidden = $('eNext').hidden = true; // 지난 결과의 글이 남지 않게
+  $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = $('eStars').hidden = $('eNext').hidden = $('flow').hidden = true; // 지난 결과의 글이 남지 않게
 }
 const count = (k, n = 1) => (k === 'special' && questAdd('sp', n), mark && (mark.n[k] = (mark.n[k] || 0) + n));
 function addRound(b) {
@@ -565,7 +567,13 @@ function fillStats(b, solo) {
   el.className = 'stats n' + tiles.length;
   el.innerHTML = tiles.map(([v, k]) => `<div>${String(v).startsWith('<') ? v : `<b class="num">${v}</b>`}<span>${k}</span></div>`).join('') + (M.rounds > 1 && !local ? `<p>${M.rounds}라운드를 모두 더한 기록이에요</p>` : '');
   drawIcon(el.querySelector('canvas'), Math.max(0, top), { m: 1 });
+  drawFlow();
 }
+$('stats').onclick = $('stats').onkeydown = (e) => {
+  if (e.key && e.key !== 'Enter' && e.key !== ' ') return;
+  $('stats').classList.remove('short');
+  for (const k of ['role', 'tabindex', 'aria-label']) $('stats').removeAttribute(k);
+};
 /** 얻은 경험치와 새 업적. 기록에서 바로 계산한 레벨의 앞뒤 차이라서 부풀릴 수 없다 */
 function drawGains() {
   if (!mark || mark.shown) return;
@@ -598,7 +606,16 @@ function drawGains() {
     box.children[i].querySelector('b').textContent = name;
   });
   drawNextGoal();
-  $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
+  // 새로 열린 스킨과 배경은 선물 상자로 한 번 더 보여 준다. 온라인에서는 친구가 기다리므로 글로만 알린다
+  const gifts = [
+    ...roadGot(a.l, b.l).filter((r) => r[1] !== 'title').map((r) => ({ kind: r[1], v: r[3], name: r[2].replace(/ (스킨|배경)$/, ''), why: `레벨 ${r[0]} 선물이에요`, ok: 1 })),
+    ...SKINS.map(([name, id], v) => ({ kind: 'skin', v, name, id })),
+    { kind: 'theme', v: 'festa', name: THEMES.festa, id: 'fest8' },
+    { kind: 'theme', v: 'love', name: THEMES.love, id: 's3000' },
+  ].filter((q) => q.ok || (typeof q.id === 'string' && prog.ach[q.id] && !mark.ach.has(q.id)));
+  for (const q of gifts) if (!q.ok) q.why = `업적 ‘${ACH.find((x) => x[0] === q.id)[1]}’ 선물이에요`;
+  if (gifts.length && (game || mini)?.mode !== 'online' && game?.net !== 'online') setTimeout(() => !$('end').hidden && showGift(gifts), $('eStars').hidden ? 1500 : 2500);
+  $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && game.o?.sub !== 'league' && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
 }
 
 /* ---------- 캐릭터 탭 ---------- */

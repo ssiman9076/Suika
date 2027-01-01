@@ -915,7 +915,7 @@ const leafOf = (l) =>
   if (l > RAIN) return;
   setTimeout(() => (lightOf(l), leafOf(l), warm(l + 1)), l ? 70 : 900);
 })(0);
-/** 왕관(2), 산타 모자(4), 유니콘 뿔(9), 솜사탕 모자(11)를 쓰면 잎은 모자에 가려진다 */
+/** 왕관(2), 산타 모자(4), 유니콘 뿔(9), 솜사탕 모자(11), 밀짚모자(12)를 쓰면 잎은 모자에 가려진다 */
 const skinNow = () => {
   try {
     return prog.skin || 0;
@@ -966,7 +966,7 @@ function drawLayers(g, l, r, a, w, px) {
     n0 = lit.width - e * 2;
   g.drawImage(lit, e, e, n0, n0, -k * LIT_SIZE, -k * LIT_SIZE, k * 2 * LIT_SIZE, k * 2 * LIT_SIZE);
   if (a) g.rotate(a);
-  if (leaf && ![2, 4, 9, 11].includes(hat)) {
+  if (leaf && ![2, 4, 9, 11, 12].includes(hat)) {
     const [x, y, n, h] = l < SEED ? LEAF_BOX : FULL_BOX,
       s = w && l < SEED ? w * (ART[l].sway ?? 1) : 0;
     if (s) g.translate(0, -88 * z), g.rotate(s), g.translate(0, 88 * z);
