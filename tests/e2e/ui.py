@@ -1,7 +1,7 @@
 # 화면 틀: 여러 크기에서 넘침·누르는 칸 크기·글자 잘림, 아래 탭, 설정, 뒤로 가기, 고르기 안내, 결과, 소리, 앱 업데이트. 실행: CHROME=... python3 tests/e2e/ui.py [화면 폴더]
 import os,sys,re,shutil,tempfile,subprocess,time
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env,ROOT,lib,font,leave
+from harness import Env,ROOT,NODAY,lib,font,leave
 SHOT=sys.argv[1] if len(sys.argv)>1 else None
 bad=0
 def ck(name,ok,d=''):
@@ -19,7 +19,7 @@ CHECK=r"""(()=>{const out=[],W=innerWidth,vis=e=>{const r=e.getBoundingClientRec
 SCREENS={
  '첫 화면':"showScreen('home')",'캐릭터':"openChars()",'친구':"TABS.friend()",'도감':"openDex('fruit')",'도감 꾸미기':"openDex('deco')",'도감 발견':"openDex('found')",'기록':"openProfile()",
  '놀이 방법':"openHelp('basic')",'놀이 방법 스킬':"openHelp('skill')",'온라인':"showScreen('lobby');lobbyDraw()",'컴퓨터 단계':"openLevels()",'친구 고르기':"pickChar('과일 친구를 골라요','상대: 보통',()=>{},'home',true)",
- '협동 소개':"openMode('coop')",'연구소 소개':"openMode('lab')",'오목 소개':"openMode('omok')",'설정':"showScreen('home');openSettings()",'튜토리얼':"closeSettings();store.set('suika-tut',false);withTutorial(()=>{})",
+ '축제':"openFest()",'리그':"openLeague()",'협동 소개':"openMode('coop')",'연구소 소개':"openMode('lab')",'오목 소개':"openMode('omok')",'설정':"showScreen('home');openSettings()",'튜토리얼':"closeSettings();store.set('suika-tut',false);withTutorial(()=>{})",
  '컴퓨터전':"$('tut').hidden=true;store.set('suika-tut',true);newSeries([3,1]);startGame('ai',{names:['졸린블루베리공주님','어려움 컴퓨터'],lv:LEVELS[2],rule:'pang'});game.me.score=2814;game.op.score=2756;game.me.items=[10,11,12];game.op.fever=5;game.me.pend=7;$('intro').hidden=true",
  '배달 고르기':"game.t=3;game.live=true;game.me.frozen=false;for(const[l,x]of[[1,60],[6,200],[4,300]]){const f=game.me.add(l,x,game.me.H-RADIUS[l]);f.age=3}game.me.use(0)",
  '결과':"game.me.sel=null;game.me.merges+=80;game.me.maxCombo=7;series.wins=[1,1];series.n=3;game.op.score=2756;finishGame(0,'과일이 선을 넘었어요')",
@@ -41,7 +41,7 @@ def sw_test():
     try:
         with sync_playwright() as p:
             c=p.chromium.launch_persistent_context(d+'/user',executable_path=os.environ.get('CHROME') or None,headless=True,viewport={'width':390,'height':844},service_workers='allow')
-            c.add_init_script("try{localStorage.setItem('suika-tut','true')}catch{};window.__born??=Math.random()");c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
+            c.add_init_script(NODAY+"try{localStorage.setItem('suika-tut','true')}catch{};window.__born??=Math.random()");c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
             q=c.new_page();q.goto('http://localhost:8129/');cur=q.evaluate('BUILD');q.evaluate("localStorage.setItem('suika-best','{\"solo\":4321}')")
             q.wait_for_function("navigator.serviceWorker.ready.then(r=>r.active?.state==='activated')",timeout=60000);q.reload();q.wait_for_function("window.gameReady&&!!navigator.serviceWorker.controller")
             ck('앱: 저장 목록이 모두 받아짐',q.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.startsWith(BUILD)))).then(c=>c.keys()).then(k=>k.length)")>=70)
@@ -67,7 +67,7 @@ def sw_test():
             bump('suika-v992','suika-v993');mode('stale');s=open(app+'/js/core.js').read();open(app+'/js/core.js.old','w').write(s.replace('suika-v993','suika-v992'));q.evaluate("swReg.update().catch(()=>0)");q.wait_for_timeout(3500);k=q.evaluate('caches.keys()');ck('앱: 내용이 다른 파일이 섞이면 받지 않음',not any('v993' in x for x in k),k);mode('')
             srv.terminate();srv.wait();q.reload();q.wait_for_function('window.gameReady',timeout=40000);ck('앱: 서버가 꺼져도 열림',q.evaluate('BUILD')=='suika-v992',q.evaluate('BUILD'));c.close()
             # 켜는 중에 코드가 멈추면: 까닭을 보여 주고, 다음에는 꾸미기를 기본으로 놓고 켠다
-            e=p.chromium.launch(executable_path=os.environ.get('CHROME') or None);o=e.new_context(viewport={'width':390,'height':844},service_workers='block');o.route('**cdn.jsdelivr.net/**',lib);o.route('**fonts.g*/**',font)
+            e=p.chromium.launch(executable_path=os.environ.get('CHROME') or None);o=e.new_context(viewport={'width':390,'height':844},service_workers='block');o.add_init_script(NODAY);o.route('**cdn.jsdelivr.net/**',lib);o.route('**fonts.g*/**',font)
             srv2=subprocess.Popen([sys.executable,os.path.join(ROOT,'tests/e2e/flaky.py'),'8128',app],stdout=-3,stderr=-3);time.sleep(.8)
             try:
                 src=open(app+'/js/game.js').read();o.route('**/js/game.js*',lambda r:r.fulfill(body="if(JSON.parse(localStorage.getItem('suika-prog')||'{}').skin===1&&!window.safeBoot)throw new Error('시험용 멈춤');"+src,content_type='text/javascript'))

@@ -25,7 +25,7 @@ with sync_playwright() as p:
     new=open(ROOT+'/js/core.js').read().split("BUILD = '")[1].split("'")[0]
     for name,prog in(('레벨 보상 스킨을 고른 사람',PROG),('새로 온 사람',None)):
         put(OLD);srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H);threading.Thread(target=srv.serve_forever,daemon=True).start();U=f'http://127.0.0.1:{srv.server_port}/'
-        b=p.chromium.launch(executable_path=os.environ.get('CHROME') or None);q=b.new_context(viewport={'width':390,'height':797},service_workers='allow').new_page();q.goto(U);q.wait_for_timeout(1500);q.evaluate("navigator.serviceWorker.ready.then(()=>1)");q.wait_for_timeout(2500)
+        b=p.chromium.launch(executable_path=os.environ.get('CHROME') or None);c=b.new_context(viewport={'width':390,'height':797},service_workers='allow');c.add_init_script("addEventListener('DOMContentLoaded',()=>{window.offerDay=()=>{}})");q=c.new_page();q.goto(U);q.wait_for_timeout(1500);q.evaluate("navigator.serviceWorker.ready.then(()=>1)");q.wait_for_timeout(2500)
         q.evaluate("v=>{localStorage.setItem('suika-nick','율떵이');v&&localStorage.setItem('suika-prog',v)}",prog);q.reload();q.wait_for_timeout(2500);was=q.evaluate("typeof BUILD==='undefined'?'?':BUILD");stuck=q.is_visible('#fatal');put(ROOT);t=time.time()
         q.click('#fatal button') if stuck else q.reload()
         try:q.wait_for_function("v=>window.gameReady&&BUILD===v&&document.getElementById('fatal').hidden",arg=new,timeout=15000);ok=True

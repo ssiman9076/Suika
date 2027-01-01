@@ -31,6 +31,7 @@ with Env() as E:
     B.click('#share');B.wait_for_function("!!window.__sent");r=B.evaluate('__sent');ck('답장 글','이겼어요' in r['text'],r['text'])
     # 다시 도전하면 또 같은 순서
     s0=B.evaluate("game.seed");B.click('#again');live(B);ck('다시 도전해도 같은 순서',B.evaluate("game.seed")==s0 and B.evaluate("!!game.dare"));end(B,max(1,p-30));ck('지면: 제목과 단추',B.inner_text('#eT')=='아쉽게 못 넘었어요' and B.inner_text('#share')=='내 점수도 보내기');shot(B,'d6-lose')
+    B.query_selector('.gift') and B.click('.gift .go') # 새로 생긴 꾸미기 선물이 먼저 뜨기도 한다
     B.click('#leave');B.click('#tbFriend');B.wait_for_selector('#frDare .ps');ck('친구 탭에 받은 도전장과 내 최고 점수','율떵이' in B.inner_text('#frDare') and f'{p+120:,}점' in B.inner_text('#frDare') and '이겼어요' in B.inner_text('#frDare'),B.inner_text('#frDare').replace('\n',' '));shot(B,'d7-list');ck('해 본 도전장은 알림으로 다시 뜨지 않음',not B.is_visible('#news'))
     # 답장을 받은 사람
     A.goto(r['url']);A.wait_for_selector('.dare .card');ck('답장: 졌으면 차이를 알려 줌',A.inner_text('.dare b')=='귤대장님의 답장이 왔어요' and f'내 {p:,}점을 120점 차이로' in A.inner_text('.dare p'),A.inner_text('.dare p'));shot(A,'d8-reply');A.click('.dare .go');live(A);ck('답장에서 바로 다시 겨룸',A.evaluate("game.dare.n")=='귤대장');leave(A)

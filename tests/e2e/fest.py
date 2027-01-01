@@ -33,6 +33,12 @@ with Env() as E:
         if i=='boat':ck('흔들배: 판과 중력이 같이 기움',bool(r['rot']) and abs(r['g']['x'])>0,[r['rot'],r['g']])
         if i=='seed':ck('씨앗 소동: 수박씨가 옴',r['seed']>0,r['seed'])
     ck('여덟 축제 모두 진행됨',not bad,bad);P.evaluate("startGame('solo',{names:['나','최고']});0");live(P);ck('다른 놀이에는 축제 규칙이 남지 않음',P.evaluate("[game.me.fest??null,document.getElementById('c1').style.rotate,document.getElementById('festBar').hidden]")==[None,'',True]);P.context.close()
+    # 특별한 날: 설날(2027-02-07)에 처음 열면 도장과 선물을 한 번만 준다
+    day=lambda d:f"/*day*/(()=>{{const D=Date,b=Date.parse('{d}T12:00:00+09:00'),t0=D.now(),now=()=>b+(D.now()-t0);window.Date=class extends D{{constructor(...a){{a.length?super(...a):super(now())}}static now(){{return now()}}}}}})();"
+    Q=E.page(h=797,scale=2,init=day('2027-02-07'));Q.goto(U+'?room=ABCD12');ready(Q);Q.wait_for_timeout(1900);ck('초대로 들어왔을 때는 선물로 막지 않음',not Q.query_selector('.gift'))
+    Q=E.page(h=797,scale=2,init=day('2027-02-07'));Q.goto(U);ready(Q);x=Q.evaluate('levelNow().xp');Q.wait_for_selector('.gift.day .go',timeout=6000);Q.wait_for_timeout(900);shot(Q,'day-gift');ck('설날에 열면 선물이 옴','설날' in Q.inner_text('.gift') and '떡국' in Q.inner_text('.gift'),Q.inner_text('.gift'))
+    Q.click('.gift .go');ck('닫히고 경험치가 50 오름',not Q.query_selector('.gift') and Q.evaluate('levelNow().xp')-x==50,Q.evaluate('levelNow().xp')-x);Q.reload();ready(Q);Q.wait_for_timeout(2200);ck('같은 해에는 한 번만',not Q.query_selector('.gift'));Q.evaluate("openFest()");ck('기념일 도장첩에 찍힘',Q.evaluate("[...document.querySelectorAll('#fsDays>div')].filter(e=>!e.className).map(e=>e.innerText.trim()).join()")=='설날',Q.evaluate("document.querySelector('#fsDays').innerText"))
+    Q=E.page(h=797,init=day('2027-02-10'));Q.goto(U);ready(Q);Q.wait_for_timeout(2200);ck('사흘이 지나면 주지 않음',not Q.query_selector('.gift'))
     # 화면 크기: 별 막대가 판이나 위쪽 막대를 덮지 않는다
     for w,h in((320,568),(375,667),(390,675),(390,797),(430,932),(768,1024)):
         P=E.page(w=w,h=h,init=CLOCK);P.goto(U);ready(P);P.wait_for_timeout(500);b=P.evaluate("(()=>{const r=e=>{const q=document.querySelector(e).getBoundingClientRect();return[q.left,q.top,q.right,q.bottom].map(Math.round)};return{b:r('#festBtn'),g:r('.hdr'),c:r('#mOnline')}})()");ok=b['b'][1]>=b['g'][3]-4 and b['b'][3]<=b['c'][1] and b['b'][2]<=w

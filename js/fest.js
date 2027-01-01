@@ -206,6 +206,142 @@ function drawStamp(cv, F, n) {
   drawFruit(g, F.f, 0, 0, r * 0.47, 0.05, { m: n === 3 ? 7 : 1 });
 }
 
+/* ---------- 특별한 날 ---------- */
+/** 기념일 도장: 과일 친구와 그날의 장식. 아직 못 받은 날은 빈 자리 */
+function drawDayStamp(cv, D, on) {
+  const q = Math.min(3, devicePixelRatio || 1),
+    s = cv.clientWidth || 64,
+    g = ((cv.width = cv.height = Math.round(s * q)), cv.getContext('2d')),
+    dot = (x, y, r, c, ry = r) => ((g.fillStyle = c), g.beginPath(), g.ellipse(x, y, r, ry, 0, 0, TAU), g.fill()),
+    poly = (c, ...p) => {
+      g.fillStyle = c;
+      g.beginPath();
+      for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.fill();
+    },
+    face = (y = 6, r = 22, m = 1) => drawFruit(g, D.f, 0, y, r, 0, { m });
+  g.scale((s * q) / 100, (s * q) / 100);
+  g.translate(50, 50);
+  g.lineCap = g.lineJoin = 'round';
+  if (!on) {
+    g.setLineDash([7, 7]);
+    g.strokeStyle = COLORS.sub;
+    g.globalAlpha = 0.5;
+    g.lineWidth = 3;
+    g.strokeRect(-40, -40, 80, 80);
+    g.globalAlpha = 0.28;
+    return drawFruit(g, D.f, 0, 2, 24, 0, { m: 0 });
+  }
+  // 우표 모양
+  g.fillStyle = '#ffffff';
+  g.fillRect(-45, -45, 90, 90);
+  for (let i = -4; i <= 4; i++) for (const [x, y] of [[i * 11, -45], [i * 11, 45], [-45, i * 11], [45, i * 11]]) (g.globalCompositeOperation = 'destination-out'), dot(x, y, 3.2, '#000');
+  g.globalCompositeOperation = 'source-over';
+  g.beginPath();
+  g.rect(-38, -38, 76, 76);
+  g.save();
+  g.clip();
+  const sky = g.createLinearGradient(0, -38, 0, 38);
+  sky.addColorStop(0, D.c);
+  sky.addColorStop(1, '#ffe9c8');
+  g.fillStyle = sky;
+  g.fillRect(-38, -38, 76, 76);
+  ({
+    new() {
+      g.strokeStyle = '#ffe08a';
+      g.lineWidth = 4;
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI + (i * Math.PI) / 8;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 32, 16 + Math.sin(a) * 32);
+        g.lineTo(Math.cos(a) * 44, 16 + Math.sin(a) * 44);
+        g.stroke();
+      }
+      face(12, 25);
+      poly('#3a6fc0', -40, 24, -20, 30, 0, 24, 20, 30, 40, 24, 40, 40, -40, 40);
+    },
+    seol() {
+      face(8);
+      // 복주머니
+      dot(24, 22, 13, '#e0334f', 12);
+      poly('#e0334f', 15, 13, 33, 13, 29, 4, 19, 4);
+      g.strokeStyle = '#ffd34d';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(15, 12);
+      g.lineTo(33, 12);
+      g.stroke();
+      dot(24, 23, 4.5, '#ffd34d');
+    },
+    love() {
+      for (const [x, y, k] of [[-24, -20, 1], [26, -14, 1.3], [4, -28, 0.8]]) {
+        g.fillStyle = '#ff5a86';
+        g.beginPath();
+        g.moveTo(x, y + 9 * k);
+        g.bezierCurveTo(x - 15 * k, y - 2 * k, x - 7 * k, y - 12 * k, x, y - 4 * k);
+        g.bezierCurveTo(x + 7 * k, y - 12 * k, x + 15 * k, y - 2 * k, x, y + 9 * k);
+        g.fill();
+      }
+      face(10, 23);
+    },
+    kid() {
+      for (const [x, y, c] of [[-24, -18, '#ff6b81'], [22, -24, '#ffd34d'], [0, -28, '#59c98a']]) {
+        g.strokeStyle = '#ffffffb0';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(x, y + 10);
+        g.lineTo(x * 0.3, 18);
+        g.stroke();
+        dot(x, y, 10, c, 12);
+      }
+      face(18, 20);
+    },
+    melon() {
+      poly('#ffffff40', -40, 40, -10, -40, 10, -40, 40, 40);
+      face(6, 29, 7);
+    },
+    moon() {
+      dot(0, -2, 30, '#fff3b8');
+      dot(-9, -12, 5, '#f4dd8c');
+      dot(12, 2, 4, '#f4dd8c');
+      face(16, 20);
+    },
+    boo() {
+      dot(20, -22, 9, '#ffe9a8');
+      for (const [x, y] of [[-20, -20], [-4, -28]]) poly('#2b1a3d', x - 11, y - 4, x - 5, y, x, y - 4, x + 5, y, x + 11, y - 4, x + 5, y + 5, x, y + 3, x - 5, y + 5);
+      face(10, 24, 2);
+    },
+    xmas() {
+      for (const [x, y] of [[-28, -26], [-10, -32], [18, -28], [32, -10], [-32, 0], [30, 14]]) dot(x, y, 2.6, '#ffffff');
+      face(12, 24);
+      poly('#e02d3f', -20, -6, 4, -32, 22, -8);
+      dot(5, -32, 5, '#ffffff');
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.roundRect(-24, -11, 48, 9, 4.5);
+      g.fill();
+    },
+  })[D.id]();
+  g.restore();
+}
+/** 특별한 날 첫 화면에서 선물을 한 번 건넨다. 초대나 도전장으로 들어온 때에는 다음 번에 */
+function offerDay() {
+  const D = specialDay();
+  if (!D || getBest(dayMark(D)) || view !== 'home' || document.querySelector('.notice,.gift,.found') || !$('tut').hidden) return;
+  saveBest(dayMark(D), 1);
+  const e = document.createElement('div');
+  e.className = 'gift day';
+  e.setAttribute('role', 'dialog');
+  e.setAttribute('aria-modal', 'true');
+  e.innerHTML = `<div class="card" style="border-color:${D.c}"><small>${D.gap ? D.name + ' 선물' : '오늘은 ' + D.name}</small><div class="box"><i class="lid"></i><i class="body"></i><canvas></canvas></div><b>${D.hi}</b><p>기념일 도장과 EXP +${DAY_GIFT}</p><button class="go">고마워요</button></div>`;
+  document.body.append(e);
+  drawDayStamp(e.querySelector('canvas'), D, true);
+  sfx('special', { vol: 0.5 });
+  setTimeout(() => e.isConnected && (sfx('record', { vary: false }), OPT.fx && confetti()), reducedMotion.matches ? 0 : 620);
+  e.querySelector('button').onclick = () => (e.remove(), drawChip());
+  e.querySelector('button').focus({ preventScroll: true });
+}
+
 /* ---------- 첫 화면의 단추와 축제 화면 ---------- */
 function leftText(ms = festLeft()) {
   const h = Math.max(0, Math.floor(ms / 3600e3)),
@@ -246,6 +382,12 @@ function openFest() {
     return `<div class="${f === F ? 'now' : ''}${k ? '' : ' no'}"><canvas></canvas><b>${f.name}</b><small aria-label="별 ${k}개">${[0, 1, 2].map((i) => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</small></div>`;
   }).join('');
   [...$('fsBook').children].forEach((e, i) => drawStamp(e.firstChild, FESTS[i], festStars(FESTS[i], festBest(FESTS[i].id))));
+  const got = dayGifts();
+  $('fsDays').innerHTML = SPECIAL_DAYS.map((D) => {
+    const n = got.filter((k) => k.startsWith(`d-${D.id}-`)).length;
+    return `<div class="${n ? '' : 'no'}"><canvas></canvas><b>${D.name}</b>${n > 1 ? `<small>${n}번</small>` : ''}</div>`;
+  }).join('');
+  [...$('fsDays').children].forEach((e, i) => drawDayStamp(e.firstChild, SPECIAL_DAYS[i], !e.className));
   const last = FEST_GIFTS.at(-1).need;
   $('fsBar').style.width = Math.min(100, (sum / last) * 100) + '%';
   $('fsGifts').innerHTML = FEST_GIFTS.map((x) => `<div class="${sum >= x.need ? 'on' : ''}"><canvas></canvas><span><b>${x.name}</b><small>${sum >= x.need ? '받았어요' : `별 ${x.need}개`}</small></span></div>`).join('');

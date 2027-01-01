@@ -578,3 +578,70 @@ test('사본으로 되돌리기: 로그인하지 않았을 때와 로그인했�
   assert.equal(a.C.peek(s).games, 2);
   assert.equal(s.epoch, 0);
 });
+/* ---------- 서버가 기록을 잃었을 때 ---------- */
+test('서버의 저장이 통째로 사라져도 각 기기가 다시 올려 합계가 그대로다', async () => {
+  const s = memory(),
+    a = phone(s.call, { init: { 'suika-nick': '귤' } }),
+    b = phone(s.call);
+  for (let i = 0; i < 5; i++) play.game(a, { win: true, ch: 1, suika: 1 });
+  play.friend(a, '토마토', 0);
+  play.star(a, 'm1');
+  play.best(a, 'solo', 800);
+  await ok(a.C.sync());
+  await ok(b.C.sync());
+  for (let i = 0; i < 3; i++) play.game(b, { win: false, ch: 2 });
+  for (const x of [b, a]) await ok(x.C.sync());
+  // 서버를 새로 시작해 저장이 없다(계정은 그대로)
+  Object.assign(s, { rev: 0, save: null, version: null });
+  play.game(b, { win: true, ch: 2 }); // 그 사이에도 논다
+  for (const x of [a, b, a]) await ok(x.C.sync());
+  for (const x of [a, b]) {
+    const p = x.get('suika-prog');
+    assert.deepEqual([p.games, p.wins, p.losses, p.made[10]], [9, 6, 3, 5]);
+    assert.deepEqual(x.get('suika-rec')['토마토'].r, [1, 0, 0]);
+    assert.equal(x.get('suika-best').solo, 800);
+    assert.equal(x.get('fp-coop').stars, 1);
+    assert.equal(x.ls.getItem('suika-nick'), '귤');
+  }
+  // 새 기기도 전부 받는다
+  const c = phone(s.call);
+  await ok(c.C.sync());
+  assert.deepEqual([c.get('suika-prog').games, c.ls.getItem('suika-nick')], [9, '귤']);
+});
+test('서버가 며칠 전 사본으로 되돌아가도 기기에 있는 새 기록이 지지 않는다', async () => {
+  const s = memory(),
+    a = phone(s.call),
+    b = phone(s.call);
+  play.game(a, { win: true });
+  await ok(a.C.sync());
+  await ok(b.C.sync());
+  const old = plain({ rev: s.rev, save: s.save, version: s.version });
+  for (let i = 0; i < 6; i++) play.game(a, { win: true, merges: 7 });
+  play.best(a, 'solo', 1234);
+  play.game(b, { win: false });
+  for (const x of [a, b, a]) await ok(x.C.sync());
+  Object.assign(s, old);
+  await ok(b.C.sync()); // 기록이 적은 기기가 먼저 맞춰도
+  await ok(a.C.sync());
+  await ok(b.C.sync());
+  for (const x of [a, b]) {
+    const p = x.get('suika-prog');
+    assert.deepEqual([p.games, p.wins, p.losses, p.merges], [8, 7, 1, 62]);
+    assert.equal(x.get('suika-best').solo, 1234);
+  }
+});
+test('서버를 아예 새로 만들어 계정 번호가 바뀌어도, 합치기를 고르면 그대로 옮겨 간다', async () => {
+  const s = memory(),
+    a = phone(s.call);
+  for (let i = 0; i < 4; i++) play.game(a, { win: true });
+  play.star(a, 'm1');
+  await ok(a.C.sync());
+  const s2 = memory('FP-22222222');
+  Object.assign(s, { rev: 0, save: null, version: null, call: s.call });
+  const b = phone(s2.call, { init: Object.fromEntries(Object.keys(a.ls).map((k) => [k, a.ls.getItem(k)])) });
+  const first = await b.C.sync();
+  assert.equal(first.data.code, 'other_account'); // 멋대로 합치지 않고 묻는다
+  await ok(b.C.resolveAccount('merge'));
+  assert.deepEqual([b.get('suika-prog').games, b.get('fp-coop').stars], [4, 1]);
+  assert.ok(s2.save);
+});

@@ -15,12 +15,12 @@ const LG_GOALS = {
  *   twist 그 상대만의 규칙. event 내내 이어지는 판 이벤트, items 들고 오는 아이템, sp 필살 게이지가 차는 빠르기, fill 처음 게이지, guard 처음 막아 내는 시간(초)
  */
 const RIVALS = [
-  { ch: 6, name: '콩알 닌자', lv: [2.3, 300, 0, 0.85], goal: LG_GOALS.seed(30), hi: '살살 할게요. 따라와 봐요!', win: '꽤 하는데요? 다음 상대는 만만치 않아요.', lose: '아직은 내가 더 빨라요!' },
+  { ch: 6, name: '콩알 닌자', lv: [3, 300, 0, 0.85], goal: LG_GOALS.seed(30), hi: '살살 할게요. 따라와 봐요!', win: '꽤 하는데요? 다음 상대는 만만치 않아요.', lose: '아직은 내가 더 빨라요!' },
   { ch: 7, name: '새내기 셰프', lv: [2.2, 280, 0, 0.78], items: [5, 9], twist: '라운드마다 아이템 두 개를 들고 와요', goal: LG_GOALS.combo(5), hi: '오늘의 요리는 수박씨 볶음이에요.', win: '졌지만 맛있는 한 판이었어요.', lose: '간이 딱 맞았네요!' },
-  { ch: 3, name: '구름 요정', lv: [2.1, 240, 0, 0.7], event: 'small', twist: '내내 꼬마 과일만 나와요', goal: LG_GOALS.top(7), hi: '작은 것도 모이면 커진답니다.', win: '당신에게 행운이 따랐네요.', lose: '행운은 내 편이었어요.' },
+  { ch: 3, name: '구름 요정', lv: [1.9, 180, 0, 0.58], event: 'small', until: 60, twist: '처음 1분은 꼬마 과일만 나와요', goal: LG_GOALS.top(7), hi: '작은 것도 모이면 커진답니다.', win: '당신에게 행운이 따랐네요.', lose: '행운은 내 편이었어요.' },
   { ch: 1, name: '불꽃 귤', lv: [2, 200, 0, 0.6], sp: 1.3, twist: '필살기가 훨씬 빨리 차요', goal: LG_GOALS.seed(70), hi: '터질 준비 됐어요?', win: '으악, 내가 터져 버렸어요!', lose: '펑! 시원하죠?' },
   { ch: 2, name: '얼음성 기사', lv: [1.5, 70, 1, 0.24], event: 'slip', twist: '판이 내내 미끌미끌해요', goal: LG_GOALS.sp(5), hi: '이 방패를 넘을 수 있겠소?', win: '훌륭한 승부였소.', lose: '방패는 오늘도 튼튼하오.' },
-  { ch: 4, name: '숲속 마법사', lv: [1.45, 45, 1, 0.16], event: 'tilt', twist: '판이 이쪽저쪽으로 기울어요', goal: LG_GOALS.combo(6), hi: '세상을 살짝 기울여 볼까요?', win: '마법보다 센 솜씨군요.', lose: '수리수리 마수리!' },
+  { ch: 4, name: '숲속 마법사', lv: [1.6, 80, 1, 0.26], event: 'tilt', twist: '판이 이쪽저쪽으로 기울어요', goal: LG_GOALS.combo(6), hi: '세상을 살짝 기울여 볼까요?', win: '마법보다 센 솜씨군요.', lose: '수리수리 마수리!' },
   { ch: 5, name: '성문 대장', lv: [1.55, 50, 1, 0.16], guard: 12, twist: '라운드마다 처음 12초는 공격을 막아요', goal: LG_GOALS.top(8), hi: '여기서부터는 아무나 못 지나가요.', win: '통과! 챔피언이 기다려요.', lose: '돌아가서 더 연습하고 와요.' },
   { ch: 0, name: '챔피언 수박왕', lv: [1.5, 40, 1, 0.12], rule: 'chaos', fill: 50, twist: '환경이 계속 바뀌고, 필살기를 반쯤 채우고 시작해요', goal: LG_GOALS.top(9), hi: '드디어 왔군요. 기다렸어요!', win: '새 챔피언이 태어났어요!', lose: '왕관은 아직 내 거예요.' },
 ];
@@ -31,7 +31,14 @@ const lgNext = () => {
   const i = RIVALS.findIndex((_, i) => !lgHas(i, 'a'));
   return i < 0 ? RIVALS.length - 1 : i;
 };
-const lgLevel = (R) => [R.name, '', CHARS[R.ch].f, ...R.lv];
+/** 같은 상대에게 거듭 지면 상대도 조금씩 지쳐 느려진다. 진 횟수(0~4)를 이 기기에만 적어 두고, 이기거나 다른 상대에게 지면 잊는다 */
+const lgTired = (i) => {
+    const t = store.get('fp-lgtry', null);
+    return t?.i === i ? Math.max(0, Math.min(4, t.n | 0)) : 0;
+  },
+  LG_TIRED = 0.15, // 한 번 질 때마다 상대가 두는 간격이 늘어나는 비율
+  lgLevel = (R) => [R.name, '', CHARS[R.ch].f, R.lv[0] * (1 + LG_TIRED * lgTired(RIVALS.indexOf(R))), ...R.lv.slice(1)],
+  lgTiredText = (i) => ['', '상대도 조금 지쳤어요', '상대가 꽤 지쳤어요', '상대가 많이 지쳤어요', '상대가 아주 지쳤어요'][lgTired(i)];
 
 /* ---------- 리그 화면 ---------- */
 function openLeague(at = lgNext()) {
@@ -45,7 +52,7 @@ function openLeague(at = lgNext()) {
       on = i === at;
     return `<div class="${open ? '' : 'no'}${on ? ' now' : ''}" style="--c:${CHARS[R.ch].c}"><button data-g="${i}"${open ? '' : ' disabled'} aria-expanded="${on}"><canvas></canvas><span><small>${i === RIVALS.length - 1 ? '챔피언' : i + 1 + '번째'}</small><b>${open ? R.name : '???'}</b></span><em aria-label="별 ${lgStars(i)}개">${['a', 'b', 'c'].map((k) => `<i class="${lgHas(i, k) ? 'on' : ''}">${STAR}</i>`).join('')}</em></button>${
       on
-        ? `<div class="more"><p class="say"></p>${R.twist ? `<p class="tw"></p>` : ''}<ul>${[['a', '이기기'], ['b', '2 대 0으로 이기기'], ['c', R.goal[0]]].map(([k, t]) => `<li class="${lgHas(i, k) ? 'on' : ''}">${STAR}<span>${t}</span></li>`).join('')}</ul><button class="go" data-go="${i}">${lgHas(i, 'a') ? '다시 겨루기' : '도전하기'}</button></div>`
+        ? `<div class="more"><p class="say"></p>${R.twist ? `<p class="tw"></p>` : ''}${lgTired(i) ? `<p class="tw soft">${lgTiredText(i)}. 조금 더 천천히 둬요</p>` : ''}<ul>${[['a', '이기기'], ['b', '2 대 0으로 이기기'], ['c', R.goal[0]]].map(([k, t]) => `<li class="${lgHas(i, k) ? 'on' : ''}">${STAR}<span>${t}</span></li>`).join('')}</ul><button class="go" data-go="${i}">${lgHas(i, 'a') ? '다시 겨루기' : '도전하기'}</button></div>`
         : ''
     }</div>`;
   }).join('');
@@ -81,8 +88,9 @@ function startRival(i) {
   startGame('ai', { names: ['나', R.name], lv: lgLevel(R), rule: R.rule || 'pang', sub: 'league', lg: i, event: R.event });
 }
 /** 라운드가 시작될 때 그 상대만의 규칙을 건다(game.js의 startGame이 부른다) */
-function rivalTwist(op, i) {
+function rivalTwist(me, op, i) {
   const R = RIVALS[i];
+  if (R.until) me.evEnd = op.evEnd = R.until;
   if (R.items) op.items = [...op.items, ...R.items].slice(0, 3);
   if (R.sp) op.spRate = op.spRate.map((v) => v * R.sp);
   if (R.fill) op.sp = R.fill;
@@ -95,6 +103,7 @@ function endRival(w) {
     had = ['a', 'b', 'c'].map((k) => lgHas(i, k)),
     got = [w === 0, w === 0 && !series.wins[1], w === 0 && R.goal[1](mark)],
     was = leagueWins();
+  store.set('fp-lgtry', w ? { i, n: lgTired(i) + 1 } : null);
   ['a', 'b', 'c'].forEach((k, j) => got[j] && saveBest('lg' + i + k, 1));
   const now = had.map((v, j) => v || got[j]);
   $('eT').textContent = w ? '아쉽게 졌어요' : i === RIVALS.length - 1 ? '리그 챔피언이에요!' : `${R.name}에게 이겼어요!`;
@@ -102,6 +111,7 @@ function endRival(w) {
   $('eStars').hidden = false;
   $('eStars').innerHTML = now.map((v, j) => `<i class="${v ? 'on' : ''}${had[j] ? ' old' : ''}" style="--i:${j}">${STAR}</i>`).join('');
   $('eRec').hidden = false;
+  if (w) $('eS').textContent += ` ${lgTiredText(i)}.`;
   $('eRec').textContent = [['이기기', 0], ['2 대 0', 1], [R.goal[0], 2]].map(([t, j]) => `${now[j] ? '★' : '☆'} ${t}`).join('\u00a0\u00a0 ');
   game.lgWon = leagueWins() > was; // 새 상대가 열렸다
   checkAch();

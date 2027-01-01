@@ -292,7 +292,7 @@ function startGame(mode, o = {}) {
     // 팡팡 규칙은 첫 라운드부터 바로 배달해 볼 수 있게 하나씩 주고 시작한다
     if (b.skills) b.items = [10];
   }
-  if (o.sub === 'league') rivalTwist(op, o.lg);
+  if (o.sub === 'league') rivalTwist(me, op, o.lg);
   if (op && me.skills) for (const [p, q] of [[me, op], [op, me]]) p.onTx = (tx) => (sendSound(p, tx), p.handleAck(q.handleTx(tx)));
   else if (me.skills) me.onTx = (tx) => sendSound(me, tx); // 온라인은 online.js가 보낸다. 여기서는 소리만
   if (me.env) me.onEnv = (k) => k && (sfx('round'), k === 'volcano' && sfx('bomb', { vol: 0.5 }));
@@ -1390,4 +1390,5 @@ if (q && !resuming) {
 afterScreen(view);
 setTimeout(doLater, 120);
 window.gameReady = true; // 여기까지 왔으면 게임은 할 수 있다. 중간에 작은 오류가 있었더라도 화면을 막지 않는다(index.html의 check)
+setTimeout(() => !q && !resuming && offerDay(), 1600);
 if (window.safeBoot) toast('꾸미기와 설정을 기본으로 놓고 켰어요', '지난번에 켜지다 멈춰서 그랬어요. 기록은 그대로예요', 2);

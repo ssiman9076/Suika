@@ -22,6 +22,35 @@ const festLeft = (ms = Date.now()) => ((weekNo(ms) + 1) * 7 - 3) * 864e5 - 9 * 3
 const festStars = (fest, score) => fest.star.filter((s) => score >= s).length;
 /** 여덟 축제에서 모은 별의 합(0~24). 업적과 경험치가 이 값을 쓴다 */
 const festTotal = () => FESTS.reduce((n, f) => n + festStars(f, getBest('fest-' + f.id)), 0);
+/* ---------- 특별한 날 ---------- */
+// 설날과 추석은 해마다 바뀐다. 음력 달력으로 계산해 적어 두었다(2027, 2028년은 공식 달력과 맞는지 확인함)
+const LUNAR_DAYS = { 2027: ['02-07', '09-15'], 2028: ['01-27', '10-03'], 2029: ['02-13', '09-22'], 2030: ['02-03', '09-12'], 2031: ['01-23', '10-01'], 2032: ['02-11', '09-19'], 2033: ['01-31', '09-08'], 2034: ['02-19', '09-27'], 2035: ['02-08', '09-16'], 2036: ['01-28', '10-04'] };
+const SPECIAL_DAYS = [
+  { id: 'new', d: '01-01', name: '새해', hi: '새해 복 많이 받으세요!', f: 4, c: '#f0762e' },
+  { id: 'seol', l: 0, name: '설날', hi: '떡국 한 그릇 드셨나요?', f: 7, c: '#d8455f' },
+  { id: 'love', d: '02-14', name: '밸런타인데이', hi: '달콤한 하루 보내세요!', f: 2, c: '#f0567a' },
+  { id: 'kid', d: '05-05', name: '어린이날', hi: '오늘은 마음껏 놀아요!', f: 0, c: '#4f7fe8' },
+  { id: 'melon', d: '08-03', name: '수박의 날', hi: '오늘의 주인공은 수박이에요!', f: 10, c: '#22a45d' },
+  { id: 'moon', l: 1, name: '추석', hi: '보름달을 보며 소원을 빌어요!', f: 8, c: '#4a4fa8' },
+  { id: 'boo', d: '10-31', name: '핼러윈', hi: '사탕 안 주면 씨앗을 던질 거예요!', f: 5, c: '#7a3fb0' },
+  { id: 'xmas', d: '12-25', name: '크리스마스', hi: '메리 크리스마스!', f: 1, c: '#1f8a4c' },
+];
+const DAY_GIFT = 50; // 특별한 날 선물로 받는 경험치
+/** 지금 받을 수 있는 특별한 날 { ...날, year }. 그날부터 사흘 동안 받을 수 있다. 내 기기의 날짜를 쓴다 */
+function specialDay(now = new Date()) {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  for (const y of [now.getFullYear(), now.getFullYear() - 1])
+    for (const q of SPECIAL_DAYS) {
+      const k = q.d || LUNAR_DAYS[y]?.[q.l];
+      if (!k) continue;
+      const gap = Math.round((at - new Date(y, +k.slice(0, 2) - 1, +k.slice(3)).getTime()) / 864e5);
+      if (gap >= 0 && gap < 3) return { ...q, year: y, gap };
+    }
+  return null;
+}
+/** 받은 표시. suika-best에 'd-seol-2027'처럼 1로 남아 기기를 바꿔도 두 번 받지 않는다 */
+const dayMark = (q) => `d-${q.id}-${q.year}`;
+const dayGifts = () => Object.keys(store.get('suika-best', {})).filter((k) => /^d-[a-z]+-\d{4}$/.test(k));
 /** 과일 마을 리그(league.js)에서 이긴 상대 수와 별. 업적과 경험치가 켜질 때 바로 쓰므로 먼저 읽는 이 파일에 둔다 */
 const LG_SIZE = 8,
   leagueWins = () => Array.from({ length: LG_SIZE }, (_, i) => +!!getBest(`lg${i}a`)).reduce((a, b) => a + b, 0),

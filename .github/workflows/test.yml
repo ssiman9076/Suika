@@ -26,7 +26,7 @@ jobs:
       matrix:
         set:
           - boot upgrade keep rescue install
-          - relay net login friends
+          - relay quick league net login friends
           - ui sizes
           - pang party lab
           - coop five resume

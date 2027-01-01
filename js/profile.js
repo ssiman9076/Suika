@@ -29,7 +29,7 @@ const faceFruit = () => {
 const levelAt = (l) => 50 * (l - 1) * (l - 1) + 30 * (l - 1);
 /** 레벨은 실제 기록에서 바로 계산한다: 따로 쌓지 않으므로 두 번 받을 수 없다 */
 function levelNow() {
-  const xp = prog.games * 10 + prog.wins * 15 + Math.floor(prog.merges / 40) + Object.keys(prog.ach).length * 20 + Object.keys(dexNow().lab).length * 60 + growth().stars * 30 + Math.max(0, prog.qd | 0) * 20 + (festTotal() + leagueStars()) * 25,
+  const xp = prog.games * 10 + prog.wins * 15 + Math.floor(prog.merges / 40) + Object.keys(prog.ach).length * 20 + Object.keys(dexNow().lab).length * 60 + growth().stars * 30 + Math.max(0, prog.qd | 0) * 20 + (festTotal() + leagueStars()) * 25 + dayGifts().length * DAY_GIFT,
     at = levelAt;
   let l = 1;
   while (l < 99 && xp >= at(l + 1)) l++;

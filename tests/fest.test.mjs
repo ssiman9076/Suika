@@ -9,7 +9,7 @@ const box = (best = {}) => {
   const ctx = vm.createContext({ Matter: createRequire(import.meta.url)('matter-js'), Math: Object.create(Math, Object.getOwnPropertyDescriptors(Math)), JSON, console, Date, setTimeout: () => 0, navigator: {}, matchMedia: () => ({ matches: true }), document: { getElementById: () => ({}) }, localStorage: { getItem: () => null }, addEventListener() {}, sfx() {}, mergeSound() {}, popSound() {}, tone() {}, getBest: (k) => best[k] || 0 });
   ctx.globalThis = ctx;
   vm.runInContext(['core', 'board', 'rules', 'coop-rules', 'fest-rules'].map(read).join('\n'), ctx);
-  return vm.runInContext('({ Board, FESTS, FEST_TIME, festNow, festLeft, festStars, festTotal, festOf, weekNo, SEED })', ctx);
+  return vm.runInContext('({ Board, FESTS, FEST_TIME, festNow, festLeft, festStars, festTotal, festOf, weekNo, SEED, specialDay, dayMark, SPECIAL_DAYS, LUNAR_DAYS })', ctx);
 };
 const G = box(),
   kst = (s) => Date.parse(s + '+09:00'),
@@ -82,4 +82,23 @@ test('축제 규칙: 달나라는 천천히, 흔들배는 기울고, 씨앗은 �
   assert.ok(s1 > s0 && Number.isInteger(s1));
   assert.ok(Math.abs(c1 - c0 * 2) < 1e-9);
   assert.equal(g2, g0 * 2);
+});
+
+test('특별한 날: 그날부터 사흘, 설날과 추석은 해마다 다르고, 표시는 해마다 따로 남는다', () => {
+  const day = (y, m, d) => G.specialDay(new Date(y, m - 1, d, 15));
+  assert.equal(day(2027, 1, 1).id, 'new');
+  assert.equal(day(2027, 1, 3).gap, 2);
+  assert.equal(day(2027, 1, 4), null);
+  assert.equal(day(2026, 12, 31), null);
+  assert.equal(day(2027, 2, 7).id, 'seol');
+  assert.equal(day(2027, 2, 6), null, '중국 춘절이 아니라 한국 설날');
+  assert.equal(day(2028, 1, 27).id, 'seol');
+  assert.equal(day(2027, 9, 15).id, 'moon');
+  assert.equal(day(2028, 10, 4).id, 'moon');
+  assert.equal(day(2027, 12, 26).id, 'xmas');
+  assert.equal(day(2050, 2, 7), null, '표에 없는 해는 조용히 넘어간다');
+  assert.equal(G.dayMark(day(2027, 1, 2)), 'd-new-2027');
+  assert.equal(new Set(G.SPECIAL_DAYS.map((q) => q.id)).size, 8);
+  for (const q of G.SPECIAL_DAYS) assert.match('d-' + q.id + '-2027', /^d-[a-z]+-\d{4}$/);
+  for (const [y, [a, b]] of Object.entries(G.LUNAR_DAYS)) assert.ok(a >= '01-20' && a <= '02-21' && b >= '09-07' && b <= '10-09', y);
 });

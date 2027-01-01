@@ -749,6 +749,10 @@ class Board {
     this.blind -= dt;
     if (!this.frozen && !this.dead && this.event) {
       this.evT += dt;
+      if (this.evEnd > 0 && (this.evEnd -= dt) <= 0) {
+        this.event = null;
+        this.say('이제 큰 과일도 나와요!');
+      }
       if (this.event === 'rain' && this.evT >= 12) {
         this.evT = 0;
         for (let i = 0; i < 3; i++) {
