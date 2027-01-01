@@ -11,6 +11,33 @@ const FEST_GIFTS = [
   { need: 24, name: '칭호 ‘축제의 왕’', l: 10 },
 ];
 const festBest = (id) => getBest('fest-' + id);
+/* ---------- 친구와 견주는 축제 점수 ---------- */
+// 서버 없이, 방에서 만나거나 도전장을 받을 때 서로의 최고 점수를 주고받아 이 기기에만 적어 둔다: fp-festpals { 닉네임: [적은 때, [여덟 축제 점수]] }
+/** 방에 들어갈 때 보내는 내 점수표. 아직 없으면 보내지 않는다 */
+const festCard = () => {
+  const v = FESTS.map((f) => festBest(f.id));
+  return v.some(Boolean) ? v : undefined;
+};
+const festPals = () => {
+  const v = store.get('fp-festpals', {});
+  return v && typeof v === 'object' ? Object.entries(v).filter(([, e]) => Array.isArray(e?.[1])) : [];
+};
+/** 친구의 점수표를 적어 둔다. 바뀐 것이 없으면 쓰지 않는다 */
+function festMeet(nick, list) {
+  if (!nick || nick === myNick() || !Array.isArray(list)) return;
+  const all = new Map(festPals()),
+    old = all.get(nick)?.[1] || [],
+    now = FESTS.map((_, i) => Math.max(old[i] | 0, Math.min(99999, list[i] | 0)));
+  if (now.every((v, i) => v === (old[i] | 0))) return;
+  all.set(nick, [Date.now(), now]);
+  store.set('fp-festpals', Object.fromEntries([...all].sort((a, b) => b[1][0] - a[1][0]).slice(0, 20)));
+}
+/** 이 축제에 점수가 있는 친구 [닉네임, 점수], 높은 순 */
+const festRank = (F) =>
+  festPals()
+    .map(([n, v]) => [n, v[1][FESTS.indexOf(F)] | 0])
+    .filter((r) => r[1] > 0)
+    .sort((a, b) => b[1] - a[1]);
 const startFest = () => startGame('solo', { names: ['나', '다음 별'], sub: 'fest', fest: festNow().id, limit: FEST_TIME });
 
 /* ---------- 그림 ---------- */
@@ -376,10 +403,22 @@ function openFest() {
   $('fsRule').textContent = F.rule;
   $('fsGoal').innerHTML = F.star.map((s, i) => `<div class="${i < n ? 'on' : ''}">${STAR}<b class="num">${s.toLocaleString()}점</b></div>`).join('');
   $('fsBest').textContent = best ? `내 최고 ${best.toLocaleString()}점${n < 3 ? ` · 다음 별까지 ${(F.star[n] - best).toLocaleString()}점` : ' · 별을 모두 모았어요!'}` : '3분 동안 점수를 내면 별을 받아요';
+  const pals = festRank(F),
+    rows = [...pals, ...(best ? [[myNick(), best, 1]] : [])].sort((a, b) => b[1] - a[1] || (b[2] | 0) - (a[2] | 0));
+  $('fsPals').innerHTML = pals.length ? rows.map(() => '<li><i></i><b></b><span class="num"></span></li>').join('') : '<li class="none"></li>';
+  if (!pals.length) $('fsPals').firstChild.textContent = '친구와 방에서 만나거나 도전장을 받으면 서로의 점수를 여기서 견줘요.';
+  else
+    [...$('fsPals').children].forEach((e, i) => {
+      const [n, v, mine] = rows[i];
+      e.className = mine ? 'me' : '';
+      e.children[0].textContent = rows.findIndex((r) => r[1] === v) + 1;
+      e.children[1].textContent = mine ? `${n} (나)` : n;
+      e.children[2].textContent = v.toLocaleString() + '점';
+    });
   $('fsSum').textContent = `별 ${sum} / ${FESTS.length * 3}`;
   $('fsBook').innerHTML = FESTS.map((f) => {
     const k = festStars(f, festBest(f.id));
-    return `<div class="${f === F ? 'now' : ''}${k ? '' : ' no'}"><canvas></canvas><b>${f.name}</b><small aria-label="별 ${k}개">${[0, 1, 2].map((i) => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</small></div>`;
+    return `<div class="${f === F ? 'now' : ''}${k ? '' : ' no'}"><canvas></canvas><b>${f.name}</b><small role="img" aria-label="별 ${k}개">${[0, 1, 2].map((i) => `<i class="${i < k ? 'on' : ''}">${STAR}</i>`).join('')}</small></div>`;
   }).join('');
   [...$('fsBook').children].forEach((e, i) => drawStamp(e.firstChild, FESTS[i], festStars(FESTS[i], festBest(FESTS[i].id))));
   const got = dayGifts();
@@ -413,13 +452,24 @@ function drawFestBar() {
   if (el.hidden) {
     el.hidden = false;
     el.style.setProperty('--c', F.c);
+    g.pals = festRank(F).filter((r) => r[1] > score);
     el.innerHTML = '<u><s></s></u>' + F.star.map((s) => `<i style="left:${(s / F.star[2]) * 100}%">${STAR}</i>`).join('');
     g.starN = 0;
     store.set('fp-fest', weekNo());
   }
   el.querySelector('s').style.width = Math.min(100, (score / F.star[2]) * 100) + '%';
-  setText('gn1', n < 3 ? '다음 별' : '내 최고');
-  countUp('s1', n < 3 ? F.star[n] : Math.max(festBest(F.id), score));
+  // 다음 목표: 다음 별과 나보다 높은 친구 가운데 더 가까운 것
+  while (g.pals.length && score > g.pals.at(-1)[1]) {
+    const [n] = g.pals.pop();
+    g.me.label(g.me.W / 2, g.me.line + 110, `${n} 앞질렀어요!`);
+    sfx('special', { vol: 0.5 });
+    react(0, 7, 1200);
+  }
+  const pal = g.pals.at(-1),
+    star = n < 3 ? F.star[n] : Math.max(festBest(F.id), score),
+    chase = pal && (n >= 3 || pal[1] < star);
+  setText('gn1', chase ? pal[0] : n < 3 ? '다음 별' : '내 최고');
+  countUp('s1', chase ? pal[1] : star);
   if (g.me.fest === 'boat') $('c1').style.rotate = reducedMotion.matches ? '' : ((g.me.sway || 0) * 1.6).toFixed(2) + 'deg';
   if (n <= g.starN) return;
   for (let i = g.starN; i < n; i++) el.querySelectorAll('i')[i].className = 'on';
@@ -441,6 +491,12 @@ function endFest(score, old) {
   $('eStars').hidden = false;
   $('eStars').innerHTML = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">${STAR}</i>`).join('');
   $('eC').hidden = true;
+  const pals = festRank(F),
+    up = pals.filter((r) => r[1] > score);
+  if (pals.length) {
+    $('eRec').hidden = false;
+    $('eRec').textContent = `친구들 사이에서 ${up.length + 1}등${up.length ? ` · ${up.at(-1)[0]}까지 ${(up.at(-1)[1] - score + 1).toLocaleString()}점` : `, ${pals[0][0]}보다 ${(score - pals[0][1]).toLocaleString()}점 높아요`}`;
+  }
   for (let i = 0; i < n; i++) setTimeout(() => sfx('bell', { rate: 2 ** ([0, 4, 7][i] / 12), vary: false }), 1250 + i * 320);
   return n;
 }

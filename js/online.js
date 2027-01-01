@@ -674,7 +674,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), fs: match.quick ? undefined : festCard(), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -822,6 +822,7 @@ function joinRoom(id) {
     mk: rankOf(myChar),
     fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
     bs: getBest('solo'),
+    fs: match.quick ? undefined : festCard(),
     to: id,
     ch: myChar,
     rdy: false,
@@ -936,8 +937,13 @@ function waitDraw(msg) {
   card.hidden = !e;
   if (e) friendCard(card, `${seats[1].n}님과`, e);
   const his = friends === 1 && findPeer(host ? match.guests[0] : match.to)?.presence.bs | 0;
-  $('bests').hidden = !his;
-  if (his) $('bests').textContent = `혼자 하기 최고 기록 · 나 ${getBest('solo')}점, ${seats[1].n} ${his}점`;
+  // 이번 주 축제 점수가 있으면 그것을, 없으면 혼자 하기 최고 기록을 견준다
+  if (!match.quick) for (const p of host ? match.guests : [match.to]) festMeet(nickOf(findPeer(p)), findPeer(p)?.presence.fs);
+  const F = festNow(),
+    pal = friends === 1 && !match.quick && festRank(F).find((r) => r[0] === seats[1].n);
+  $('bests').hidden = !his && !pal;
+  if (pal) $('bests').textContent = `이번 주 ${F.name} · 나 ${festBest(F.id)}점, ${pal[0]} ${pal[1]}점`;
+  else if (his) $('bests').textContent = `혼자 하기 최고 기록 · 나 ${getBest('solo')}점, ${seats[1].n} ${his}점`;
   drawWaitPals(seats);
 }
 /** 이 방에서 할 게임. 친구는 방장이 고른 것을 따른다 */

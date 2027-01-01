@@ -104,6 +104,7 @@ async function sendDare(b) {
 function askDare(k) {
   const d = DARE.parse(k);
   if (!d) return;
+  if (d.m.startsWith('fest-')) festMeet(d.n, FESTS.map((f) => (f.id === d.m.slice(5) ? d.p : 0))); // 친구들과 견주기에도 적어 둔다
   const mine = store.get('fp-dare-sent', {})[d.s]?.p,
     p = d.p.toLocaleString(),
     e = document.createElement('div'),

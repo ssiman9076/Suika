@@ -31,14 +31,16 @@ const lgNext = () => {
   const i = RIVALS.findIndex((_, i) => !lgHas(i, 'a'));
   return i < 0 ? RIVALS.length - 1 : i;
 };
-/** 같은 상대에게 거듭 지면 상대도 조금씩 지쳐 느려진다. 진 횟수(0~4)를 이 기기에만 적어 두고, 이기거나 다른 상대에게 지면 잊는다 */
-const lgTired = (i) => {
+/**
+ * 같은 상대에게 거듭 지면 과일 친구들이 응원하러 온다: 진 횟수(0~4)만큼 줄이 내 쪽으로 당겨진 채 라운드를 시작한다.
+ * 이 기기에만 적어 두고, 이기거나 다른 상대에게 지면 잊는다. 상대를 느리게 하거나 처음에 공격을 막아 주는 것은 재 보니 도움이 되지 않았다(docs/BALANCE_REPORT.md)
+ */
+const LG_CHEER = 60, // 진 경기 하나에 미리 받는 점수
+  lgLost = (i) => {
     const t = store.get('fp-lgtry', null);
     return t?.i === i ? Math.max(0, Math.min(4, t.n | 0)) : 0;
   },
-  LG_TIRED = 0.15, // 한 번 질 때마다 상대가 두는 간격이 늘어나는 비율
-  lgLevel = (R) => [R.name, '', CHARS[R.ch].f, R.lv[0] * (1 + LG_TIRED * lgTired(RIVALS.indexOf(R))), ...R.lv.slice(1)],
-  lgTiredText = (i) => ['', '상대도 조금 지쳤어요', '상대가 꽤 지쳤어요', '상대가 많이 지쳤어요', '상대가 아주 지쳤어요'][lgTired(i)];
+  lgLevel = (R) => [R.name, '', CHARS[R.ch].f, ...R.lv];
 
 /* ---------- 리그 화면 ---------- */
 function openLeague(at = lgNext()) {
@@ -50,9 +52,9 @@ function openLeague(at = lgNext()) {
   $('lgList').innerHTML = RIVALS.map((R, i) => {
     const open = i <= now,
       on = i === at;
-    return `<div class="${open ? '' : 'no'}${on ? ' now' : ''}" style="--c:${CHARS[R.ch].c}"><button data-g="${i}"${open ? '' : ' disabled'} aria-expanded="${on}"><canvas></canvas><span><small>${i === RIVALS.length - 1 ? '챔피언' : i + 1 + '번째'}</small><b>${open ? R.name : '???'}</b></span><em aria-label="별 ${lgStars(i)}개">${['a', 'b', 'c'].map((k) => `<i class="${lgHas(i, k) ? 'on' : ''}">${STAR}</i>`).join('')}</em></button>${
+    return `<div class="${open ? '' : 'no'}${on ? ' now' : ''}" style="--c:${CHARS[R.ch].c}"><button data-g="${i}"${open ? '' : ' disabled'} aria-expanded="${on}"><canvas></canvas><span><small>${i === RIVALS.length - 1 ? '챔피언' : i + 1 + '번째'}</small><b>${open ? R.name : '???'}</b></span><em role="img" aria-label="별 ${lgStars(i)}개">${['a', 'b', 'c'].map((k) => `<i class="${lgHas(i, k) ? 'on' : ''}">${STAR}</i>`).join('')}</em></button>${
       on
-        ? `<div class="more"><p class="say"></p>${R.twist ? `<p class="tw"></p>` : ''}${lgTired(i) ? `<p class="tw soft">${lgTiredText(i)}. 조금 더 천천히 둬요</p>` : ''}<ul>${[['a', '이기기'], ['b', '2 대 0으로 이기기'], ['c', R.goal[0]]].map(([k, t]) => `<li class="${lgHas(i, k) ? 'on' : ''}">${STAR}<span>${t}</span></li>`).join('')}</ul><button class="go" data-go="${i}">${lgHas(i, 'a') ? '다시 겨루기' : '도전하기'}</button></div>`
+        ? `<div class="more"><p class="say"></p>${R.twist ? `<p class="tw"></p>` : ''}${lgLost(i) ? `<p class="tw soft">친구들이 응원해요! 줄을 ${LG_CHEER * lgLost(i)}점 당겨 놓고 시작해요</p>` : ''}<ul>${[['a', '이기기'], ['b', '2 대 0으로 이기기'], ['c', R.goal[0]]].map(([k, t]) => `<li class="${lgHas(i, k) ? 'on' : ''}">${STAR}<span>${t}</span></li>`).join('')}</ul><button class="go" data-go="${i}">${lgHas(i, 'a') ? '다시 겨루기' : '도전하기'}</button></div>`
         : ''
     }</div>`;
   }).join('');
@@ -60,7 +62,7 @@ function openLeague(at = lgNext()) {
     const R = RIVALS[i];
     drawChar(e.querySelector('canvas'), R.ch, i <= now ? (lgHas(i, 'a') ? 0 : 1) : 0);
     const s = e.querySelector('.say'),
-      t = e.querySelector('.tw');
+      t = e.querySelector('.tw:not(.soft)');
     if (s) s.textContent = `“${R.hi}”`;
     if (t) t.textContent = R.twist;
   });
@@ -90,6 +92,7 @@ function startRival(i) {
 /** 라운드가 시작될 때 그 상대만의 규칙을 건다(game.js의 startGame이 부른다) */
 function rivalTwist(me, op, i) {
   const R = RIVALS[i];
+  me.score = LG_CHEER * lgLost(i);
   if (R.until) me.evEnd = op.evEnd = R.until;
   if (R.items) op.items = [...op.items, ...R.items].slice(0, 3);
   if (R.sp) op.spRate = op.spRate.map((v) => v * R.sp);
@@ -103,7 +106,7 @@ function endRival(w) {
     had = ['a', 'b', 'c'].map((k) => lgHas(i, k)),
     got = [w === 0, w === 0 && !series.wins[1], w === 0 && R.goal[1](mark)],
     was = leagueWins();
-  store.set('fp-lgtry', w ? { i, n: lgTired(i) + 1 } : null);
+  store.set('fp-lgtry', w ? { i, n: lgLost(i) + 1 } : null);
   ['a', 'b', 'c'].forEach((k, j) => got[j] && saveBest('lg' + i + k, 1));
   const now = had.map((v, j) => v || got[j]);
   $('eT').textContent = w ? '아쉽게 졌어요' : i === RIVALS.length - 1 ? '리그 챔피언이에요!' : `${R.name}에게 이겼어요!`;
@@ -111,7 +114,7 @@ function endRival(w) {
   $('eStars').hidden = false;
   $('eStars').innerHTML = now.map((v, j) => `<i class="${v ? 'on' : ''}${had[j] ? ' old' : ''}" style="--i:${j}">${STAR}</i>`).join('');
   $('eRec').hidden = false;
-  if (w) $('eS').textContent += ` ${lgTiredText(i)}.`;
+  if (w) $('eS').textContent += ' 다음에는 친구들이 응원해 줄게요.';
   $('eRec').textContent = [['이기기', 0], ['2 대 0', 1], [R.goal[0], 2]].map(([t, j]) => `${now[j] ? '★' : '☆'} ${t}`).join('\u00a0\u00a0 ');
   game.lgWon = leagueWins() > was; // 새 상대가 열렸다
   checkAch();

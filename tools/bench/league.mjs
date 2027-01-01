@@ -1,5 +1,5 @@
 // 과일 마을 리그의 상대 맞추기: 사람처럼 두는 세 단계가 상대마다 한 라운드를 이기는 비율을 잰다. 3판 2선승 승률은 거기서 계산한다.
-// 실행: OUT=결과.jsonl SEEDS=1-40 [ONLY=0,3] [TIRED=2] node tools/bench/league.mjs ; 표로 보기: node tools/bench/league.mjs 결과.jsonl
+// 실행: OUT=결과.jsonl SEEDS=1-40 [ONLY=0,3] [LOST=2] node tools/bench/league.mjs ; 표로 보기: node tools/bench/league.mjs 결과.jsonl
 import fs from 'node:fs';
 import { loadFast, seedRandom } from './sim.mjs';
 /** 사람을 재서 정한 값이 아니라 어림한 값이다. [두는 간격, 실수, 똑똑함, 엉뚱하게 놓을 확률] */
@@ -12,7 +12,7 @@ function round(i, who, ch, seed) {
   seedRandom(seed * 7919 + 13 + i * 31);
   const { Board, AI_STYLE, aiPickItem, aiUseSkill, aiWantsSpecial, aiAim, boardFill, BALANCE } = G, R = RIVALS[i], rule = R.rule || 'pang',
     P = [ch, R.ch].map((c, k) => new Board(360, 520, seed, { ch: c, rule, envSeed: seed, side: k ? 'b' : 'a', round: 1, event: rule === 'chaos' ? null : R.event || null })),
-    lv = [['', '', 0, ...WHO[who]], ['', '', 0, R.lv[0] * (1 + 0.15 * (process.env.TIRED || 0)), ...R.lv.slice(1)]], T = [1, 1]; // TIRED: 같은 상대에게 진 횟수(league.js의 LG_TIRED)
+    lv = [['', '', 0, ...WHO[who]], ['', '', 0, ...R.lv]], T = [1, 1];
   P.forEach((p, k) => {
     const o = P[1 - k];
     p.onAtk = (n) => o.recv(n);
@@ -21,6 +21,7 @@ function round(i, who, ch, seed) {
     if (p.skills) p.items = [10];
   });
   const op = P[1];
+  P[0].score = 60 * (process.env.LOST || 0); // LOST: 같은 상대에게 진 횟수. 응원으로 줄이 당겨진 채 시작한다(league.js의 LG_CHEER)
   if (R.until) for (const p of P) p.evEnd = R.until;
   if (R.items) op.items = [...op.items, ...R.items].slice(0, 3);
   if (R.sp) op.spRate = op.spRate.map((v) => v * R.sp);
