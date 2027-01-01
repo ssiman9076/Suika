@@ -80,7 +80,10 @@ def lobby(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');l=A.inner_text('#link');B=E.page(h=844);C=E.page(h=844)
     for P in(B,C):P.goto(l);P.wait_for_selector('#wRdy:visible',timeout=25000)
     A.reload();A.wait_for_function("match.guests?.length==2&&view=='wait'",timeout=25000);ck('대기실: 방장이 새로고침해도 방 유지',True)
-    A.click('#wBack');B.wait_for_function("match.host",timeout=15000);C.wait_for_function("match.in&&!match.gone&&findPeer(match.to)?.presence.gen==1",timeout=25000);C.click('#wRdy');B.wait_for_selector('#wGo:enabled',timeout=9000);B.click('#wGo');ok(B);ok(C);ck('대기실: 방장이 나가면 친구가 방장이 되어 시작할 수 있음',True)
+    # 방장이 새로고침한 뒤에는 먼저 돌아온 친구가 다음 차례다. 둘 가운데 누가 이어받아도 맞다
+    A.click('#wBack');t=time.time()
+    while time.time()-t<20 and not(B.evaluate("match.host") or C.evaluate("match.host")):B.wait_for_timeout(200)
+    H,G=(C,B) if C.evaluate("match.host") else (B,C);G.wait_for_function("match.in&&!match.gone&&!match.host&&findPeer(match.to)?.presence.gen==1",timeout=25000);G.click('#wRdy');H.wait_for_selector('#wGo:enabled',timeout=9000);H.click('#wGo');ok(H);ok(G);ck('대기실: 방장이 나가면 친구가 방장이 되어 시작할 수 있음',True)
 @test
 def tabs(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
