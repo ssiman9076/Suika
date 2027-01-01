@@ -1662,3 +1662,4 @@ body.quick #wait>*:not(#qkBox){display:none!important}
 .fspals i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--soft);font:400 16px/28px Jua,Pretendard,sans-serif;text-align:center}
 .fspals li:first-child i{background:#ffc62e;color:#4a2f00}.fspals b{flex:1;min-width:0;font-size:16px;overflow-wrap:anywhere}.fspals .me{background:var(--soft);margin:0 -8px;padding:0 8px;border-radius:14px;border-color:transparent}.fspals .me+li{border-color:transparent}
 .fspals .none{color:var(--sub);font-size:15px;line-height:1.45;padding:8px 0}
+.clap.last{top:64%}

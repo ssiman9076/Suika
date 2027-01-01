@@ -18,13 +18,14 @@ function drawMissions(el) {
   const rec = growth().rec || {},
     lv = COOP_LEVELS.find((v) => v.id === coopLevel),
     done = (m) => COOP_LEVELS.reduce((n, v) => n + (rec[m + '|' + v.id] | 0), 0),
+    left = (m) => rec[`${m}|${coopLevel}|t`] | 0, // 고른 난이도에서 가장 많이 남긴 시간(초)
     W = weekMission(),
     WM = missionOf(W.mission),
     got = weekDone(W.week);
   el.innerHTML =
     `<button class="wk" data-wk aria-pressed="${coopMission === W.mission && coopLevel === W.level}"><canvas></canvas><span><small>이번 주 합동 미션</small><b>${WM.name} · ${COOP_LEVELS.find((v) => v.id === W.level).name}</b></span><em>${got ? '해냈어요 ✓' : `별 +${WEEK_STARS} 더`}</em></button>` +
     '<h2>미션 고르기</h2>' +
-    MISSIONS.map((m) => `<button data-mi="${m.id}" aria-pressed="${m.id === coopMission}"><canvas></canvas><span><b>${m.name}</b><small>${done(m.id) ? `${done(m.id)}번 성공` : m.desc}</small></span></button>`).join('') +
+    MISSIONS.map((m) => `<button data-mi="${m.id}" aria-pressed="${m.id === coopMission}"><canvas></canvas><span><b>${m.name}</b><small>${done(m.id) ? `${done(m.id)}번 성공${left(m.id) ? ` · 최고 ${formatTime(left(m.id))} 남김` : ''}` : m.desc}</small></span></button>`).join('') +
     `<h2>난이도</h2><div class="clv">${COOP_LEVELS.map((v) => `<button data-lv="${v.id}" aria-pressed="${v === lv}"><b>${v.name}</b><small>별 ${v.star}개</small></button>`).join('')}</div><p class="sub">${lv.desc}${rec.top > 0 ? ` · 함께 만든 가장 큰 과일: ${FRUITS[Math.min(10, rec.top | 0)][0]}` : ''}</p>`;
   el.querySelectorAll('canvas').forEach((c, i) => drawIcon(c, i ? MISSIONS[i - 1].f : WM.f, { m: 1 }));
 }
@@ -697,15 +698,16 @@ for (const i of [1, 2])
     if (b && !b.disabled && e.detail === 0) fivePress(game?.net === 'online' ? game.co.my : +b.dataset.w); // 키보드
   });
 /** 두 손이 날아와 마주친다 */
-function clapScene(best) {
+/** say를 주면 미션을 이룬 마지막 하이파이브 */
+function clapScene(best, say) {
   const g = game,
     e = document.createElement('div');
-  e.className = 'clap' + (best ? ' best' : '');
+  e.className = 'clap' + (best ? ' best' : '') + (say ? ' last' : '');
   e.innerHTML = '<i></i><canvas></canvas><canvas></canvas><b></b>';
   $(g.two ? 'game' : 'a1').append(e);
   drawHand(e.children[1], CHARS[series.chars[0]].c);
   drawHand(e.children[2], CHARS[series.chars[1]].c, true);
-  e.lastChild.textContent = best ? '딱 맞았어요!' : '짝! 쑥쑥 자라요';
+  e.lastChild.textContent = say || (best ? '딱 맞았어요!' : '짝! 쑥쑥 자라요');
   setTimeout(() => sfx('clap', { vary: false }), 130);
   setTimeout(() => sfx('coop', { vol: 0.5 }), 260);
   buzz(best ? [0, 130, 40, 40, 60] : [0, 130, 40]);
@@ -757,7 +759,8 @@ function finishCoop(ph, why = '') {
   if (win && g.op) g.op.won = true;
   let open = null,
     got = 0,
-    weekly = 0;
+    weekly = 0,
+    quickest = false; // 가장 많은 시간을 남기고 성공했다
   // 함께 만든 가장 큰 과일은 성공하지 못한 판에서도 남긴다
   const topL = Math.max(g.me.topL, g.op ? g.op.topL : -1);
   if (ph !== 'void') {
@@ -769,7 +772,9 @@ function finishCoop(ph, why = '') {
     if (r.got) {
       const rec = (r.grow.rec ||= {}),
         k = c.mission.id + '|' + c.level;
+      quickest = rec[k] > 0 && Math.floor(c.time) > (rec[k + '|t'] | 0);
       rec[k] = (rec[k] | 0) + 1;
+      rec[k + '|t'] = Math.max(rec[k + '|t'] | 0, Math.floor(c.time));
       got = r.stars;
     }
     if (r.got) store.set('fp-coop', r.grow);
@@ -792,21 +797,28 @@ function finishCoop(ph, why = '') {
     const n = teamCount([boardCount(g.me), c.his || {}]);
     afterMatch({ opponent: fp, coop: true, key: 'C-' + c.id, mission: c.mission.id, success: win, score: n.s, melons: n.w });
   }
-  $('share').hidden = $('cer').hidden = $('tip').hidden = $('ranks').hidden = true;
+  $('share').hidden = $('tip').hidden = $('ranks').hidden = true;
   document.querySelector('#sheet .sc').hidden = true;
-  $('eC').hidden = false;
+  $('eC').hidden = true;
+  // 둘이 한 팀이므로 두 과일 친구가 나란히 기뻐하거나 아쉬워한다
+  $('cer').hidden = false;
+  series.chars.slice(0, 2).forEach((ch, i) => {
+    const e = $('cer').children[i];
+    e.className = win ? 'win' : 'stay';
+    drawChar(e, ch, win ? 7 : ph === 'void' ? 0 : 3);
+  });
   $('eT').textContent = win ? '함께 해냈어요!' : ph === 'void' ? '미션을 끝내지 못했어요' : '아쉬워요, 다시 해 볼까요?';
   $('eS').textContent =
-    why || (win ? `${c.mission.name} · ${c.set.name} 성공 · 남은 시간 ${formatTime(c.time)}${got ? ` · 별 +${got}` : ''}${weekly ? ` · 이번 주 미션 별 +${weekly}` : ''}` : `${c.mission.name} · ${Math.min(c.best, c.mission.goal)}/${c.mission.goal}${c.mission.unit}까지 했어요`);
+    why || (win ? `${c.mission.name} · ${c.set.name} 성공 · 남은 시간 ${formatTime(c.time)}${quickest ? '(새 기록!)' : ''}${got ? ` · 별 +${got}` : ''}${weekly ? ` · 이번 주 미션 별 +${weekly}` : ''}` : `${c.mission.name} · ${Math.min(c.best, c.mission.goal)}/${c.mission.goal}${c.mission.unit}까지 했어요`);
   const st = growth().stars;
   $('stats').innerHTML = [[`${g.net === 'online' || g.op ? teamCount([boardCount(g.me), g.op ? boardCount(g.op) : c.his || {}]).s : g.me.score}점`, '함께 낸 점수'], c.fives && c.mission.id !== 'combo' ? [`${c.fives}번`, '하이파이브'] : [`${g.me.maxCombo || '-'}`, '최대 콤보'], [`${st}개`, '모은 별']].map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
   jingle(win ? (open ? 'record' : 'win') : ph === 'void' ? 'draw' : 'lose');
   drawRematch(g.net);
+  if (win) setTimeout(() => game === g && $('end').hidden && clapScene(true, '우리가 해냈어요!'), 600);
   endScene(ph !== 'void' && (win ? '미션 성공!' : '아쉬워요'), win ? 'win' : 'lose', ph === 'void' ? 900 : 2000, () => {
     if (game !== g) return;
     $('end').hidden = false;
     if (win) confetti();
-    drawIcon($('eC'), win ? open?.art ?? topStage(st)?.art ?? 10 : 4, { m: win ? 1 : 3 });
     if (open) setTimeout(() => game === g && showFound({ art: open.art, name: open.name, tag: '함께 키운 수박', color: '#e07800', text: `별 ${open.need}개를 모아 처음 만났어요!` }), 700);
     $('again').focus();
   });

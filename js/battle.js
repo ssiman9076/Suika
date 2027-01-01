@@ -614,7 +614,11 @@ function drawGains() {
     { kind: 'theme', v: 'love', name: THEMES.love, id: 's3000' },
   ].filter((q) => q.ok || (typeof q.id === 'string' && prog.ach[q.id] && !mark.ach.has(q.id)));
   for (const q of gifts) if (!q.ok) q.why = `업적 ‘${ACH.find((x) => x[0] === q.id)[1]}’ 선물이에요`;
-  if (gifts.length && (game || mini)?.mode !== 'online' && game?.net !== 'online') setTimeout(() => !$('end').hidden && showGift(gifts), $('eStars').hidden ? 1500 : 2500);
+  if (gifts.length && (game || mini)?.mode !== 'online' && game?.net !== 'online') {
+    // 새로운 발견 카드가 떠 있으면 그것을 닫은 다음에 준다
+    const give = () => ($('end').hidden ? 0 : document.querySelector('.found') ? setTimeout(give, 300) : showGift(gifts));
+    setTimeout(give, $('eStars').hidden ? 1500 : 2500);
+  }
   $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && game.o?.sub !== 'league' && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
 }
 
