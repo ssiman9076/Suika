@@ -59,7 +59,7 @@ function drawProfile() {
   $('pfT').textContent = titleOf(L.l);
   $('pfX').style.width = ((L.xp - L.from) / (L.to - L.from)) * 100 + '%';
   $('pfId').textContent = me_ ? me_.publicId : '임시 프로필 · 이 기기에만 저장돼요';
-  $('pfNote').textContent = me_ ? 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요.' : '브라우저 기록을 지우거나 휴대폰을 바꾸면 기록이 사라져요. 아직 기록을 옮기거나 친구를 검색할 수는 없어요.';
+  $('pfNote').textContent = me_ ? 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요.' : '브라우저 기록을 지우거나 휴대폰을 바꾸면 기록이 사라져요. ' + (ACCOUNT.ready ? '아래에서 로그인하면 안전하게 보관돼요.' : '아직 기록을 옮기거나 친구를 검색할 수는 없어요.');
   $('pfFace').innerHTML = FRUITS.slice(0, 11).map((_, i) => `<button data-f="${i}" aria-pressed="${i === faceFruit()}" aria-label="${FRUITS[i][0]}"><canvas></canvas></button>`).join('');
   $('pfFace').querySelectorAll('canvas').forEach((c, i) => drawIcon(c, i));
   const rows = [['혼자 하기 최고', best ? best.toLocaleString() + '점' : '-'], ['대전', `${prog.wins}승 ${lost}패`], ['연승', prog.streak > 1 ? `${prog.streak}연승 중 · 최고 ${prog.bestStreak}` : prog.bestStreak ? `최고 ${prog.bestStreak}연승` : '-'], ['만든 수박', prog.made[10] + '개'], ['업적', `${ACH.filter((a) => prog.ach[a[0]]).length} / ${ACH.length}`], ['연구소 발견', `${Object.keys(dexNow().lab).length} / ${RECIPES.length}`], ['협동 별', growth().stars + '개']];
