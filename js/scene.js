@@ -19,6 +19,7 @@ const SCENE = {
   love: { sky: ['#ffb9cf', '#ffdbe2', '#fff3e4'], far: ['#f6cbd9', '#fbdde0'], hill: ['#ffdfe2', '#ffcbd4', '#ffb6c6'], grass: ['#ffc2cf', '#ee8fa8'], tree: ['#ffd5df', '#ff9ab3', '#e86a8e'], fruit: ['#ffffff', '#ffd6de'], fall: 'heart', dots: ['#ffffff', '#ff8fae', '#fff0b8'] },
 };
 SCENE.night = { ...SCENE.orchard, night: 1, fall: 'firefly' };
+SCENE.festa = { ...SCENE.orchard, night: 1, fall: 'firefly', festa: 1 }; // 이번 주 축제의 별로 열리는 밤 축제: 등불과 불꽃놀이
 const DARK_FALL = { pollen: 'firefly' },
   sceneOf = (th) => SCENE[th] || SCENE.orchard,
   /** 어두운 화면인지: 바탕색의 밝기로 안다 */
@@ -298,6 +299,33 @@ function paintNight(K, W, H, moon, tints = ['#25285c', '#454081', '#5a5695']) {
   K.stars(Math.round(W / 7), H * 0.46);
   if (moon) K.sun(...moon, true);
 }
+/** 줄에 매단 등불. y는 줄이 걸린 높이, z는 크기 */
+function paintLanterns(K, W, y, z) {
+  const { g, halo, disc } = K,
+    n = Math.max(5, Math.round(W / (62 * z))),
+    at = (t) => [W * t, y + Math.sin(t * Math.PI) * 34 * z];
+  g.strokeStyle = '#1b1c46';
+  g.lineWidth = 2 * z;
+  g.beginPath();
+  for (let i = 0; i <= 24; i++) g.lineTo(...at(i / 24));
+  g.stroke();
+  for (let i = 0; i < n; i++) {
+    const [x, t] = at((i + 0.5) / n),
+      c = [['#ff7a6b', '#ffd9a0'], ['#ffc247', '#fff2b8'], ['#6fd39a', '#dcffe0'], ['#ff8fc0', '#ffe3ef']][i % 4],
+      v = t + 17 * z;
+    halo(x, v, 34 * z, c[0], '66');
+    g.fillStyle = '#3a2a4a';
+    g.fillRect(x - 5 * z, v - 14 * z, 10 * z, 4 * z);
+    g.fillRect(x - 5 * z, v + 10 * z, 10 * z, 4 * z);
+    const f = g.createRadialGradient(x, v, 1, x, v, 15 * z);
+    f.addColorStop(0, c[1]);
+    f.addColorStop(1, c[0]);
+    disc(x, v, 13 * z, f, 11.5 * z);
+    g.strokeStyle = '#ffffff50';
+    g.lineWidth = 1.2 * z;
+    for (const k of [4.5, 9]) g.beginPath(), g.ellipse(x, v, k * z, 11 * z, 0, 0, TAU), g.stroke();
+  }
+}
 /** 시간대의 빛: 아침은 복숭아빛, 해 질 녘은 주황빛, 밤은 라벤더빛이 아주 옅게 */
 function paintHour(K, W, H, part) {
   const t = [['#ffd0a8', '#ffe9b0', 0.4], null, ['#ff8f5a', '#ffc27a', 0.55], ['#8f8fe0', '#c9b8f0', 0.24]][part];
@@ -465,6 +493,7 @@ function drawScene() {
     paintNight(K, W, H, [sun[0], sun[1], 23, 0]);
     halo(bx - 13, by - 20, 40, '#ffd76a', '70');
     halo(bx, by - 43, 20, '#ffd76a', '60');
+    if (P.festa) paintLanterns(K, W, H * 0.2, 1), paintLanterns(K, W, H * 0.66, 0.62);
   } else paintHour(K, W, H, part);
   buildAmbient(W, H, q, th, P, dark);
   skyDot ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -624,6 +653,29 @@ function buildAmbient(W, H, q, th, P, dark) {
     const d = (i * 0.618) % 1; // 가까울수록 크고 빠르다
     list.push({ ...pics[i % 3], x: ((i * 0.37 + 0.1) % 1) * W, y: ((i * 0.29 + 0.15) % 1) * H, z: 0.45 + d * 0.7, d, i, a: 0.55 + d * 0.4, fall: glow ? 0 : 14 + d * 26, glow, kind });
   }
+  // 밤 축제: 위쪽 하늘에서 불꽃이 차례로 터진다
+  if (P.festa)
+    for (let i = 0; i < 4; i++) {
+      const c = [['#ff8a8a', '#ffe0a0'], ['#8fd6ff', '#ffffff'], ['#ffd34d', '#fff6cf'], ['#c9a2ff', '#ffd0f0']][i],
+        s = 150 + i * 18;
+      list.push({
+        ...piece(s, s, q, (g) => {
+          for (let r = 1; r <= 3; r++)
+            for (let k = 0; k < 14 + r * 2; k++) {
+              const a = (k * TAU) / (14 + r * 2) + r * 0.2,
+                R = (s / 2 - 6) * (r / 3);
+              g.strokeStyle = (r === 3 ? c[0] : c[1]) + (r === 3 ? 'ff' : 'b0');
+              g.lineWidth = r === 3 ? 2.6 : 1.8;
+              g.lineCap = 'round';
+              g.beginPath();
+              g.moveTo(Math.cos(a) * R * 0.74, Math.sin(a) * R * 0.74);
+              g.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+              g.stroke();
+            }
+        }),
+        boom: 1, i, n: -1, x: 0, y: 0, a: 1, W, H,
+      });
+    }
   scenery = { list, W, H, q, t: 0, old: [] };
   tickScene(0);
 }
@@ -646,6 +698,17 @@ function tickScene(dt) {
       e.x += e.v * dt;
       if (e.x - e.w / 2 > W) e.x = -e.w / 2;
       x = e.x;
+    } else if (e.boom) {
+      // 네 개가 1.1초 간격으로 돌아가며 터지고, 터질 때마다 자리를 옮긴다
+      const T = t / 4.4 + e.i / 4,
+        k = Math.floor(T),
+        p = (T - k) * 4.4;
+      if (p > 1.5) continue;
+      if (e.n !== k) (e.n = k), (e.x = W * (0.14 + ((k * 0.377 + e.i * 0.283) % 1) * 0.72)), (e.y = H * (0.07 + ((k * 0.513 + e.i * 0.191) % 1) * 0.3));
+      x = e.x;
+      y = e.y + p * p * 6;
+      z = 0.25 + 0.75 * (1 - (1 - Math.min(1, p / 0.7)) ** 3);
+      al = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.8);
     } else if (e.sway) a = Math.sin(t * 0.9) * e.sway;
     else if (e.glow) {
       x += Math.sin(t * (0.25 + e.d * 0.2) + e.i) * 26;
@@ -730,6 +793,22 @@ function paintBoardLand(g, W, H, th, dark, sun) {
     paintNight(K, W, H, sun ? [W * 0.8, H * 0.24, 24, 0] : null, ['#242750', '#3a3768', '#4b4a80']);
     g.fillStyle = '#23214a70';
     g.fillRect(0, 0, W, H);
+    if (P.festa)
+      for (const [x, y, r, c] of [[0.2, 0.3, 46, '#ff9a8a'], [0.76, 0.24, 60, '#9fd8ff'], [0.5, 0.46, 38, '#ffd970']]) {
+        K.halo(W * x, H * y, r * 1.3, c, '30');
+        g.strokeStyle = c + '78';
+        g.lineCap = 'round';
+        for (let ring = 1; ring <= 3; ring++)
+          for (let i = 0; i < 12 + ring * 2; i++) {
+            const a = (i * TAU) / (12 + ring * 2) + ring * 0.2,
+              R = (r * ring) / 3;
+            g.lineWidth = 1.2 + ring * 0.4;
+            g.beginPath();
+            g.moveTo(W * x + Math.cos(a) * R * 0.76, H * y + Math.sin(a) * R * 0.76);
+            g.lineTo(W * x + Math.cos(a) * R, H * y + Math.sin(a) * R);
+            g.stroke();
+          }
+      }
   } else {
     if (!sun && !(P.snow && dayPart() === 0)) paintHour(K, W, H, dayPart());
     // 과일이 도드라지게 풍경 전체를 옅게

@@ -533,7 +533,7 @@ const newMark = () => ({ lv: levelNow(), ach: new Set(Object.keys(prog.ach)), n:
 /** 판을 시작할 때마다 부른다. 라운드가 이어지는 중이면 그대로 둔다 */
 function startMark(was) {
   if (!mark || mark.shown || (was !== 'game' && was !== 'mplay')) mark = newMark();
-  $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = true; // 지난 결과의 글이 남지 않게
+  $('eRec').hidden = $('eGap').hidden = $('xpBox').hidden = $('eAch').hidden = $('eStars').hidden = $('eNext').hidden = true; // 지난 결과의 글이 남지 않게
 }
 const count = (k, n = 1) => (k === 'special' && questAdd('sp', n), mark && (mark.n[k] = (mark.n[k] || 0) + n));
 function addRound(b) {
@@ -597,6 +597,7 @@ function drawGains() {
     box.children[i].querySelector('small').textContent = kind;
     box.children[i].querySelector('b').textContent = name;
   });
+  drawNextGoal();
   $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
 }
 

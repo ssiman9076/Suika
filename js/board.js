@@ -576,14 +576,14 @@ class Board {
     this.combo = this.ct > 0 ? this.combo + 1 : 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.topL = Math.max(this.topL, Math.min(L, 10));
-    this.ct = BALANCE.comboWindow;
+    this.ct = BALANCE.comboWindow * (this.comboLong || 1);
     if (L <= 10) this.made[L]++;
     if (L >= 10) this.melons++;
     const cheer = { 4: '좋아요!', 6: '대단해요!', 8: '환상적이에요!', 11: '전설이에요!' }[this.combo];
     if (cheer) this.say(cheer);
-    this.score += (l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1);
+    this.score += Math.round((l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1) * (1 + (this.comboPay || 0) * Math.min(9, this.combo - 1)));
     if (this.fever <= 0) {
-      this.gauge += 3 + Math.min(6, this.combo) * 4;
+      this.gauge += (3 + Math.min(6, this.combo) * 4) * (this.feverFast || 1);
       if (this.gauge >= 100) {
         this.gauge = 0;
         this.fever = 8;
@@ -806,6 +806,7 @@ class Board {
       }
     }
     if (this.env) this.stepEnv(dt);
+    if (this.fest && !this.frozen) this.stepFest(dt);
     if (this.skills || this.incoming.length || this.out.size || this.coolOf.help > 0) this.stepSkills(dt);
     if (this.isLab) this.stepLab(dt);
     // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다

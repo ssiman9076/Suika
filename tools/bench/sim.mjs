@@ -9,10 +9,10 @@ const root = process.env.GAME_DIR ? new URL(`file://${process.env.GAME_DIR}/`) :
 export function loadFast({ fast = true } = {}) {
   const Matter = require('matter-js');
   if (fast) fastMatter(Matter);
-  const src = ['core', 'board', 'rules', 'coop-rules'].map((f) => fs.readFileSync(new URL(`js/${f}.js`, root), 'utf8')).join('\n');
+  const src = ['core', 'board', 'rules', 'coop-rules', 'fest-rules'].filter((f) => fs.existsSync(new URL(`js/${f}.js`, root))).map((f) => fs.readFileSync(new URL(`js/${f}.js`, root), 'utf8')).join('\n');
   const no = () => {};
   const names = 'HighFive FIVE FRUITS FRUIT BALANCE CHARS LEVELS Board aiChooseX aiAim aiPlace aiShape BRAIN aiWantsSpecial aiPickItem boardFill AI_STYLE RADIUS SEED BOMB RAIN RULES SKILLS aiTargets aiUseSkill MISSIONS teamCount boardCount coopJudge HELP COOP_TURN TurnKeeper'.split(' ');
-  const extra = 'coopSetup COOP_LEVELS missionOf PANG_POOL'.split(' ').map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`);
+  const extra = 'coopSetup COOP_LEVELS missionOf PANG_POOL FESTS FEST_TIME'.split(' ').map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`);
   return new Function('Matter', 'document', 'matchMedia', 'navigator', 'setTimeout', 'addEventListener', 'tone', 'sfx', 'mergeSound', 'popSound', 'localStorage',
     `${src}\nreturn { ${names.join(', ')}, ${extra.join(', ')} };`)(Matter, { getElementById: () => ({}) }, () => ({ matches: true }), {}, no, no, no, no, no, no, { getItem: () => null });
 }

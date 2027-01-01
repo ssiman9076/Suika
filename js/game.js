@@ -18,8 +18,9 @@ const showScreen = (v) => {
   for (const e of document.querySelectorAll('main')) e.hidden = e.id !== v;
   if (v === 'game' || v === 'mplay') startMark(was);
   $('roundBox').hidden = $('intro').hidden = true;
-  $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('want').hidden = $('fv1').hidden = $('fv2').hidden = true;
+  $('end').hidden = $('peek').hidden = $('pickBar').hidden = $('labBox').hidden = $('festBar').hidden = $('want').hidden = $('fv1').hidden = $('fv2').hidden = true;
   document.querySelector('.clap')?.remove();
+  $('c1').style.rotate = ''; // 흔들배 축제에서 기울어진 판
   document.querySelector('.found')?.remove();
   if (v !== 'game' && v !== 'mplay') match.again = false;
   scrollTo(0, 0);
@@ -28,7 +29,7 @@ const showScreen = (v) => {
   if (v === 'home') match.gm = ruleKey === 'classic' ? 'suika' : 'pang';
   document.documentElement.dataset.season = themeNow();
   drawScene();
-  if (v === 'home') drawRecords(), drawQuick(), drawRejoin(), drawChip();
+  if (v === 'home') drawRecords(), drawQuick(), drawRejoin(), drawChip(), drawFestBtn();
   document.body.classList.toggle('playing', v === 'game' || v === 'mplay');
   if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
@@ -41,7 +42,7 @@ const formatTime = (s) => {
 const isLandscape = () => innerWidth > innerHeight;
 /** 줄다리기를 하는 판은 위에 밧줄과 과일 친구가 설 자리를 언제나 남긴다. 한 폰으로 둘이 할 때는 자리가 없어 판 안쪽에 그린다 */
 const ROPE_ROOM = 34;
-const ropeRoom = () => (tugOn() && game.mode !== 'local' && !game.two ? ROPE_ROOM : 0);
+const ropeRoom = () => (game.o?.sub === 'fest' ? ROPE_ROOM : tugOn() && game.mode !== 'local' && !game.two ? ROPE_ROOM : 0);
 /** 판 위에 빈자리가 있으면 두 과일 친구가 판 위에 올라앉아 구경한다. 줄다리기를 할 때는 밧줄을 당긴다 */
 function placePerch(area, w, h) {
   game.ropeStep = w * 0.17;
@@ -161,6 +162,7 @@ function startGame(mode, o = {}) {
             event,
             ...rule('b'),
           });
+  if (o.fest) me.setupFest(o.fest);
   me.frozen = true;
   if (op) op.frozen = true;
   game = {
@@ -564,17 +566,18 @@ function finishSolo(score, oldBest, newBest) {
   const r = game.dare ? endDare(score) : null, // 도전장: 0 이김, 1 짐, 2 비김
     good = r === null ? newBest : !r;
   drawRematch('solo');
+  if (sub === 'fest') endFest(score, oldBest);
   if (game.dare) $('again').textContent = '다시 도전하기';
   $('share').hidden = !canDare(game);
   $('share').textContent = r === null ? '친구에게 도전장 보내기' : r ? '내 점수도 보내기' : '답장 보내기';
   jingle(r === 0 ? 'win' : newBest ? 'record' : r === 2 ? 'draw' : 'lose');
-  showTip(!good);
+  showTip(!good && sub !== 'fest');
   const g = game;
   setTimeout(() => {
     if (game !== g) return;
     $('end').hidden = false;
     if (good || newBest) confetti();
-    drawIcon($('eC'), good ? 10 : 4, { m: good ? 1 : 3 });
+    if (sub !== 'fest') drawIcon($('eC'), good ? 10 : 4, { m: good ? 1 : 3 });
     if (r === 0 || r === 1) {
       $('eC').hidden = true;
       $('cer').hidden = false;
@@ -739,6 +742,7 @@ const quitGame = () => {
     kind = game?.kind || (['chaos', 'lab'].includes(game?.o.rule) ? game.o.rule : null);
   if (m === 'online' || game?.net === 'online') leaveRoom();
   else if (kind) openMode(kind);
+  else if (game?.o.sub === 'fest') openFest();
   else showScreen('home');
 };
 $('leave').onclick = quitGame;
@@ -1253,6 +1257,7 @@ function drawFrame(now) {
     } else {
       countUp('s0', me.score);
       if (mode !== 'solo' || game.dare) countUp('s1', op ? op.score : game.rs);
+      else if (game.o.sub === 'fest') drawFestBar();
       if (mode !== 'solo') drawHud(me, op);
       const fg = $('fg');
       fg.classList.toggle('on', me.fever > 0);
@@ -1292,6 +1297,7 @@ setInterval(() => {
 }, 500);
 drawRecords();
 drawQuick();
+laterJobs.push(drawFestBtn);
 document.documentElement.dataset.season = themeNow();
 readColors();
 drawScene();

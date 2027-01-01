@@ -24,8 +24,8 @@ test('없앤 게임(달리기·탑)의 코드와 음악이 남아 있지 않다'
 });
 test('업적 번호가 겹치지 않고, 없앤 게임이 있어야 깰 수 있는 업적이 없다', () => {
   const block = read('js/extra.js').match(/const ACH = \[([\s\S]*?)\n\];/)[1], ids = [...block.matchAll(/^ {2}\['([^']+)'/gm)].map((m) => m[1]);
-  assert.equal(ids.length, 20);
-  assert.equal(new Set(ids).size, 20);
+  assert.equal(ids.length, 24);
+  assert.equal(new Set(ids).size, 24);
   assert.ok(!/run|tower|달리기|탑/.test(block));
 });
 test('이름: 화면, 설치 이름, 공유 글이 모두 후르츠팡팡', () => {

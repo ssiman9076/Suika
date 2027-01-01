@@ -1375,7 +1375,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 #coTop{position:relative}#coEmo{position:absolute;right:6px;bottom:-52px;z-index:3;width:46px;min-height:46px;border-radius:50%;padding:0;background:#fff;box-shadow:0 3px 8px #0003;display:grid;place-items:center}#coEmo svg{width:26px;height:26px;fill:#ff5668}
 #rivals .dgr{box-shadow:0 0 0 3px #ff5d6c inset}#rivals .rdy span b::after{content:'필살';font:400 11px Jua,Pretendard,sans-serif;background:#7b4fe0;color:#fff;border-radius:7px;padding:1px 5px;margin-left:4px;vertical-align:2px}
 .clv{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.clv button{flex-direction:column;justify-content:center;text-align:center;gap:0;padding:8px 2px;min-height:52px}.mis>.sub{grid-column:1/-1;font-size:13.5px;margin:0}
-[data-season=night]{--land:#5a5f9f;--land2:#34386f;--rim:#8b90d0;--onland:#f2f2ff}[data-season=night] #game:not(.duel) #time,[data-season=night] #mplay h1{color:#fff;text-shadow:0 1px 3px #0008}
+:is([data-season=night],[data-season=festa]){--land:#5a5f9f;--land2:#34386f;--rim:#8b90d0;--onland:#f2f2ff}:is([data-season=night],[data-season=festa]) #game:not(.duel) #time,:is([data-season=night],[data-season=festa]) #mplay h1{color:#fff;text-shadow:0 1px 3px #0008}
 
 /* ---------- 미션, 레벨 보상, 숙련도 테두리, 승리 장면 ---------- */
 :root{--leaf:#16803f}@media(prefers-color-scheme:dark){:root{--leaf:#17843f}.dxa i,.dxf i{color:#8ab8ff}}
@@ -1513,3 +1513,68 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 @media(prefers-color-scheme:dark){.five button.up{background:#2c6b45}.five button:not(:disabled):not(.up){background:#8a6a1e}}
 .mis .wk{grid-column:1/-1;background:linear-gradient(100deg,#ffe9a8,#ffd1b8);color:#3a2a24;box-shadow:0 4px 0 #e8b56a}.mis .wk small{color:#7a4a10}.mis .wk b{font-size:18px}.mis .wk em{margin-left:auto;font:400 15px Jua,Pretendard,sans-serif;font-style:normal;background:#fff;color:#a84a00;border-radius:999px;padding:5px 11px;white-space:nowrap}
 .mis .wk[aria-pressed=true]{outline:3px solid #1e8a46;outline-offset:-3px}
+
+/* ---------- 이번 주 축제 ---------- */
+#festBtn{position:absolute;right:10px;top:2px;z-index:3;width:70px;min-height:0;height:auto;padding:0;background:none;box-shadow:none;border-radius:20px;display:block;text-align:center;animation:festbob 3.2s ease-in-out infinite;transform-origin:50% 0}
+#festBtn canvas{display:block;width:62px;height:62px;margin:0 auto;border-radius:20px;border:3px solid #fff;box-shadow:0 4px 0 #00000026,0 7px 14px #0003;box-sizing:border-box}
+#festBtn em{position:absolute;left:50%;top:49px;transform:translateX(-50%);font:400 15px/1 Jua,Pretendard,sans-serif;font-style:normal;color:#fff;background:var(--c,#a82a4c);border:2px solid #fff;border-radius:999px;padding:4px 10px;white-space:nowrap}
+#festBtn b{display:flex;justify-content:center;gap:1px;margin-top:15px}
+#festBtn small{position:absolute;right:-2px;top:-5px;font:700 12px/1 Pretendard,sans-serif;color:#3a2a24;background:#ffe08a;border:2px solid #fff;border-radius:999px;padding:3px 6px}
+#festBtn u{position:absolute;left:-1px;top:-4px;width:14px;height:14px;border-radius:50%;background:#ff4d5e;border:2px solid #fff;text-decoration:none}
+#festBtn u[hidden]{display:none}
+#festBtn:active{transform:scale(.95)}
+@keyframes festbob{0%,100%{rotate:-2.2deg}50%{rotate:2.2deg}}
+:is(#festBtn b,#fsBook small) i{width:16px;height:16px;display:inline-block}
+:is(#festBtn b,#fsBook small,#fsGoal,#eStars,#festBar) svg{display:block;width:100%;height:100%;overflow:visible}
+:is(#festBtn b,#fsBook small,#fsGoal,#eStars,#festBar) path{fill:#ffffffb8;stroke:#8d7f78;stroke-width:1.6;stroke-linejoin:round;transition:fill .2s}
+:is(#festBtn b,#fsBook small,#festBar,#eStars) .on path,#fsGoal .on path{fill:#ffc62e;stroke:#a86a00}
+.fsart{position:relative;height:176px;border-radius:24px;overflow:hidden;box-shadow:0 5px 0 var(--soft2)}
+.fsart canvas{position:absolute;inset:0;width:100%;height:100%}
+.fsart div{position:absolute;left:18px;top:54px;width:50%;color:#fff}
+.fsart b{display:block;font:400 27px/1.2 Jua,Pretendard,sans-serif;text-shadow:0 2px 0 #0003}
+.fsart p{margin:7px 0 0;font-size:15px;line-height:1.45;word-break:keep-all;text-shadow:0 1px 2px #0005}
+.fsgoal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.fsgoal div{background:var(--card);border-radius:16px;padding:10px 6px 9px;text-align:center;box-shadow:0 3px 0 var(--soft2)}
+.fsgoal svg{width:30px!important;height:30px!important;margin:0 auto 4px}
+.fsgoal b{font-size:17px}
+#fsBest{text-align:center;margin:10px 0}
+#fest h2{margin:24px 0 9px}#fest .go{margin-bottom:6px}#fest h2 em{font-style:normal;font-size:15px;color:var(--sub);margin-left:6px}
+.fsbook{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;background:var(--card);border-radius:22px;padding:14px 8px;box-shadow:0 4px 0 var(--soft2)}
+.fsbook div{text-align:center;border-radius:16px;padding:5px 0}
+.fsbook canvas{width:64px;height:64px;display:block;margin:0 auto}
+.fsbook b{display:block;font:400 13.5px/1.3 Jua,Pretendard,sans-serif;word-break:keep-all}
+.fsbook small{display:flex;justify-content:center;margin-top:2px}
+.fsbook .no b{color:var(--sub)}
+.fsbook .now{background:var(--soft)}
+.fsbar{display:block;height:12px;border-radius:12px;background:var(--soft2);overflow:hidden;text-decoration:none}
+.fsbar s{display:block;height:100%;border-radius:12px;background:linear-gradient(90deg,#ffc62e,#ff8a3c)}
+.fsgifts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.fsgifts div{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:16px;padding:8px 10px;box-shadow:0 3px 0 var(--soft2)}
+.fsgifts canvas{width:44px;height:44px;border-radius:12px;flex:none}
+.fsgifts b{display:block;font:400 15px/1.25 Jua,Pretendard,sans-serif;word-break:keep-all}
+.fsgifts small{font-size:13px;color:var(--sub)}
+.fsgifts .on{background:#dcf5e2}.fsgifts .on b{color:#123b22}.fsgifts .on small{color:#14693a}
+#fsNext{margin-top:14px;text-align:center}
+#festBar{position:absolute;left:86px;right:24px;top:calc(var(--up,34px) - 27px);height:22px;z-index:2;pointer-events:none}
+#festBar[hidden]{display:none}
+#festBar u{position:absolute;left:0;right:0;top:6px;height:12px;border-radius:12px;background:#ffffffc8;box-shadow:0 0 0 2px #0000001a;overflow:hidden;text-decoration:none}
+#festBar s{display:block;height:100%;background:linear-gradient(90deg,#ffd95a,var(--c,#ff8a3c));border-radius:12px;transition:width .25s}
+#festBar i{position:absolute;top:-3px;width:28px;height:28px;margin-left:-14px}
+#festBar path{fill:#fff}
+#festBar .on{animation:starpop .6s cubic-bezier(.3,1.7,.5,1)}
+@keyframes starpop{0%{transform:scale(1)}35%{transform:scale(2.1) rotate(24deg)}100%{transform:none}}
+#eStars{display:flex;justify-content:center;gap:6px;margin:4px 0 2px}
+#eStars[hidden]{display:none}
+#eStars i{width:58px;height:58px;margin-top:10px}#eStars i:nth-child(2){width:72px;height:72px;margin-top:0}
+#eStars path{fill:#efe4dc;stroke:#cbbcb2}
+#eStars .on{animation:estar .55s calc(.35s + var(--i)*.32s) cubic-bezier(.3,1.6,.5,1) both}
+@keyframes estar{0%{transform:scale(0) rotate(-50deg)}60%{transform:scale(1.28) rotate(8deg)}100%{transform:none}}
+#eNext{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:2px 8px;background:var(--soft);border-radius:16px;padding:8px 12px;margin-top:10px;text-align:left}
+#eNext[hidden]{display:none}
+#eNext canvas{width:34px;height:34px;grid-row:1/3}
+#eNext small{display:block;font-size:12.5px;color:var(--sub)}#eNext b{font:400 15.5px/1.25 Jua,Pretendard,sans-serif;word-break:keep-all}
+#eNext em{font-style:normal;font-size:13.5px;color:var(--sub);white-space:nowrap}
+#eNext u{grid-column:2/-1;height:7px;border-radius:7px;background:var(--soft2);overflow:hidden;text-decoration:none}#eNext s{display:block;height:100%;background:#f29a2e;border-radius:7px}
+@media(max-height:700px){#festBtn{transform:scale(.82);right:4px;top:-8px}}
+@media(prefers-reduced-motion:reduce){#festBtn,#festBar .on,#eStars .on{animation:none}}
+@media(prefers-color-scheme:dark){.fsgifts .on{background:#21472f}.fsgifts .on b{color:#e3ffe9}.fsgifts .on small{color:#a5e6b9}#eStars path{fill:#4a4560;stroke:#6b6586}}

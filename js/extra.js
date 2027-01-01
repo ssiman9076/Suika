@@ -50,6 +50,10 @@ const ACH = [
   ['seed300', '씨앗 폭격기', '수박씨를 모두 300개 보냈어요', SEED, (p) => p.sent >= 300],
   ['day3', '사흘 연속', '오늘의 도전을 3일 이어서 했어요', 2, (p) => p.days >= 3],
   ['day7', '일주일 개근', '오늘의 도전을 7일 이어서 했어요', 7, (p) => p.days >= 7],
+  ['fest3', '축제 손님', '축제 별을 3개 모았어요', 1, () => festTotal() >= 3, '축제 머리띠 스킨'],
+  ['fest8', '축제 단골', '축제 별을 8개 모았어요', 4, () => festTotal() >= 8, '불꽃 축제 배경'],
+  ['fest16', '축제 주인공', '축제 별을 16개 모았어요', 7, () => festTotal() >= 16, '솜사탕 모자 스킨'],
+  ['fest24', '축제의 왕', '여덟 축제에서 별을 모두 모았어요', 10, () => festTotal() >= 24],
   ['all8', '모두와 친구', '과일 친구 8명을 모두 써 봤어요', 3, (p) => CHARS.every((_, i) => p.ch[i]?.x)],
 ];
 const toasts = [];
@@ -156,6 +160,9 @@ const SKINS = [
   ['헤드폰', 6],
   ['하트 안경', 12],
   ['유니콘', 18],
+  // 이번 주 축제의 별로 열린다(fest.js)
+  ['축제 머리띠', 'fest3'],
+  ['솜사탕 모자', 'fest16'],
 ];
 const plainSprites = fruitSprites.map((c) => {
   const d = document.createElement('canvas');
@@ -283,15 +290,57 @@ function applySkin(k) {
       g.fillStyle = '#fff2c0';
       g.strokeStyle = '#d9a428';
       g.lineWidth = 5;
-      pt(g, -17, -84, 0, -140, 17, -84);
+      pt(g, -17, -82, 0, -125, 17, -82);
       g.stroke();
       g.lineWidth = 4;
-      for (const y of [-98, -113]) {
+      for (const y of [-93, -105]) {
         g.beginPath();
-        g.moveTo(-(140 + y) * 0.3, y + 4);
-        g.lineTo((140 + y) * 0.3, y - 4);
+        g.moveTo(-(125 + y) * 0.34, y + 3);
+        g.lineTo((125 + y) * 0.34, y - 3);
         g.stroke();
       }
+    } else if (k === 10) {
+      // 축제 머리띠: 양쪽에 별이 달려 있다
+      g.strokeStyle = '#7a4fd0';
+      g.lineWidth = 13;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.arc(0, 6, 97, Math.PI + 0.62, -0.62);
+      g.stroke();
+      g.strokeStyle = '#b79bf5';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(0, 4, 99, Math.PI + 0.75, -0.75);
+      g.stroke();
+      for (const s of [-1, 1]) {
+        // 이 캔버스의 translate는 그림 배율까지 곱하므로(fruits.js) 자리를 직접 더한다
+        g.fillStyle = '#ffd34d';
+        g.strokeStyle = '#d9930f';
+        g.lineWidth = 5;
+        g.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = (i * TAU) / 10 - TAU / 4 + s * 0.35,
+            r = i % 2 ? 11.5 : 24;
+          g.lineTo(s * 60 + Math.cos(a) * r, -88 + Math.sin(a) * r);
+        }
+        g.closePath();
+        g.stroke();
+        g.fill();
+      }
+    } else if (k === 11) {
+      // 솜사탕 모자: 막대 위에 부푼 분홍 구름
+      g.fillStyle = '#fff6e6';
+      g.strokeStyle = '#d8b48a';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(46, -92, 9, 40, 4);
+      g.fill();
+      g.stroke();
+      const puff = [[-46, -74, 24], [-20, -90, 28], [15, -95, 29], [45, -79, 24], [-4, -73, 26], [26, -71, 23]];
+      for (const [x, y, r] of puff) (g.fillStyle = '#e97fae'), g.beginPath(), g.arc(x + 2, y + 4, r + 2, 0, TAU), g.fill();
+      for (const [x, y, r] of puff) (g.fillStyle = '#ffb3d3'), g.beginPath(), g.arc(x, y, r, 0, TAU), g.fill();
+      for (const [x, y, r] of puff.slice(0, 4)) (g.fillStyle = '#ffdcea'), g.beginPath(), g.arc(x - r * 0.28, y - r * 0.3, r * 0.5, 0, TAU), g.fill();
+      for (const [x, y, c] of [[-36, -84, '#7fd6ff'], [6, -104, '#fff3a8'], [35, -91, '#9df0c0'], [-8, -80, '#ffffff']]) (g.fillStyle = c), g.beginPath(), g.arc(x, y, 3.6, 0, TAU), g.fill();
     } else if (k === 4) {
       g.fillStyle = '#e02d3f';
       g.beginPath();
@@ -312,9 +361,9 @@ function applySkin(k) {
   stonePics.clear();
 }
 /* ---------- 꾸미기: 계절 배경 ---------- */
-const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트', sunset: '노을', candy: '과자 나라' };
+const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트', sunset: '노을', candy: '과자 나라', festa: '불꽃 축제' };
 const THEME_LV = { sunset: 3, candy: 8 }; // 레벨로 열리는 배경(grow.js의 ROAD)
-const themeOpen = (k) => (THEME_LV[k] ? levelNow().l >= THEME_LV[k] : k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0); // 하트는 친구와 한 번이라도 대전하면 열린다
+const themeOpen = (k) => (k === 'festa' ? !!prog.ach.fest8 : THEME_LV[k] ? levelNow().l >= THEME_LV[k] : k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0); // 하트는 친구와 한 번이라도 대전하면 열린다
 let themeTry = null; // 꾸미기 화면의 작은 그림을 그리는 동안만
 const themeNow = () => {
   if (themeTry) return themeTry;
@@ -328,7 +377,7 @@ function drawSkinPics(list, ks = list.map((_, i) => i)) {
   const keep = prog.skin;
   list.forEach((c, i) => {
     applySkin((prog.skin = ks[i]));
-    drawIcon(c, [10, 7, 9, 4, 6, 7, 4, 10, 2, 9][ks[i]] ?? 10, { m: 1 });
+    drawIcon(c, [10, 7, 9, 4, 6, 7, 4, 10, 2, 9, 1, 7][ks[i]] ?? 10, { m: 1 });
   });
   applySkin((prog.skin = keep));
 }

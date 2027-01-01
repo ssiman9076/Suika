@@ -74,7 +74,7 @@ Object.assign(Board.prototype, {
       s = this.soft ? SOFT[l] : null,
       ice = this.env?.on && this.env.k === 'ice';
     return {
-      restitution: s?.bounce ?? (l === SEED ? 0.3 : 0.16),
+      restitution: this.bounce ?? s?.bounce ?? (l === SEED ? 0.3 : 0.16),
       friction: ice ? 0.004 : slip ? 0.01 : FRUIT.friction,
       frictionStatic: ice ? 0.01 : slip ? 0.05 : FRUIT.frictionStatic,
       frictionAir: 0.012,

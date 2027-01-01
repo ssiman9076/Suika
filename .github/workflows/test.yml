@@ -30,7 +30,7 @@ jobs:
           - ui sizes
           - pang party lab
           - coop five resume
-          - dare pals omok extra
+          - dare fest pals omok extra
     steps:
       - uses: actions/checkout@v4
         with:
