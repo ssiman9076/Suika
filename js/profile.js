@@ -363,12 +363,13 @@ async function wakeAccount() {
   ACCOUNT.saveDiscoveries([...Object.keys(dexNow().lab).map((id) => 'lab:' + id), ...STAGES.filter((s) => growth().stars >= s.need).map((s) => 'coop:' + s.id)]);
 }
 if (ACCOUNT.ready) {
-  if (ACCOUNT.hasSession())
-    (async () => {
-      const back = await ACCOUNT.redirectResult();
-      if (!back.ok && back.error) toast('로그인하지 못했어요', back.error, 4);
-      await wakeAccount();
-    })();
+  const start = async () => {
+    const back = await ACCOUNT.redirectResult();
+    if (!back.ok && back.error) toast('로그인하지 못했어요', back.error, 4);
+    await wakeAccount();
+  };
+  // 뒤에 오는 파일(social.js 등)까지 모두 읽은 다음에 시작한다
+  if (ACCOUNT.hasSession()) document.readyState === 'loading' ? addEventListener('DOMContentLoaded', start, { once: true }) : start();
   addEventListener('online', () => setTimeout(wakeAccount, 1500));
   setInterval(() => (me_ ? !document.hidden && ACCOUNT.setPresence(game || mini ? 'playing' : 'online') : navigator.onLine && !document.hidden && wakeAccount()), 60000);
 }
