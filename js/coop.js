@@ -818,6 +818,7 @@ function finishCoop(ph, why = '') {
   endScene(ph !== 'void' && (win ? '미션 성공!' : '아쉬워요'), win ? 'win' : 'lose', ph === 'void' ? 900 : 2000, () => {
     if (game !== g) return;
     $('end').hidden = false;
+    posePair(series.chars, win ? ['joy', 'joy'] : ph === 'void' ? [] : ['sob', 'sob']);
     if (win) confetti();
     if (open) setTimeout(() => game === g && showFound({ art: open.art, name: open.name, tag: '함께 키운 수박', color: '#e07800', text: `별 ${open.need}개를 모아 처음 만났어요!` }), 700);
     $('again').focus();

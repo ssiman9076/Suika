@@ -393,9 +393,15 @@ const faces = [
   { m: -1, until: 0 },
 ];
 function react(i, m, ms = 1200) {
-  faces[i].want = m;
-  faces[i].until = performance.now() + ms;
+  const now = performance.now(),
+    f = faces[i],
+    p = $('pe' + i);
+  f.want = m;
+  f.until = now + ms;
+  // 공격할 때는 과일 친구마다 다른 몸짓을 한다
+  if (m === 1 && !p.hidden && !(now < f.busy)) (f.busy = now + 640), pose(p, faceOf(i), 'hit', null, i ? -1 : 1);
 }
+const faceOf = (i) => (game.mode !== 'solo' ? series.chars[i] : i ? game.dare.c : myChar);
 function drawFaces() {
   if (!game) return;
   const now = performance.now(),
@@ -405,7 +411,7 @@ function drawFaces() {
   for (const i of game.mode === 'solo' && !game.dare ? [0] : [0, 1]) {
     const f = faces[i],
       m = now < f.until ? f.want : base[i],
-      ch = game.mode !== 'solo' ? series.chars[i] : i ? game.dare.c : myChar,
+      ch = faceOf(i),
       key = ch + '|' + m;
     if (f.key === key) continue;
     f.key = key;
@@ -660,7 +666,7 @@ $('mcList').onclick = (e) => {
   if (!b) return;
   mcAt = +b.dataset.c;
   drawChars();
-  bounceElement($('mcC'));
+  pose($('mcC'), mcAt, 'hit');
 };
 $('mcGo').onclick = () => {
   setRandom(false);

@@ -591,6 +591,7 @@ function finishSolo(score, oldBest, newBest) {
         e.className = i === r ? 'win' : 'lose';
         drawChar(e, c, i === r ? 7 : 3);
       });
+      posePair([myChar, g.dare.c], r ? ['sob', 'joy'] : ['joy', 'sob']);
     }
     $('again').focus();
   });
@@ -728,6 +729,7 @@ function finishGame(w, why, final = false) {
           drawChar(c, series.chars[i], walkover ? (i ? 4 : 0) : i === w ? 7 : 3);
           if (walkover) c.className = i ? 'gone' : 'stay';
         });
+        posePair(series.chars, walkover ? [] : w ? ['sob', 'joy'] : ['joy', 'sob']);
       }
       $('again').focus();
     },

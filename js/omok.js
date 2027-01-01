@@ -278,30 +278,10 @@ function finishOmok(res, why = '') {
     five ? 1900 : 900,
   );
 }
-/** 과일 친구마다 다른 기쁨과 아쉬움의 몸짓 */
-const OMOK_JOY = [
-  ['translateY(0) scale(1.1,.88)', 'translateY(-16px) scale(.95,1.06)', 'translateY(0) scale(1.12,.86)'], // 수박대장: 쿵쿵 뛰기
-  ['scale(.94) rotate(-10deg)', 'scale(1.12) rotate(10deg)', 'scale(.94) rotate(-10deg)'], // 귤폭탄: 들썩들썩
-  ['translateY(0) rotate(0)', 'translate(5px,-12px) rotate(14deg)', 'translateY(0) rotate(0)'], // 자두기사: 칼을 치켜들듯
-  ['translate(-7px,-3px) rotate(-7deg)', 'translate(0,-13px)', 'translate(7px,-3px) rotate(7deg)', 'translate(0,-13px)', 'translate(-7px,-3px) rotate(-7deg)'], // 복숭아요정: 하늘하늘
-  ['rotate(0) scale(1)', 'rotate(180deg) scale(1.08)', 'rotate(360deg) scale(1)', 'rotate(360deg) scale(1)'], // 사과마법사: 빙그르르
-  ['scale(1)', 'scale(1.12,1.06)', 'scale(1.12,1.06)', 'scale(1)'], // 멜론경비: 가슴 펴기
-  ['translateX(-12px) rotate(-9deg)', 'translateX(12px) rotate(9deg)', 'translateX(-12px) rotate(-9deg)'], // 블루베리닌자: 좌우로 휙휙
-  ['translateY(0) rotate(-12deg)', 'translateY(-10px) rotate(0)', 'translateY(0) rotate(12deg)', 'translateY(-10px) rotate(0)', 'translateY(0) rotate(-12deg)'], // 체리셰프: 까딱까딱
-];
-const OMOK_SOB = [
-  ['scale(1.05,.93)', 'scale(1.1,.87) translateY(2px)', 'scale(1.05,.93)'],
-  ['rotate(-4deg)', 'rotate(4deg)', 'rotate(-4deg)'],
-  ['rotate(9deg)', 'rotate(13deg) translateY(2px)', 'rotate(9deg)'],
-  ['translateY(0)', 'translateY(5px) scale(.96)', 'translateY(0)'],
-];
+/** 과일 친구마다 다른 몸짓(show.js의 pose). 같은 그림 자리를 다른 놀이도 쓰므로 이 판이 끝나면 거둔다 */
 function omokPose(c, ch, won) {
-  for (const a of c.getAnimations?.() || []) if (!a.animationName) a.cancel();
   const M = mini;
-  if (reducedMotion.matches || !c.animate) return;
-  const a = c.animate({ transform: won ? OMOK_JOY[ch % 8] : OMOK_SOB[ch % 4] }, { duration: won ? 760 + (ch % 3) * 90 : 1700, iterations: 24, easing: 'ease-in-out' });
-  // 같은 그림 자리를 다른 놀이도 쓰므로 이 판이 끝나면 거둔다
-  const watch = setInterval(() => (mini !== M || a.playState === 'finished') && (a.cancel(), clearInterval(watch)), 300);
+  pose(c, ch, won ? 'joy' : 'sob', () => mini !== M);
 }
 function miniAgain() {
   const M = mini;
