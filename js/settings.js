@@ -320,7 +320,7 @@ function addHelp() {
   e.setAttribute('role', 'dialog');
   e.setAttribute('aria-modal', 'true');
   e.innerHTML = `<div class="card"><canvas></canvas><b>홈 화면에 추가하기</b><ol>${steps.map((t) => `<li>${t}</li>`).join('')}</ol><p></p><button class="go">알겠어요</button></div>`;
-  e.querySelector('p').textContent = IN_APP ? '' : me_ ? '새로 생긴 앱에서 구글 로그인을 한 번 더 하면 기록이 그대로 이어져요.' : ACCOUNT.ready ? '아이폰은 사파리와 앱의 기록을 따로 둬요. 먼저 로그인해 두면 기록을 옮길 수 있어요.' : '';
+  e.querySelector('p').textContent = IN_APP ? '' : me_ ? '새로 생긴 앱에서 구글 로그인을 한 번 더 하면 기록이 그대로 이어져요.' : '아이폰은 사파리와 앱의 기록을 따로 둬요. 기록 탭의 ‘기록 옮기기’로 가져갈 수 있어요.';
   document.body.append(e);
   drawIcon(e.querySelector('canvas'), 10, { m: 1 });
   e.querySelector('button').onclick = () => e.remove();

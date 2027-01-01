@@ -522,3 +522,59 @@ test('진짜 SQL: 두 기기 맞추기, 되살리기, 계정 삭제', { skip }, 
   assert.equal((await a.C.sync()).data.code, 'deleted');
   await D.db.close();
 });
+
+/* ---------- 기록 옮기기와 사본(js/keep.js) ---------- */
+const MOVE_SRC = (() => {
+  const s = read('keep.js');
+  return s.slice(s.indexOf('const MOVE = '), s.indexOf('/* ---------- 화면(기록 탭)'));
+})();
+const mover = (ph) => {
+  Object.assign(ph.w, { TextEncoder, TextDecoder, btoa, Blob, Response, CompressionStream, DecompressionStream, Uint8Array, myNick: () => '율떵이' });
+  return (ph.mover ||= vm.runInContext(MOVE_SRC + ';MOVE', ph.w));
+};
+test('기록 옮기기: 글자로 만들어 다른 기기에서 합치고, 여러 번 해도 두 번 세지 않는다', async () => {
+  const a = phone(null, { on: false, signedIn: false }),
+    b = phone(null, { on: false, signedIn: false });
+  play.game(a, { win: true, merges: 120, melon: 2, suika: 1 });
+  play.game(a, { win: false, merges: 30 });
+  play.game(b, { win: true, merges: 50 });
+  const code = await mover(a).pack(),
+    got = await mover(b).open('여기 있어요\n' + code.replace(/(.{70})/g, '$1\n') + '\n고마워');
+  assert.equal(got.error, undefined);
+  assert.equal(got.nick, '율떵이');
+  assert.deepEqual(plain(got.look), { games: 2, wins: 1, merges: 150, melons: 1 });
+  for (let i = 0; i < 3; i++) {
+    assert.equal(b.C.apply(got.save).ok, true);
+    const p = b.get('suika-prog');
+    assert.deepEqual([p.games, p.wins, p.merges, p.made[10]], [3, 2, 200, 1]);
+  }
+  // 옮긴 뒤 원래 기기에서 더 한 것도 다시 옮기면 늘어난 만큼만 더해진다
+  play.game(a, { win: true, merges: 10 });
+  const again = await mover(b).open(await mover(a).pack());
+  b.C.apply(again.save);
+  assert.equal(b.get('suika-prog').games, 4);
+  assert.ok(code.length < 4000, '글자 길이 ' + code.length);
+});
+test('기록 옮기기: 잘리거나 다른 글자는 까닭을 알려 주고 아무것도 바꾸지 않는다', async () => {
+  const a = phone(null, { on: false, signedIn: false }),
+    m = mover(a);
+  play.game(a, { win: true, merges: 120 });
+  const code = await m.pack();
+  for (const bad of ['', '안녕', 'https://a.b', code.slice(0, 60), code.slice(0, -3), code.replace(/.(.{6})$/, 'x$1'), 'FPSAVE1.r.e30.abc']) assert.ok((await m.open(bad)).error, bad.slice(0, 20));
+  assert.ok(!code.includes('율떵이') && !/auth-token|eyJ/.test(code));
+});
+test('사본으로 되돌리기: 로그인하지 않았을 때와 로그인했을 때', async () => {
+  const a = phone(null, { on: false, signedIn: false });
+  play.game(a, { win: true, merges: 100 });
+  a.C.collect();
+  const old = plain(a.C.raw());
+  for (let i = 0; i < 4; i++) play.game(a, { win: false, merges: 10 });
+  assert.equal(a.get('suika-prog').games, 5);
+  assert.equal(a.C.rewind(old).ok, true);
+  assert.deepEqual([a.get('suika-prog').games, a.get('suika-prog').merges, a.get('suika-prog').losses], [1, 100, 0]);
+  a.C.collect();
+  play.game(a, { win: true, merges: 5 });
+  const s = a.C.collect();
+  assert.equal(a.C.peek(s).games, 2);
+  assert.equal(s.epoch, 0);
+});

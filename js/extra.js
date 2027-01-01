@@ -13,7 +13,7 @@ const prog = JSON.parse(JSON.stringify(PROG0));
 }
 
 for (let i = 0; i < 11; i++) prog.made[i] = +prog.made[i] || 0;
-const saveProg = () => store.set('suika-prog', prog);
+const saveProg = () => (store.set('suika-prog', prog), typeof keepSoon === 'function' && keepSoon());
 /** 내 기기 날짜(자정에 바뀐다) */
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daySeed = (k) => [...('suika' + k)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);

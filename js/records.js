@@ -13,6 +13,17 @@ const store = {
     } catch {}
   },
 };
+/** 읽을 수 없게 깨진 저장값. 아래에서 고쳐 쓰기 전에 적어 두었다가 사본에서 되살린다(js/keep.js) */
+const HURT = ['suika-best', 'suika-rec', 'suika-prog', 'fp-dex', 'fp-coop', 'fp-omok'].filter((k) => {
+  try {
+    const v = localStorage.getItem(k);
+    if (v !== null) JSON.parse(v);
+    return false;
+  } catch {
+    return true;
+  }
+});
+const KEPT = store.get('fp-keep', 0); // 사본을 남긴 적이 있다는 표시
 /** 저장값이 망가져 있어도 게임이 열리도록, 쓸 수 있는 것만 남긴다. 멀쩡한 기록은 건드리지 않는다 */
 (() => {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}),

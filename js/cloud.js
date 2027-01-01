@@ -554,5 +554,24 @@ window.CLOUD = (() => {
   }
   if (ACCOUNT.ready) window.addEventListener?.('online', () => status().state === 'pending' && ACCOUNT.hasSession() && sync());
 
-  return { collect, merge, apply, restore, sync, touch, status, resolveAccount, restoreServer, forget, /** 적용으로 바뀐 저장 열쇠 목록을 받는 함수를 넣는다 */ onapply: null };
+  /** 묶음 속 기록의 요약(가져오기 전에 보여 준다). 쓸 수 없는 것이면 null */
+  const peek = (save) => {
+    if (!isObj(save) || num(save.v) !== 2) return null;
+    const p = obj(parse(materialize(normalize(save), {})['suika-prog']));
+    return { games: num(p.games), wins: num(p.wins), merges: num(p.merges), melons: num(p.made?.[10]) };
+  };
+  /**
+   * 이 기기에 남겨 둔 사본(저장 열쇠 → 글자)으로 통째로 되돌린다. 지금 것은 fp-backup에 한 벌 남는다.
+   * 로그인했으면 세대를 올려, 되돌린 것이 서버의 새 기록에 다시 덮이지 않게 한다(지난 것은 서버의 예전 기록에 남는다)
+   */
+  const rewind = (raw) => {
+    try {
+      const now = collect(),
+        s = absorb(raw, { state: normalize({}), seen: {}, stars: 0, ids: [] }, ACCOUNT.deviceId(), Date.now(), true).state;
+      return good({ changed: put({ ...s, epoch: now.epoch + (readMeta().uid ? 1 : 0) }, { dirty: true }, true) });
+    } catch {
+      return fail('storage', STORAGE);
+    }
+  };
+  return { raw: readRaw, refresh: refreshGame, peek, rewind, collect, merge, apply, restore, sync, touch, status, resolveAccount, restoreServer, forget, /** 적용으로 바뀐 저장 열쇠 목록을 받는 함수를 넣는다 */ onapply: null };
 })();

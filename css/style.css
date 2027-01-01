@@ -1475,3 +1475,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 /* 글자 대비: 레벨과 협동 띠 */
 @media(prefers-color-scheme:light){#xpBox #xpL{color:#0f6a32}#coTop #coNum{color:#c4323f}}
 @media(prefers-color-scheme:dark){#coTop #coNum,#coTop #coTurn.p1{color:#ff9aa1}#coTop #coTurn:not(.wait):not(.p1){color:#7be0a0}}
+
+/* ---------- 기록 지키기 (js/keep.js) ---------- */
+#pfKeep .ask,#pfAcc .ask{margin-top:8px}#kpBox textarea{width:100%;margin-top:8px;border:0;border-radius:14px;padding:12px;background:var(--soft);color:var(--ink);font:14px/1.4 ui-monospace,monospace;font-size:16px;resize:none;-webkit-user-select:text;user-select:text}
+#pfKeep h2{margin:22px 0 2px}#pfKeep .row2{grid-template-columns:1fr 1fr}#pfKeep .row2 button{padding:0 8px}#pfKeep>.row2{margin-top:8px}#kpBox .row2+.row2{margin-top:8px}#kpMsg:empty{display:none}#kpMsg{color:var(--ink);font-weight:600}

@@ -18,6 +18,8 @@ const match = {
   in: false,
   gone: 0,
 };
+/** 연결 점검용: 주소 뒤에 ?net=own(우리 서버), ?net=mqtt(공개 중계), ?net=direct(직접)를 붙이면 그 길 하나만 쓴다 */
+const NET_ONLY = new URLSearchParams(location.search).get('net');
 const peerLink = {
   peer: null,
   mine: {},
@@ -196,14 +198,16 @@ const peerLink = {
   },
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code, host, up) {
-    if (typeof mqtt === 'undefined' || typeof nacl === 'undefined') return;
+    if (typeof mqtt === 'undefined' || typeof nacl === 'undefined' || NET_ONLY === 'direct') return;
     const seal = roomSeal(code),
       base = 'fruits-pang/v2/' + seal.room + '/',
-      own = base + (host ? 'h' : this.id),
+      inbox = base + (host ? 'h' : this.id),
       beacon = base + 'b', // 방장끼리만 듣는 자리: 한 방에 방장이 둘이면 세대가 낮은 쪽이 내려간다
       me = this.id;
     const ms = (
-        window.RELAY_URL
+        NET_ONLY === 'own'
+          ? []
+          : window.RELAY_URL
           ? [window.RELAY_URL]
           : ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'] // 마지막 것은 443 포트라 회사·학교 와이파이에서도 잘 막히지 않는다
       ).map((u) =>
@@ -214,8 +218,12 @@ const peerLink = {
       ),
       links = new Map();
     let seq = Date.now();
+    // 네 번째 길: 우리 서버. 방장은 처음부터 듣고, 친구는 직접 연결이 안 될 때만 연다(아래 knock)
+    const own = window.OWN_RELAY || window.FP_SUPABASE,
+      addOwn = () => own?.url && NET_ONLY !== 'mqtt' && typeof OwnRelay === 'function' && !ms.some((x) => x.own) && listen(ms[ms.push(new OwnRelay(own, seal.room)) - 1]);
     // 여러 서버에 같은 내용을 보내고, 번호가 낮은 것은 버린다
     this.up = () => ms.filter((x) => x.connected).length + '/' + ms.length;
+    this.ways = () => ms.map((x) => ({ own: !!x.own, on: x.connected, sent: x.sent }));
     const m = (this.mq = {
       end(f) {
         ms.forEach((x) => x.end(f));
@@ -223,9 +231,11 @@ const peerLink = {
       get connected() {
         return ms.some((x) => x.connected);
       },
-      publish(t, o) {
-        const p = seal.lock({ id: me, n: ++seq, ...o });
-        for (const x of ms) if (x.connected) x.publish(t, p);
+      publish(t, o, c) {
+        const p = seal.lock({ id: me, n: ++seq, ...o }),
+          // 우리 서버는 한도가 있어 꼭 필요할 때만: 공개 중계가 하나도 안 되거나, 상대의 소식이 공개 중계로 5초 넘게 안 올 때
+          need = !ms.some((x) => !x.own && x.connected) || !c || Date.now() - (c.pub || 0) > 5000;
+        for (const x of ms) if (x.connected && (!x.own || need)) x.own ? x.publish(t, p, !o.d || !!o.d.note) : x.publish(t, p);
       },
     });
     const link = (id) => {
@@ -246,21 +256,19 @@ const peerLink = {
           put() {
             this.dirty = false;
             this.at = Date.now();
-            m.publish(to, {
-              d: peerLink.wireState(),
-            });
+            m.publish(to, { d: peerLink.wireState() }, this);
           },
           note(msg) {
-            m.publish(to, { d: { note: msg } });
+            m.publish(to, { d: { note: msg } }, this);
           },
         };
       links.set(id, c);
       return c;
     };
-    for (const x of ms) {
+    const listen = (x) => {
       x.on('connect', () => {
         if (this.mq !== m) return x.end(true);
-        x.subscribe(host ? [own, beacon] : own, () => {
+        x.subscribe(host ? [inbox, beacon] : inbox, () => {
           if (this.mq === m) up?.();
         });
       });
@@ -278,6 +286,7 @@ const peerLink = {
         if (typeof id !== 'string' || id.length > 60 || (!host && id !== 'subak-' + code)) return;
         let c = links.get(id);
         if (c) {
+          if (!x.own) c.pub = Date.now();
           if (!(o.n > (c.n || 0))) return;
           c.n = o.n;
         }
@@ -298,14 +307,19 @@ const peerLink = {
           clearTimeout(this.tm);
         }
         c.last = Date.now();
+        if (!x.own) c.pub = c.last; // 공개 중계로 들은 때
         this.got(id, o.d);
       });
-    }
+    };
+    ms.forEach(listen);
+    if (host) addOwn();
     // 내 중계 연결이 끊겨 있어도 시간 초과는 검사한다(그래야 내 쪽도 끊김을 안다)
-    let shout = 0;
+    let shout = 0,
+      turn = 0;
     this.hb = setInterval(() => {
       if (this.mq !== m) return;
-      if (host && m.connected && Date.now() - shout > 2000) (shout = Date.now()), m.publish(beacon, { gen: match.gen || 0, tok: match.tok });
+      // 공개 중계가 되면 우리 서버로는 열 번에 한 번만 알린다
+      if (host && m.connected && Date.now() - shout > 2000) (shout = Date.now()), m.publish(beacon, { gen: match.gen || 0, tok: match.tok }, turn++ % 10 ? { pub: shout } : null);
       for (const [id, c] of links) {
         const live = this.conns.has(c);
         if (live && Date.now() - c.last > 7000) {
@@ -318,6 +332,7 @@ const peerLink = {
     }, 100);
     this.knock = () => {
       const h = 'subak-' + code;
+      if (this.mq === m) addOwn();
       if (this.mq === m && ![...this.conns].some((c) => c.peer === h)) links.get(h) || link(h);
     };
   },
@@ -392,6 +407,7 @@ const peerLink = {
     this.rt = setTimeout(() => this.knock?.(), tab.get('fp-via') === 'relay' ? 200 : 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
     const dial = (p) => {
       if (this.peer !== p || match.to) return;
+      if (NET_ONLY && NET_ONLY !== 'direct') return this.knock?.();
       this.tries++;
       if (this.tries > 2 && match.wasHost) {
         // 내가 방장이던 방인데 아무도 없다: 다시 방장으로 연다
