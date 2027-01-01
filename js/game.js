@@ -545,7 +545,7 @@ function finishSolo(score, oldBest, newBest) {
 /** 결과 창이 덮기 전에 이긴 과일과 진 과일의 몸짓을 잠깐 보여 준다. 판을 누르면 바로 넘어간다 */
 function endScene(text, kind, ms, then) {
   let done = false;
-  const e = text && document.createElement('div'),
+  const e = text ? document.createElement('div') : null,
     go = () => {
       if (done) return;
       done = true;

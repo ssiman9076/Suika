@@ -7,7 +7,7 @@ R=[]
 def rec(no,name,ok,detail=''):
     R.append((no,name,ok,detail));print(f"{no:>3} {'통과' if ok else '실패'} {name} | {detail}",flush=True)
 AUTO="window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done||!game.live)return;m.aim(aiChooseX(m,40));m.drop()},%d)"
-def live(P,t=9000):P.wait_for_function("game&&game.live",timeout=t)
+def live(P,t=9000):P.wait_for_function("game&&game.live&&!game.done",timeout=t)
 def win_match(P,who='game.op'):
     # 3판 2선승: 상대가 두 번 질 때까지 라운드를 넘긴다
     for k in range(2):

@@ -10,7 +10,7 @@
   --sub: #6a5c58;
   --line: #d9dee4;
   --soft: #f7ece4;
-  --blue: #2272eb;
+  --blue: #1f6be0;
   --blue2: #e3efff;
   --red: #e42939;
   --box: #fff;
@@ -1407,3 +1407,4 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 .st2 a.alt{background:var(--soft);border-radius:16px;font:400 17px Jua,Pretendard,sans-serif;box-shadow:0 4px 0 var(--soft2)}
 .st2 .alt{flex:1 1 0;width:auto;margin:0;padding:0 6px}
 .qlist+.sub{margin-top:16px}
+@media(prefers-color-scheme:dark){.ttl b{color:#7be0a0}}

@@ -9,7 +9,7 @@ def ck(name,ok,d=''):
 def shot(P,n):
     P.wait_for_timeout(300)
     if SHOT:P.screenshot(path=f'{SHOT}/{n}.png')
-def live(P):P.wait_for_function("game&&game.live",timeout=15000)
+def live(P):P.wait_for_function("game&&game.live&&!game.done",timeout=15000)
 def end(P):P.wait_for_selector('#end',state='visible',timeout=12000)
 with Env() as E:
     q=E.page(h=844,init="try{if(!localStorage.getItem('suika-best')){localStorage.setItem('suika-best','{\"solo\":1234}');localStorage.setItem('suika-rec','{\"옛친구\":{\"r\":[3,1,0],\"at\":1}}')}}catch{};")

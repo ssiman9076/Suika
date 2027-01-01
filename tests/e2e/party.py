@@ -8,7 +8,7 @@ def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패',name,'|',d,flush=True)
 def shot(P,n):
     if SHOT:P.screenshot(path=f'{SHOT}/{n}.png')
-def live(P):P.wait_for_function("game&&game.live",timeout=15000)
+def live(P):P.wait_for_function("game&&game.live&&!game.done",timeout=15000)
 HOLD="game.me.fs.forEach(f=>game.me.remove(f));game.me.fs=[];0"
 with Env() as E:
     A=E.page(h=844);A.goto('http://localhost:8123/');A.click('#mOnline');A.fill('#nick','방장');A.click('#mk');A.wait_for_selector('#inv:enabled')

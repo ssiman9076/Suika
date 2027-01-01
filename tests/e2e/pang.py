@@ -5,7 +5,7 @@ OUT=os.environ.get('SHOTS','/tmp/s/');os.makedirs(OUT,exist_ok=True);bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패','|',name,'|',d if d!='' else '')
 def shot(P,n):P.screenshot(path=OUT+n+'.jpg',type='jpeg',quality=72)
-def live(P,t=20000):P.wait_for_function("game&&game.live",timeout=t)
+def live(P,t=20000):P.wait_for_function("game&&game.live&&!game.done",timeout=t)
 def clear(P):P.evaluate("(()=>{for(const f of game.me.fs)game.me.remove(f);game.me.fs=[];game.me.cool=1e9;game.me.incoming=[]})()")
 def put(P,l,x,y=None):return P.evaluate("([l,x,y])=>{const f=game.me.add(l,x,y??520-RADIUS[l]);f.age=3;f.hit=true;return f.id}",[l,x,y])
 def tapB(P,x,y,c='c1'):
