@@ -11,7 +11,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=b191514dc5">
+<link rel="stylesheet" href="css/style.css?h=fe108efabb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -21,7 +21,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v28">
-<meta name="fp-stamp" content="d5cd6d971d">
+<meta name="fp-stamp" content="042d413f8a">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -54,6 +54,7 @@
 </head>
 <body>
 
+<div id="topEdge" aria-hidden="true"></div><script>try{document.getElementById("topEdge").style.backgroundColor=localStorage.getItem("fp-edge")||""}catch(e){}</script>
 <canvas id="scene" aria-hidden="true"></canvas>
 <main id="home" data-tab="home">
   <div class="hd"><button class="chip" id="chip" aria-label="내 프로필"><canvas id="chipC"></canvas><span><b id="chipN"></b><small id="chipL"></small><u><s id="chipX"></s></u></span></button><div class="hdr"><button id="mHelp" class="rb_" aria-label="놀이 방법"><b>?</b></button><button id="gear" class="rb_" aria-label="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.500h3.400l.5 2.7 1.7.7 2.3-1.6 2.4 2.4-1.6 2.3.7 1.7 2.7.5v3.400l-2.7.5-.7 1.7 1.6 2.3-2.4 2.4-2.3-1.6-1.7.7-.5 2.700h-3.400l-.5-2.7-1.7-.7-2.3 1.6-2.4-2.4 1.6-2.3-.7-1.7-2.7-.5v-3.400l2.7-.5.7-1.7-1.6-2.3 2.4-2.4 2.3 1.6 1.7-.7z"/><circle cx="12" cy="12.9" r="3.4"/></svg></button></div></div>
@@ -297,14 +298,14 @@
 <script src="js/rules.js?h=0f1505b74d"></script>
 <script src="js/coop-rules.js?h=5b0f19a85c"></script>
 <script src="js/omok-rules.js?h=341a7eb3d3"></script>
-<script src="js/render.js?h=afe8d22d73"></script>
-<script src="js/scene.js?h=335a846c3d"></script>
+<script src="js/render.js?h=b6beb01298"></script>
+<script src="js/scene.js?h=47e618f365"></script>
 <script src="js/records.js?h=1b1432b2b8"></script>
 <script src="js/session.js?h=1b6ae161e0"></script>
 <script src="js/seal.js?h=7c14aeabe1"></script>
-<script src="js/online.js?h=04adf40cbb"></script>
+<script src="js/online.js?h=489e3a41fa"></script>
 <script src="js/net.js?h=31d26feb42"></script>
-<script src="js/battle.js?h=22c3138cbe"></script>
+<script src="js/battle.js?h=2ed8f6791f"></script>
 <script src="js/party.js?h=db7be493b5"></script>
 <script src="js/boardfx.js?h=b8b6855850"></script>
 <script src="js/omok.js?h=b0796a91a4"></script>
@@ -318,7 +319,7 @@
 <script src="js/profile.js?h=84906e51dd"></script>
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=f10e79293d"></script>
-<script src="js/settings.js?h=ba2d368239"></script>
-<script src="js/game.js?h=c57bc00e70"></script>
+<script src="js/settings.js?h=67950e84e1"></script>
+<script src="js/game.js?h=b2b3e5f728"></script>
 </body>
 </html>

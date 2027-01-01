@@ -38,24 +38,33 @@ const formatTime = (s) => {
   return ((s / 60) | 0) + ':' + String(s % 60).padStart(2, '0');
 };
 const isLandscape = () => innerWidth > innerHeight;
-/** 판 위에 빈자리가 있으면 두 과일 친구가 판 위에 올라앉아 구경한다 */
+/** 줄다리기를 하는 판은 위에 밧줄과 과일 친구가 설 자리를 언제나 남긴다. 한 폰으로 둘이 할 때는 자리가 없어 판 안쪽에 그린다 */
+const ROPE_ROOM = 34;
+const ropeRoom = () => (tugOn() && game.mode !== 'local' && !game.two ? ROPE_ROOM : 0);
+/** 판 위에 빈자리가 있으면 두 과일 친구가 판 위에 올라앉아 구경한다. 줄다리기를 할 때는 밧줄을 당긴다 */
 function placePerch(area, w, h) {
   game.ropeStep = w * 0.17;
-  const gap = (area.clientHeight - h) / 2,
+  const slack = area.clientHeight - h,
+    one = game.mode !== 'local' && !game.two,
+    // 남는 자리는 위쪽에 더 준다. 아래에는 나무 받침만 있으면 된다
+    gap = one ? Math.max(slack / 2, Math.min(slack - (slack > 56 ? 14 : 7), 60)) : slack / 2,
     side = (area.clientWidth - w) / 2,
     size = Math.min(76, gap + 8),
-    on = game.mode !== 'local' && !game.two && gap >= 48;
+    on = one && gap >= (ropeRoom() || 48);
+  area.style.setProperty('--up', gap + 'px');
+  $('c1').style.translate = `0 ${gap - slack / 2}px`;
   $('a1').classList.toggle('perched', on);
   $('game').classList.toggle('pch', on); // 판 위에 친구가 앉아 있으면 막대의 얼굴은 빼고 이름을 넓게
   $('a1').classList.toggle('tugging', tugOn());
   // 판을 받치는 나무 받침
   const base = $('base');
-  base.hidden = gap < 22;
+  base.hidden = slack - gap < 22;
   base.style.cssText = `left:${side - 9}px;width:${w + 18}px;top:${gap + h + 7}px`;
   const rope = $('rope').style;
   rope.left = side + w * 0.2 + 'px';
   rope.width = w * 0.6 + 'px';
   rope.top = gap - size * 0.38 + 'px';
+  $('rope').classList.toggle('tiny', gap < 46); // 자리가 좁으면 깃발 대신 점수 차이를 밧줄 가운데에 적는다
   $('rope').style.setProperty('--goal', w * 0.17 + 'px');
   for (const i of [0, 1]) {
     const c = $('pe' + i);
@@ -94,7 +103,7 @@ function layout() {
   ]) {
     if (!b) continue;
     const e = $('a' + i),
-      k = Math.min((e.clientWidth - 14) / b.W, (e.clientHeight - 14) / b.H);
+      k = Math.min((e.clientWidth - 14) / b.W, (e.clientHeight - 14 - (i === 1 ? Math.max(0, ropeRoom() - 7) : 0)) / b.H);
     if (k > 0) fitCanvas($('c' + i), b.W * k, b.H * k);
     if (i === 1) placePerch(e, b.W * k, b.H * k);
   }

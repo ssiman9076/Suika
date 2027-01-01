@@ -467,6 +467,36 @@ function drawScene() {
     halo(bx, by - 43, 20, '#ffd76a', '60');
   } else paintHour(K, W, H, part);
   buildAmbient(W, H, q, th, P, dark);
+  skyDot ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  skyDot.drawImage(B, B.width >> 1, 0, 1, 1, 0, 0, 1, 1);
+  tintEdge();
+}
+/**
+ * 화면 맨 위의 색. 아이폰은 홈 화면 앱 맨 위에 색이 있는 띠가 없으면 위쪽 글자를 뿌옇게 흐린다.
+ * 보이지 않는 띠(#topEdge)에 하늘색을 주면 흐림이 사라지고 상태 표시줄이 하늘과 이어진다. 안드로이드는 theme-color를 쓴다
+ */
+let skyDot = null;
+const lumOf = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+/** 하늘색과 바탕색을 화면에 보이는 만큼 섞고, 시계 글자가 읽힐 만큼 밝게(어두운 화면에서는 어둡게) 맞춘다 */
+function edgeColor(sky, bg, full, darkText) {
+  let c = sky.map((v, i) => (full ? v : v * 0.32 + bg[i] * 0.68));
+  const end = darkText ? 255 : 0,
+    ok = () => (darkText ? (lumOf(c) + 0.05) / 0.05 : 1.05 / (lumOf(c) + 0.05)) >= 5;
+  for (let i = 0; i < 20 && !ok(); i++) c = c.map((v) => v + (end - v) * 0.1);
+  return '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+}
+function tintEdge() {
+  if (!skyDot) return;
+  const cl = document.body.classList,
+    n = parseInt((COLORS.bg || '#fff8ea').slice(1), 16),
+    v = edgeColor([...skyDot.getImageData(0, 0, 1, 1).data].slice(0, 3), [n >> 16, (n >> 8) & 255, n & 255], cl.contains('at-home') || cl.contains('playing'), !matchMedia('(prefers-color-scheme:dark)').matches);
+  if (tintEdge.v === v) return;
+  tintEdge.v = v;
+  $('topEdge').style.backgroundColor = v;
+  document.querySelector('meta[name=theme-color]').content = v;
+  try {
+    localStorage.setItem('fp-edge', v); // 다음에 켤 때 처음부터 이 색으로
+  } catch {}
 }
 
 /* ---------- 움직이는 조각: 구름, 가지, 꽃잎·낙엽·눈·반딧불 ---------- */

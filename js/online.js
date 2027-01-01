@@ -856,7 +856,7 @@ function waitDraw(msg) {
     drawChar($('dc' + i), q ? Math.min(CHARS.length - 1, Math.max(0, q.c | 0)) : (i * 2) % CHARS.length, q ? 1 : 0);
     $('n' + i).textContent = q ? String(q.n).slice(0, 10) + (q.me ? ' (나)' : '') + '\n' + CHARS[Math.min(CHARS.length - 1, Math.max(0, q.c | 0))].name : '빈자리';
     setRank($('d' + i), q ? q.mk : 0);
-    $('v' + i).textContent = q && q.lv > 0 ? `Lv ${Math.min(99, q.lv | 0)} ${titleOf(q.lv)}` : '';
+    $('v' + i).textContent = q && q.lv > 0 ? `Lv ${Math.min(99, q.lv | 0)}\n${titleOf(q.lv)}` : '';
     $('r' + i).textContent = !q ? '' : q.l ? '다시 연결 중' : q.v ? '복수전 신청!' : q.h ? '방장' : q.r ? '준비 완료' : '고르는 중';
     $('r' + i).className = q && q.v ? 'on rv' : q && !q.h && q.r ? 'on' : '';
   }
@@ -890,7 +890,7 @@ function waitDraw(msg) {
       ? !ok
         ? '최대 4명까지 할 수 있어요. 링크를 보낸 뒤 이 화면으로 돌아와 주세요'
         : !ready
-          ? '친구가 과일 친구를 고르고 준비하면 시작할 수 있어요'
+          ? '친구가 준비하면 시작할 수 있어요'
           : ready < friends
             ? '지금 시작하면 준비 안 한 친구는 이번 판을 쉬어요'
             : ready > 1

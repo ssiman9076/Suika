@@ -3,10 +3,10 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v28';
-const STAMP = 'd5cd6d971d';
+const STAMP = '042d413f8a';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
-  'css/style.css?h=b191514dc5',
+  'css/style.css?h=fe108efabb',
   'js/diag.js?h=8db06d9fa4',
   'vendor/matter.min.js?h=bdf68e297d',
   'vendor/peerjs.min.js?h=ad5d8870d1',
@@ -20,14 +20,14 @@ const CODE = [
   'js/rules.js?h=0f1505b74d',
   'js/coop-rules.js?h=5b0f19a85c',
   'js/omok-rules.js?h=341a7eb3d3',
-  'js/render.js?h=afe8d22d73',
-  'js/scene.js?h=335a846c3d',
+  'js/render.js?h=b6beb01298',
+  'js/scene.js?h=47e618f365',
   'js/records.js?h=1b1432b2b8',
   'js/session.js?h=1b6ae161e0',
   'js/seal.js?h=7c14aeabe1',
-  'js/online.js?h=04adf40cbb',
+  'js/online.js?h=489e3a41fa',
   'js/net.js?h=31d26feb42',
-  'js/battle.js?h=22c3138cbe',
+  'js/battle.js?h=2ed8f6791f',
   'js/party.js?h=db7be493b5',
   'js/boardfx.js?h=b8b6855850',
   'js/omok.js?h=b0796a91a4',
@@ -41,8 +41,8 @@ const CODE = [
   'js/profile.js?h=84906e51dd',
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
-  'js/settings.js?h=ba2d368239',
-  'js/game.js?h=c57bc00e70',
+  'js/settings.js?h=67950e84e1',
+  'js/game.js?h=b2b3e5f728',
 ];
 const FILES = [
   'index.html',

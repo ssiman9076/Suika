@@ -360,6 +360,48 @@ const SHADOW = '58,28,52',
     const q = o - 1;
     return Math.max(0, 1 + 2.7 * q * q * q + 1.7 * q * q); // 0에서 아주 작은 음수가 나오면 원을 그리다 멈춘다
   };
+/** 한 폰으로 둘이 할 때의 줄다리기: 왼쪽이 이 판의 친구, 오른쪽이 상대 친구. 밧줄 가운데가 왼쪽 선에 닿으면 이 판이 이긴다 */
+function drawBoardRope(g, b) {
+  const i = b === game.me ? 0 : 1,
+    m = b.W / 2,
+    y = 16,
+    goal = b.W * 0.17,
+    half = b.W * 0.3,
+    x = m - b.tugBar * goal,
+    gap = Math.round(tugNow() * BALANCE.tug) * (i ? -1 : 1),
+    mood = (d) => (d >= 10 ? 1 : d <= -10 ? 3 : 0);
+  g.fillStyle = '#ffffff8c';
+  g.beginPath();
+  g.roundRect(m - goal - half - 18, 4, (goal + half + 18) * 2, 24, 12);
+  g.fill();
+  for (const s of [-1, 1]) {
+    g.fillStyle = s < 0 ? '#1f6be6' : '#d3264a';
+    g.fillRect(m + s * goal - 1.5, 6, 3, 20);
+  }
+  g.lineCap = 'butt';
+  for (const [col, w, dash] of [['#a96d33', 7, []], ['#d9a05f', 5, [8, 4]]]) {
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.setLineDash(dash);
+    g.beginPath();
+    g.moveTo(x - half, y);
+    g.lineTo(x + half, y);
+    g.stroke();
+  }
+  g.setLineDash([]);
+  g.drawImage(headPic(series.chars[i], mood(gap)), x - half - 16, y - 17, 32, 32);
+  g.drawImage(headPic(series.chars[1 - i], mood(-gap)), x + half - 16, y - 17, 32, 32);
+  const txt = Math.abs(gap) < 10 ? '줄다리기' : `${gap > 0 ? '+' : ''}${gap}점`;
+  g.font = gameFont(14);
+  g.textAlign = 'center';
+  const w = g.measureText(txt).width + 16;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.roundRect(x - w / 2, y - 11, w, 21, 10.5);
+  g.fill();
+  g.fillStyle = gap >= 10 ? '#1f6be6' : gap <= -10 ? '#d3264a' : '#4d4038';
+  g.fillText(txt, x, y + 4.5);
+}
 function drawFruits(g, b) {
   const A = artOfBoard(b),
     calm = reducedMotion.matches,
@@ -621,23 +663,24 @@ function drawBoard(c, b, name) {
     g.fillText('위험해요!', b.W / 2, b.line + 20);
   }
   if (name) {
+    const low = b.tugBar == null ? 0 : 17; // 위쪽 밧줄만큼 내려 쓴다
     g.fillStyle = COLORS.sub;
     g.textAlign = 'left';
     g.font = gameFont(14);
-    g.fillText(name, 14, 24);
+    g.fillText(name, 14, 24 + low);
     g.fillStyle = COLORS.ink;
     g.font = gameFont(28);
-    g.fillText(b.score, 14, 50);
+    g.fillText(b.score, 14, 50 + low);
     g.textAlign = 'right';
     g.fillStyle = COLORS.sub;
     g.font = gameFont(14);
-    g.fillText('다음', b.W - 46, 28);
+    g.fillText('다음', b.W - 46, 28 + low);
     if (b.blind > 0) {
       g.fillStyle = '#4d5bd6';
       g.font = gameFont(22);
       g.textAlign = 'center';
-      g.fillText('?', b.W - 26, 32);
-    } else drawFruit(g, b.next, b.W - 26, 24, 14);
+      g.fillText('?', b.W - 26, 32 + low);
+    } else drawFruit(g, b.next, b.W - 26, 24 + low, 14);
   }
   if (!b.dead && !b.frozen) {
     g.globalAlpha = b.dim ? 0.55 : 1; // 협동: 상대 차례에는 옅게
@@ -735,26 +778,7 @@ function drawBoard(c, b, name) {
     g.stroke();
   }
   if (b.tugBar != null) {
-    // 줄다리기 막대: 매듭이 왼쪽 끝에 오면 이 판의 승리
-    const m = b.W / 2,
-      x = m - b.tugBar * (m - 26);
-    g.fillStyle = '#ffffffb8';
-    g.beginPath();
-    g.roundRect(10, 5, b.W - 20, 10, 5);
-    g.fill();
-    g.fillStyle = b.tugBar >= 0 ? '#2f7df4' : '#e42950';
-    g.beginPath();
-    g.roundRect(Math.min(m, x), 6.5, Math.abs(x - m), 7, 3);
-    g.fill();
-    g.fillStyle = '#7a5a43';
-    g.fillRect(m - 1, 4, 2, 12);
-    g.fillStyle = '#ffcf3a';
-    g.strokeStyle = '#fff';
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.arc(x, 10, 7.5, 0, TAU);
-    g.fill();
-    g.stroke();
+    drawBoardRope(g, b);
   }
   if (b.incoming.length) drawIncoming(g, b);
   drawFruits(g, b);

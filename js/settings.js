@@ -24,6 +24,7 @@ function afterScreen(v) {
   $('netBox').hidden = $('ask').hidden = true;
   $('hand').setAttribute('hidden', '');
   $('upNote').hidden = true;
+  tintEdge();
   if (v === 'home') {
     drawStar();
     trySwap();

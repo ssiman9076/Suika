@@ -376,6 +376,17 @@ function showRoundResult(w, why, then) {
 
 /* ---------- 얼굴 표정과 필살기 버튼 ---------- */
 // 막대의 내 얼굴(0)과 상대 얼굴(1): 상황에 따라 표정이 바뀐다
+/** 판 안에 작게 그릴 캐릭터 얼굴. 한 번 그려 두고 쓴다 */
+const headPics = new Map();
+function headPic(ch, mood = 0) {
+  const k = [ch, mood, prog.skin || 0].join();
+  if (!headPics.has(k)) {
+    const c = document.createElement('canvas');
+    drawChar(c, ch, mood);
+    headPics.set(k, c);
+  }
+  return headPics.get(k);
+}
 const faces = [
   { m: -1, until: 0 },
   { m: -1, until: 0 },
@@ -450,7 +461,10 @@ function drawTug(dt) {
   if (perched) $('a1').style.setProperty('--tug', (-game.tugV * game.ropeStep).toFixed(1) + 'px');
   // 이기기까지(또는 지기까지) 몇 점 남았는지
   const gap = Math.round(v * BALANCE.tug),
-    txt = !game.live || Math.abs(gap) < 10 ? '점수가 앞서면 당겨요' : gap > 0 ? `${BALANCE.tug - gap}점 더 앞서면 승리` : `${-gap}점 뒤지고 있어요`;
+    tiny = $('rope').classList.contains('tiny'),
+    txt = tiny
+      ? Math.abs(gap) < 10 ? '줄다리기' : `${gap > 0 ? '+' : ''}${gap}점`
+      : !game.live || Math.abs(gap) < 10 ? '점수가 앞서면 당겨요' : gap > 0 ? `${BALANCE.tug - gap}점 더 앞서면 승리` : `${-gap}점 뒤지고 있어요`;
   if ($('ropeTxt').textContent !== txt) $('ropeTxt').textContent = txt;
   $('ropeTxt').className = gap >= 10 ? 'win' : gap <= -10 ? 'lose' : '';
   if (!game.live || game.done) return;
