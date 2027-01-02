@@ -36,6 +36,7 @@ def acts(d,x,code):
         if silent:d.js("peerLink.peer=null;0")
         if wait:P.goto('about:blank');time.sleep(wait)
         P.goto(U);P.wait_for_function('window.gameReady',timeout=20000)
+    if not inroom(x) and x['v']=='wait':return [('새로고침',1,lambda:back(0,0)),('꺼졌다 켬',1,lambda:back(1,0)),('기다리기',3,lambda:0),('그만두기',1,lambda:d.tap('#wBack'))] # 아직 연결하는 중
     if not inroom(x):
         if code:A.append(('들어가기',6,lambda:d.js(f"enter('{code}');0")))
         else:A.append(('방 만들기',6,lambda:d.js("hostRoom();0")))
@@ -61,7 +62,7 @@ def check(S):
     """모두의 생각이 같은지. 다르면 까닭"""
     for i,x in enumerate(S):
         if x.get('err') or x.get('fatal'):return f'{i}번 화면이 멈춤 {x.get("err","")}'
-        if x['full']:return f'{i}번이 꽉 찬 방 앞에서 기다림'
+        if x['full'] and x['v']=='wait':return f'{i}번이 꽉 찬 방 앞에서 기다림'
         if x['v']=='wait' and not inroom(x):return f'{i}번이 아직 연결하는 중'
         if x['v'] in('game','mplay') and x['done'] and not x['end'] and not x['card']:return f'{i}번이 끝난 판에 갇힘'
         if x['card']:return f'{i}번이 라운드 결과를 보는 중'

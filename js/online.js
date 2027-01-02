@@ -747,6 +747,7 @@ const enter = (c, who, rec) => {
     $('code').focus();
     return;
   }
+  if (peerLink.peer) peerLink.close(); // 앞서 하던 연결이 남아 있으면 한 사람이 둘로 보인다
   Object.assign(match, {
     host: false,
     guest: null,
@@ -1096,6 +1097,8 @@ function onPeers(ps) {
         }
         abortMini('방장이 나가서 게임이 끝났어요');
         if (view === 'wait') {
+          // 내 자리로 돌아가던 참이면 남은 친구가 방을 이어받을 테니 그 방을 다시 찾아간다
+          if (match.known && !match.in && !match.quick) return enter(match.to.slice(6), match.who);
           leaveRoom();
           $('lState').textContent = '방장의 연결이 끊겼어요. 방장이 돌아오면 아래 버튼으로 다시 들어갈 수 있어요';
         } else if ((game || mini) && !match.quick) {
