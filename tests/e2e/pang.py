@@ -69,6 +69,6 @@ if __name__=='__main__':
     # 컴퓨터전: 팡팡 규칙으로 40초
     q=E.page(h=844,scale=2);q.goto('http://localhost:8123/');q.click('#mAi');q.click('[data-lv="2"]');q.wait_for_timeout(300);shot(q,'chars');q.click('#cGo');live(q)
     q.evaluate("(()=>{const b=game.me;setInterval(()=>{if(game?.live&&!game.done){b.aim(aiAim(b,LEVELS[2]));b.drop();if(b.items.length)b.items[0]>=10?aiUseSkill(b,game.op,0):b.use(0);if(b.sp>=100)b.useSpecial()}},900)})()")
-    q.wait_for_timeout(26000);shot(q,'ai-battle');ck('컴퓨터전 진행',q.evaluate("game.op.drops")>8,q.evaluate("[game.me.score,game.op.score,game.me.gave|0,game.op.gave|0].join()"))
+    q.wait_for_timeout(26000);shot(q,'ai-battle');ck('컴퓨터전 진행',q.evaluate("series.n>1||game.op.drops>8"),q.evaluate("[series.n,+game.t.toFixed(1),game.op.drops,game.me.score,game.op.score].join()")) # 느린 컴퓨터에서는 이 사이에 첫 라운드가 끝나기도 한다
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
   sys.exit(bad>0)
