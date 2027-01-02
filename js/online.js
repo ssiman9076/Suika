@@ -523,6 +523,7 @@ addEventListener('pagehide', () => {
 // 직접 연결이 말없이 멈춘 것을 찾는다. 1초마다 상태를 다시 보내고, 7초 동안 아무것도 안 오면 끊긴 것으로 본다
 let beatAt = Date.now();
 setInterval(() => {
+  if (!window.gameReady) return; // 느린 인터넷에서는 뒤따르는 파일이 아직 안 왔다. 여기서 멈추면 켜기 실패로 오해한다
   const now = Date.now();
   if (now - beatAt > 15000) match.slept = now; // 1초마다 돌 것이 한참 쉬었다: 다른 앱을 보다가 돌아왔다
   beatAt = now;
@@ -543,7 +544,7 @@ setInterval(() => {
   if (playKind()) savePlay();
 }, 1000);
 setInterval(() => {
-  if (view !== 'wait') return;
+  if (!window.gameReady || view !== 'wait') return;
   const p = peerLink.peer,
     c = [...peerLink.conns][0];
   const ms = c && peerLink.rtt.get(c.peer);
@@ -737,6 +738,7 @@ const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('sol
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
+  if (!window.gameReady) return;
   const want = !document.hidden && (view === 'wait' || view === 'game' || view === 'mplay');
   try {
     if (want && !lock) {

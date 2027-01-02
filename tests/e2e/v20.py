@@ -16,9 +16,9 @@ def start(A,B):
 with Env() as E:
     N=E.page(init='/*tut*/');N.goto(U)
     ck('첫 화면에 온라인·혼자·한 폰·컴퓨터·오목이 한눈에 보임',all(N.locator(x).bounding_box()['y']+20<844 for x in('#mOnline','#mSolo','#mLocal','#mAi','#mOmok')))
-    N.click('#mSolo');ck('첫 놀이 방법은 6장',N.locator('#tutSteps>div').count()==6)
+    N.click('#mSolo');ck('처음 온 사람은 눌러 보는 연습 두 단계부터',N.is_visible('#tut') and N.locator('#tuN li').count()==2) # 자세한 것은 tutor.py
     # 컴퓨터전 줄다리기
-    N.click('#tutOk');N.evaluate("showScreen('home');newSeries([3,1]);startGame('ai',{names:['나','컴'],lv:LEVELS[1]});0");live(N)
+    N.click('#tuX');N.evaluate("showScreen('home');newSeries([3,1]);startGame('ai',{names:['나','컴'],lv:LEVELS[1]});0");live(N)
     N.evaluate("game.me.score+=200;0");N.wait_for_timeout(700);v=N.evaluate("[tugNow(),game.done]");ck('당기면 밧줄이 온다',.3<v[0]<1 and not v[1],v)
     N.evaluate("game.me.score+=BALANCE.tug+6;0");N.wait_for_selector('#roundBox .card',timeout=4000);ck('끝까지 당기면 라운드 승리','줄다리기' in N.inner_text('#roundBox') and N.evaluate("series.wins[0]")==1)
     N.evaluate("showScreen('home');startGame('solo',{names:['나','최고']});0");live(N);ck('혼자 하기에는 줄다리기가 없음',not N.evaluate("tugOn()") and not N.is_visible('#rope'))

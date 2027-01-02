@@ -38,6 +38,7 @@ const showScreen = (v) => {
   if (v === 'game' || v === 'mplay') drawIcon($('turn').firstChild, 10);
   for (const c of $(v).querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f);
   afterScreen(v);
+  learnScreen(v);
 };
 const formatTime = (s) => {
   s = Math.max(0, Math.ceil(s));
@@ -927,10 +928,6 @@ const openLevels = (rule = null, back = 'home') => {
 $('mAi').onclick = () => openLevels();
 $('lgOpen').onclick = () => openLeague();
 $('mSolo').onclick = () => withTutorial(() => startGame('solo', { names: ['나', '최고 기록'] }));
-$('howBtn').onclick = () => {
-  store.set('suika-tut', false);
-  withTutorial();
-};
 $('vBack').onclick = () => showScreen(levelBack);
 $('lvs').onclick = (e) => {
   const b = e.target.closest('[data-lv]');
@@ -1318,7 +1315,7 @@ function drawFrame(now) {
       layout();
     }
   }
-  if (view === 'home') drawHero(dt);
+  if (view === 'home') tu || drawHero(dt); // 연습하는 동안 뒤에 가린 첫 화면은 쉰다
   else if (mini) miniFrame(dt);
   else if (game?.co) {
     tickCoop(dt);
@@ -1463,8 +1460,7 @@ if (q && !resuming) {
   showScreen('lobby');
   lobbyDraw();
   $('code').value = q.slice(0, 6);
-  enter(q);
-  withTutorial(); // 링크로 처음 온 친구에게도 놀이 방법을 보여 준다(연결은 그동안 계속된다)
+  enter(q); // 링크로 처음 온 친구도 막지 않고 들여보낸다. 연습은 대기실의 단추로(tutor.js)
 }
 
 afterScreen(view);

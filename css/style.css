@@ -1833,3 +1833,45 @@ body.quick #wait>*:not(#qkBox){display:none!important}
 [data-season=cloud]{--land:#dbe7ff;--land2:#9fbdf0;--rim:#ffffff;--onland:#27466f}[data-season=labo]{--land:#cfe3ec;--land2:#86b3c9;--rim:#f4fbff;--onland:#1e4558}
 @media(prefers-color-scheme:dark){[data-season=cloud]{--land:#4d5f8f;--land2:#2a3560;--rim:#7d90c4;--onland:#eef3ff}[data-season=labo]{--land:#3f5f70;--land2:#223d4c;--rim:#6f95a8;--onland:#e6f5fb}}
 .traits{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:4px}.traits div{background:var(--card);border-radius:18px;padding:7px 5px 8px;text-align:center}.traits canvas{width:46px!important;height:46px!important;display:block;margin:0 auto}.traits b{display:block;font:400 15px Jua,Pretendard,sans-serif}.traits small{display:block;font-size:12px;line-height:1.3;color:var(--sub)}
+
+/* ---------- 눌러 보며 배우기 ---------- */
+#tut{background:radial-gradient(circle at 25% 25%,#ffffff80 0 9px,#0000 10px) 0 0/64px 64px,linear-gradient(var(--bg),var(--bg2));padding:0;align-items:stretch}
+#tut[hidden]{display:none}
+.tu{display:flex;flex-direction:column;gap:8px;width:100%;max-width:520px;min-height:0;padding:calc(12px + var(--safe-t)) 14px calc(14px + var(--safe-b));animation:page .3s ease both}
+.tuh{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}
+#tuN{display:flex;gap:7px;margin:0;padding:0 2px;list-style:none}
+#tuN li{width:13px;height:13px;border-radius:13px;background:var(--card);box-shadow:inset 0 0 0 2px var(--soft2);transition:width .25s}
+#tuN .now{width:30px;background:var(--blue);box-shadow:none}#tuN .ok{background:var(--leaf);box-shadow:none}
+#tuW{margin:0;text-align:center;font-size:15px;color:var(--sub)}#tuW[hidden]{display:none}
+.tuq{display:flex;align-items:center;gap:10px;flex:none}
+#tuF{width:66px;height:66px;flex:none}
+#tuT{position:relative;flex:1;margin:0;background:var(--card);border-radius:20px;padding:12px 14px;font:400 21px/1.3 Jua,Pretendard,sans-serif;word-break:keep-all;text-wrap:balance;box-shadow:0 4px 0 var(--soft2)}
+#tuT:before{content:"";position:absolute;left:-9px;top:50%;margin-top:-8px;border:8px solid #0000;border-right-color:var(--card);border-left:0}
+#tuB{gap:14px}#tuB.pal{align-items:flex-start;padding-top:9px;margin-top:auto}
+#tuO{display:none}.pal #tuO{display:block;text-align:center}
+#tuO b{display:block;margin-top:9px;font:400 15px Jua,Pretendard,sans-serif;color:var(--sub)}
+#tuO canvas{border-radius:10px;cursor:default;box-shadow:0 0 0 4px var(--card),0 6px 14px var(--sh)}
+#tuA{justify-content:center;height:72px!important}#tuA[hidden]{display:none}
+#tuA button.give{flex:none;width:132px;height:62px;font-size:16px}#tuA button.give span{display:block!important;font-size:16px;letter-spacing:0}#tuA button.give canvas{width:34px;height:34px}
+#tuA .sp{width:70px;height:70px;margin:0}#tuA .sp canvas{width:54px;height:54px}#tuA .sp.ready:after{bottom:-3px;font-size:14px}
+#tuS{flex:none;min-height:50px;margin-top:auto}#tuS.go{min-height:56px}
+#tuB .five{top:26%}
+#tuH{position:fixed;left:0;top:0;z-index:16;width:58px;height:66px;opacity:0;pointer-events:none;transform-origin:20px 6px;fill:#fff;stroke:#33231f;stroke-width:3;stroke-linejoin:round;filter:drop-shadow(0 4px 5px #0006)}
+/* 놀이 방법의 일곱 단계 */
+#tuMenu{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:22px}
+#tuMenu button{display:grid;grid-template-columns:30px 1fr;align-items:center;align-content:center;gap:0 9px;min-height:58px;padding:8px 12px 8px 10px;text-align:left;background:var(--card);border-radius:18px;box-shadow:0 4px 0 var(--soft2)}
+#tuMenu button:last-child{grid-column:1/-1}
+#tuMenu i{grid-row:1/3;width:30px;height:30px;border-radius:50%;background:var(--blue2);color:var(--blue);font:400 17px/30px Jua,Pretendard,sans-serif;text-align:center}
+#tuMenu span{font:400 16px/1.2 Jua,Pretendard,sans-serif;word-break:keep-all}
+#tuMenu small{font-size:12.5px;color:var(--leaf);font-weight:700}#tuMenu small:empty{display:none}
+#tuMenu button:not(.did) span{grid-row:1/3}
+#tuMenu .did i{background:var(--leaf);color:#fff}
+#wTut{margin:12px 0 2px}#wTut[hidden]{display:none}
+/* 경기 중에 한 번만 뜨는 말풍선 */
+#tuTip{position:fixed;left:0;top:0;z-index:8;max-width:min(270px,calc(100vw - 20px));padding:10px 15px;border-radius:17px;background:#33231f;color:#fff;font:400 17px/1.3 Jua,Pretendard,sans-serif;word-break:keep-all;text-wrap:balance;text-align:center;pointer-events:none;box-shadow:0 6px 18px #0005;animation:toast2 3.7s ease both}
+#tuTip[hidden]{display:none}
+#tuTip:after{content:"";position:absolute;left:var(--ax,50%);top:100%;margin-left:-8px;border:8px solid #0000;border-top-color:#33231f;border-bottom:0}
+#tuTip.below:after{top:auto;bottom:100%;border:8px solid #0000;border-bottom-color:#33231f;border-top:0}
+@media(prefers-color-scheme:dark){#tut{background:radial-gradient(circle at 25% 25%,#ffffff0a 0 9px,#0000 10px) 0 0/64px 64px,linear-gradient(var(--bg),var(--bg2))}#tuMenu i{color:#a9ccff}#tuMenu small{color:#8fdca8}}
+@media(max-height:620px){.tu{gap:6px;padding-top:calc(8px + var(--safe-t));padding-bottom:calc(10px + var(--safe-b))}#tuF{width:54px;height:54px}#tuT{font-size:19px;padding:9px 13px}#tuS{min-height:46px}#tuA{height:64px!important}#tuA button.give{height:56px}}
+@media(max-width:350px){#tuMenu button{padding:8px 8px 8px 8px;gap:0 7px}#tuMenu span{font-size:15px}}
