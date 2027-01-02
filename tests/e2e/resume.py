@@ -25,8 +25,12 @@ def test(f):T.append(f);return f
 def coop_host(E):
     A,(B,)=room(E,'coop');n=[P.evaluate('myNick()') for P in(A,B)]
     A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);a=A.evaluate(CO)
-    B.reload();t=ok(B);ok(A);ck('협동: 친구 새로고침',B.evaluate(CO)==a,f'{t:.1f}초 {a}')
-    A.reload();t=ok(A);ok(B);ck('협동: 방장 새로고침',A.evaluate(CO)==a and B.evaluate(CO)==a,f'{t:.1f}초 (멈춤 3초 포함) {A.evaluate(CO)}')
+    def same(P):
+        # 돌아온 친구의 판은 방장의 첫 소식이 와야 그려진다(느린 컴퓨터에서는 조금 늦다)
+        try:P.wait_for_function(f"{CO}==={a!r}",timeout=4000);return True
+        except Exception:return False
+    B.reload();t=ok(B);ok(A);ck('협동: 친구 새로고침',same(B),f'{t:.1f}초 {a} {B.evaluate(CO)}')
+    A.reload();t=ok(A);ok(B);ck('협동: 방장 새로고침',same(A) and same(B),f'{t:.1f}초 (멈춤 3초 포함) {A.evaluate(CO)}')
     ck('이름이 그대로',[P.evaluate('myNick()') for P in(A,B)]==n and B.evaluate("game.names[1]")==n[0],n)
     B.evaluate("game.me.aim(260);dropNow(game.me);0");A.wait_for_timeout(1500);ck('돌아온 뒤 차례가 이어짐',A.evaluate("game.co.turn.n")==3 and B.evaluate("game.co.turn.n")==3,A.evaluate(CO))
     A.reload();B.reload();t=ok(A,60);ok(B,60);ck('협동: 둘 다 동시에 새로고침',A.evaluate("game.co.turn.n")==3 and B.evaluate("game.co.turn.n")==3,f'{t:.1f}초')

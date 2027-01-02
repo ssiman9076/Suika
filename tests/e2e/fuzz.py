@@ -7,7 +7,7 @@ SEED=int(sys.argv[1]) if len(sys.argv)>1 else 1;STEPS=int(sys.argv[2]) if len(sy
 R=random.Random(SEED);U='http://localhost:8123/'
 OWN="window.OWN_RELAY={url:'http://127.0.0.1:8885',anonKey:'sb_publishable_t'};";NO_MQ="Object.defineProperty(window,'RELAY_URL',{get:()=>'ws://127.0.0.1:1',set(){}});"
 # 한동안 아무 말도 오가지 않게 한다(지하철, 화면 잠금)
-CUT="(()=>{const g=peerLink.got,p=peerLink.presence;if(peerLink.__cut)return;peerLink.__cut=1;peerLink.got=()=>{};peerLink.presence=function(x){for(const k in x)x[k]===null?delete this.mine[k]:this.mine[k]=x[k]};for(const c of peerLink.conns)if(c.put)c.put=()=>{};setTimeout(()=>{peerLink.got=g;peerLink.presence=p;peerLink.__cut=0},%d)})()"
+CUT="(()=>{const g=peerLink.got,p=peerLink.presence;if(peerLink.__cut)return;peerLink.__cut=1;peerLink.got=()=>{};peerLink.presence=function(x){for(const k in x)x[k]===null?delete this.mine[k]:this.mine[k]=x[k]};const L=[...peerLink.conns].filter(c=>c.put).map(c=>[c,c.put]);for(const[c]of L)c.put=()=>{};setTimeout(()=>{peerLink.got=g;peerLink.presence=p;peerLink.__cut=0;for(const[c,f]of L)c.put=f},%d)})()"
 ST="""(()=>{const g=game,m=mini,x=g||m,q=(i)=>document.getElementById(i),on=(e)=>!!e&&!e.closest('[hidden]')&&!e.disabled;return{
 v:view,h:!!match.host,id:peerLink.id||'',to:match.to,inn:!!match.in,code:match.host?(peerLink.code||match.code||''):(match.to||'').slice(6),g:[...match.guests],lost:Object.keys(match.lostAt||{}).length,gone:!!match.gone,full:!!match.full,net:!!peerLink.peer,
 k:playKind(),r:match.round|0,done:x?!!x.done:null,mode:x?(x.mode==='online'||x.net==='online'?'online':x.mode):null,seats:(match.seats||[]).map(s=>s.id),left:[...(g?.left||m?.left||[])],st:match.to?peerLink.status(match.to):'',hold:!!(x?.holdTo>Date.now()),

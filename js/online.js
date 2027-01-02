@@ -836,7 +836,7 @@ function joinRoom(id) {
     who: match.who,
     nick: myNick(),
     m: 'join',
-    rj: match.back && !match.back.lobby ? 1 : null, // 하던 판으로 돌아가는 중: 방장이 옛 연결의 끊김을 기다리지 않고 바로 자리를 넘긴다
+    rj: match.back && !match.back.lobby ? 1 : match.known ? 2 : null, // 있던 사람이 돌아왔다(1 담아 둔 판이 있음, 2 없음): 방장이 옛 연결의 끊김을 기다리지 않고 바로 자리를 넘긴다
     ver: PROTO,
     nv: NETV,
     lv: levelNow().l,
@@ -1072,11 +1072,15 @@ function onPeers(ps) {
     welcomeBack(ps, myId);
     ps = roomPeers; // 자리를 넘겨준 옛 주소는 빠져 있다
     for (const id of match.guests) {
+      if (!match.guests.includes(id)) continue; // 이 바퀴에서 이미 뺀 사람
       const o = findPeer(id);
       if (o?.presence.aw) match.lostAt[id] ||= Date.now(); // 잠깐 나감: 돌아올 때까지 기다린다
       else if (o && o.presence.to === myId) delete match.lostAt[id];
-      else if (o) removeGuest(id);
-      else match.lostAt[id] ||= Date.now();
+      else if (o) {
+        // 돌아오던 중에 스스로 나갔으면 아직 비워 두고 기다리던 옛 자리도 함께 뺀다
+        const w = match.whos[id];
+        for (const x of [...match.guests]) if (x === id || (w && match.whos[x] === w)) removeGuest(x);
+      } else match.lostAt[id] ||= Date.now();
     }
     match.gone = (match.guest && match.lostAt[match.guest]) || 0;
     if (mini?.mode === 'online' && !mini.done) match.gone = match.regroup > Date.now() && Object.keys(match.lostAt).some((id) => seatOf(id) >= 0 && !mini.left.has(id)) ? Date.now() : 0;
@@ -1123,6 +1127,7 @@ function onPeers(ps) {
         if (!match.in) rememberRoom(match.to.slice(6), false);
         match.in = true;
         match.full = false;
+        if (peerLink.mine.rj && (!match.back || match.back.lobby)) sendState({ rj: null });
       } else if (gs.length >= PARTY_MAX - 1 && view === 'wait' && !match.in) {
         // 있던 사람이면 꽉 찬 것은 내 옛 자리 때문이다. 방장이 그 자리를 넘겨줄 때까지 기다린다
         if (!match.known) return fullRoom();

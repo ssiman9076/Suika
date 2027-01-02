@@ -354,10 +354,10 @@ function welcomeBack(ps, myId) {
     match.whos[o.peer] = who;
     let k = seatOf(o.peer) >= 0 || !match.seats ? -1 : (match.marks || []).indexOf(ticketMark(who));
     // 스스로 나갔거나 탈락한 사람이 담아 둔 판 없이 다시 오면 그 판에는 못 끼고 다음 판을 기다린다(나갔다 와서 판을 비우는 것을 막는다)
-    if (k >= 0 && !o.presence.rj && isGone(match.seats[k]?.id)) k = -1;
+    if (k >= 0 && o.presence.rj !== 1 && isGone(match.seats[k]?.id)) k = -1;
     const old = k >= 0 ? match.seats[k]?.id : match.guests.find((id) => id !== o.peer && match.whos[id] === who);
     if (!old || old === myId) continue;
-    if (findPeer(old) && !match.lostAt[old] && !o.presence.rj) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
+    if (findPeer(old) && !match.lostAt[old] && (!o.presence.rj || match.guests.includes(o.peer))) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
     for (const c of [...peerLink.conns])
       if (c.peer === old) {
         peerLink.conns.delete(c);
@@ -374,7 +374,7 @@ function welcomeBack(ps, myId) {
     swapId(old, o.peer);
     if (game?.left?.delete(o.peer)) game.out = game.out.filter((id) => id !== o.peer);
     // 담아 둔 판 없이 온 사람은 빈 판으로 다시 시작한다(guestStart). 공격과 말의 번호도 처음부터 센다
-    const z = k >= 0 && !o.presence.rj && game && !game.done && (game.party ? game.party.find((q) => q.id === o.peer) : game);
+    const z = k >= 0 && o.presence.rj !== 1 && game && !game.done && (game.party ? game.party.find((q) => q.id === o.peer) : game);
     if (z) z.ra = z.rx = z.re = 0;
     if (match.guest === o.peer) match.gone = 0;
     sendState({ guests: match.guests, seats: match.seats });

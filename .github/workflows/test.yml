@@ -29,7 +29,8 @@ jobs:
           - relay quick league net login friends
           - ui sizes axe
           - pang party lab
-          - coop five resume soak
+          - coop five soak
+          - resume fuzz
           - dare fest pals omok extra
     steps:
       - uses: actions/checkout@v4
