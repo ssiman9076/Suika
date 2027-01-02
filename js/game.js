@@ -17,6 +17,7 @@ const showScreen = (v) => {
   view = v;
   for (const e of document.querySelectorAll('main')) e.hidden = e.id !== v;
   document.querySelector('.gift')?.remove();
+  document.querySelector('.palbox')?.remove(); // 대기실에서 기록을 보는 사이 경기가 시작되면 판을 가렸다
   if (v === 'game' || v === 'mplay') {
     startMark(was);
     if (was !== 'game' && was !== 'mplay') irisIn();

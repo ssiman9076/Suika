@@ -3,7 +3,7 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v33';
-const STAMP = '804a641e44';
+const STAMP = 'f5e40bd6c0';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=f83ac08101',
@@ -29,7 +29,7 @@ const CODE = [
   'js/bond-rules.js?h=65ea4e55fa',
   'js/outcome.js?h=2b937596e0',
   'js/records.js?h=187fd17479',
-  'js/people.js?h=b505851b56',
+  'js/people.js?h=41c24b5a36',
   'js/session.js?h=9ff02ee5c5',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=6f0940cbf4',
@@ -43,7 +43,7 @@ const CODE = [
   'js/omok.js?h=ac97fd0be8',
   'js/omok-view.js?h=053cab772b',
   'js/rescue.js?h=ee27a9394f',
-  'js/bond.js?h=30207269e9',
+  'js/bond.js?h=5dd94e5ef5',
   'js/dex.js?h=52bbe9f2cd',
   'js/coop.js?h=116fdfd6dc',
   'js/replay.js?h=d2a3e5f9ad',
@@ -64,7 +64,7 @@ const CODE = [
   'js/settings.js?h=e81d071c6f',
   'js/tutor.js?h=e241a3aeaf',
   'js/metrics.js?h=a0452145f8',
-  'js/game.js?h=dbd2d0314b',
+  'js/game.js?h=744420aa02',
 ];
 const FILES = [
   'index.html',

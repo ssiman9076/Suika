@@ -117,9 +117,18 @@ function askTwin(card, w, old) {
   card.innerHTML = '<b></b><span></span><div class="row2"><button class="alt">다른 사람</button><button class="go">같은 친구</button></div>';
   card.children[0].textContent = `${w.n}님과 한 옛 기록이 있어요`;
   card.children[1].textContent = `${recordText(old.r)} · 같은 친구인가요?`;
+  // 답하기 전에는 누구의 기록인지 모르니 카드를 눌러도 기록 화면이 열리지 않는다
+  card.onclick = card.onkeydown = null;
+  card.removeAttribute('role');
+  card.removeAttribute('tabindex');
+  const answer = (same) => (ev) => {
+    ev.stopPropagation(); // 답하면 카드가 곧바로 기록 카드로 바뀐다. 같은 누름이 거기까지 올라가면 기록 화면이 저절로 열린다
+    answerTwin(w, same);
+    waitDraw();
+  };
   const [no, yes] = card.querySelectorAll('button');
-  no.onclick = () => (answerTwin(w, false), waitDraw());
-  yes.onclick = () => (answerTwin(w, true), waitDraw());
+  no.onclick = answer(false);
+  yes.onclick = answer(true);
 }
 
 /* ---------- 지금 겨루는 상대 ---------- */

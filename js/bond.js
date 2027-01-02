@@ -89,7 +89,7 @@ function openPal(key, tab = 'bond') {
     e.remove();
     removeEventListener('keydown', esc_);
   };
-  const esc_ = (ev) => ev.key === 'Escape' && close();
+  const esc_ = (ev) => (ev.key === 'Escape' || !e.isConnected) && close();
   addEventListener('keydown', esc_);
   e.onclick = (ev) => {
     const q = ev.target.closest('button')?.dataset;
@@ -131,7 +131,7 @@ function drawRival(el, s) {
   el.querySelector('[data-go]').onclick = (ev) => {
     ev.stopPropagation();
     document.querySelector('.palbox')?.remove();
-    $('mOnline').click();
+    if (view !== 'wait') $('mOnline').click(); // 이미 그 친구와 한 방에 있으면 기록만 닫는다
   };
 }
 
