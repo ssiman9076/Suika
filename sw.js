@@ -3,7 +3,7 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v31';
-const STAMP = '535fa2ce27';
+const STAMP = '2c9d995a92';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=505efac6cd',
@@ -27,7 +27,7 @@ const CODE = [
   'js/session.js?h=9f095ad470',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=a2df3e0a15',
-  'js/online.js?h=5396cdd127',
+  'js/online.js?h=fc79840c2c',
   'js/quick.js?h=d6d0adae32',
   'js/net.js?h=31d26feb42',
   'js/battle.js?h=22981c7f9b',

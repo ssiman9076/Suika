@@ -27,10 +27,17 @@ with Env() as E:
     A,B,r=play(E,'방장은 공개 중계, 친구는 우리 서버만',OWN,OWN+NO_MQ);A.context.close();B.context.close()
     A,B,r=play(E,'방장은 우리 서버만, 친구는 공개 중계',OWN+NO_MQ,OWN);A.context.close();B.context.close()
     A,B,r=play(E,'둘 다 될 때',OWN,OWN);ck('공개 중계가 되면 우리 서버는 거의 쓰지 않음',r is not None and r<.4,r);A.context.close();B.context.close()
-    A,B,r=play(E,'직접 연결이 될 때',OWN,OWN,rtc=True);ck('직접 연결이면 우리 서버를 쓰지 않음',r is not None and r<.4 and B.evaluate("peerLink.status(match.to)")=='direct',r);ck('직접 이어진 친구는 우리 서버에 연결하지 않음',not B.evaluate("peerLink.ways().some(w=>w.own)"),B.evaluate("peerLink.ways().map(w=>w.own?'우리':'공개').join()"));A.context.close();B.context.close()
+    A,B,r=play(E,'직접 연결이 될 때',OWN,OWN,rtc=True);ck('직접 연결이면 우리 서버를 쓰지 않음',r is not None and r<.4 and B.evaluate("peerLink.status(match.to)")=='direct',r);ck('직접 이어진 친구는 우리 서버에 연결하지 않음',not B.evaluate("peerLink.ways().some(w=>w.own)"),B.evaluate("peerLink.ways().map(w=>w.own?'우리':'공개').join()"))
+    # 바로 이어져 하던 판에서 방장이 새로고침: 먼저 닿는 중계로 바로 이어 하고, 곧 직접 연결로 돌아온다
+    A.reload();t=time.time();A.wait_for_function('window.gameReady')
+    try:
+        for q in(A,B):q.wait_for_function("game&&game.live&&!game.done&&!match.gone&&!(game.holdTo>Date.now())",timeout=15000)
+        d=time.time()-t;B.evaluate("window.__stop=0;setInterval(()=>{if(game.done||game.holdTo>Date.now())__stop++},50);0");B.wait_for_function("peerLink.status(match.to)==='direct'",timeout=15000);ok=True
+    except Exception:ok=False;d=time.time()-t
+    A.wait_for_timeout(800);ck('방장이 새로고침해도 이어지고 곧 직접 연결로 돌아옴',ok and A.evaluate("peerLink.status(match.guests[0])")=='direct' and B.evaluate("__stop")<4,f'이어질 때까지 {d:.1f}초(멈춤 2초 포함), 직접 연결까지 {time.time()-t:.1f}초');A.context.close();B.context.close()
     # 처음에는 중계로 들어왔다가 경기 중에 기기끼리 이어지면 그쪽으로 바꾸고, 그 길이 끊기면 다시 중계로. 판은 멈추지 않는다
     GATE="window.__ws=0;{const f=RTCPeerConnection.prototype.setRemoteDescription;RTCPeerConnection.prototype.setRemoteDescription=function(...a){return window.__ok?f.apply(this,a):new Promise(()=>{})};const s=WebSocket.prototype.send;WebSocket.prototype.send=function(d){if(/:888[45]/.test(this.url))__ws++;return s.call(this,d)}};"
-    A,B,r=play(E,'직접 연결이 늦게 될 때',OWN+GATE,OWN+GATE,rtc=True,secs=3);was=B.evaluate("peerLink.status(match.to)");[P.evaluate("window.__ok=true;window.__stop=0;window.__i=setInterval(()=>{if(game.done||game.holdTo>Date.now())__stop++},50);0") for P in(A,B)];t=time.time()
+    A,B,r=play(E,'직접 연결이 늦게 될 때',OWN+GATE,OWN+GATE,rtc=True);was=B.evaluate("peerLink.status(match.to)");[P.evaluate("window.__ok=true;window.__stop=0;window.__i=setInterval(()=>{if(game.done||game.holdTo>Date.now())__stop++},50);0") for P in(A,B)];t=time.time()
     try:B.wait_for_function("peerLink.status(match.to)==='direct'",timeout=75000);ok=True
     except Exception:ok=False
     ck('중계로 하다가 직접 연결로 바뀜',ok and was=='relay' and A.evaluate("peerLink.status(match.guests[0])")=='direct',f"{was} → {B.evaluate('peerLink.status(match.to)')} {time.time()-t:.0f}초 뒤");A.wait_for_timeout(1000);n=[P.evaluate("__ws") for P in(A,B)];A.evaluate("game.me.score+=55;0");A.wait_for_timeout(5000);d=[P.evaluate("__ws")-k for P,k in zip((A,B),n)];ck('바뀐 뒤에는 중계로 보내지 않음',d[1]<=1 and d[0]<=6 and B.evaluate("game.rs")==A.evaluate("game.me.score"),f'5초에 방장 {d[0]}번(방을 알리는 것), 친구 {d[1]}번')

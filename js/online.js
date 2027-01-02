@@ -103,6 +103,7 @@ const peerLink = {
     clearTimeout(this.rd);
     clearTimeout(this.ro);
     this.redialing = false;
+    this.was = '';
     this.lastQ.clear();
     this.heard.clear();
     this.rtt.clear();
@@ -183,6 +184,7 @@ const peerLink = {
     this.P.delete(c.peer);
     this.lastQ.delete(c.peer); // 다시 연결되면 같은 번호의 상태가 다시 오므로 새로 센다
     this.fire();
+    this.was = c.put ? 'relay' : 'direct';
     if (!match.host && match.to === c.peer) this.redial(!!c.put);
   },
   /** 친구 쪽: 방장과 연결이 끊기면 3초마다 다시 연결한다. 두 번 실패하면 중계도 같이 시도한다. relay: 중계로 하던 중이었으면 처음부터 같이 */
@@ -210,7 +212,7 @@ const peerLink = {
       if (!p || !match.to || this.status(match.to) !== 'relay') return; // 이미 바로 이어졌거나, 끊겨서 redial이 하는 중
       if (p.open) this.wire(p.connect(match.to, { reliable: true, serialization: 'json' }), p);
       this.upgrade(n + 1);
-    }, [5000, 12000, 30000, 60000][n]);
+    }, [this.was === 'direct' ? 1500 : 5000, 12000, 30000, 60000][n]); // 바로 이어져 있다가 끊긴 사이면 곧 다시 될 것이다
   },
   /** 상태: 'direct' 직접 연결, 'relay' 중계, 'lost' 끊김 */
   status(id) {
@@ -362,6 +364,8 @@ const peerLink = {
         if (m.connected && ((live && c.dirty) || Date.now() - (c.at || 0) > 1500)) c.put();
       }
     }, 100);
+    // 하던 판으로 돌아온 방장은 친구들의 주소를 알고 있으므로, 두드리기를 기다리지 않고 먼저 부른다
+    if (host) for (const s of match.seats || []) if (typeof s?.id === 'string' && s.id !== me && !s.id.startsWith('gone-')) link(s.id);
     /** 중계로 방장을 두드린다. soon: 직접 연결을 조금 더 기다려 보는 동안이라 공개 중계로만 */
     this.knock = (soon) => {
       if (this.mq !== m) return;
