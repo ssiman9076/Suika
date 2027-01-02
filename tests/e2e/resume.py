@@ -131,7 +131,7 @@ def early(E):
         A,(B,)=room(E,gm,wait=False);B.wait_for_function("view!='wait'",timeout=9000);B.reload();t=both(A,B,ON);ck(f'{gm}: 시작하는 중에 친구가 새로고침',t is not None and A.evaluate("match.round")==B.evaluate("match.round"),f'{t} {look(A,B)}');A.context.close();B.context.close()
     for gm in('suika','coop','omok'):
         A,(B,)=room(E,gm,wait=False);A.wait_for_function("view!='wait'",timeout=9000);A.reload();t=both(A,B,f"({WAIT})||{ON}");same=A.evaluate("view=='wait'")==B.evaluate("view=='wait'");ck(f'{gm}: 시작하는 중에 방장이 새로고침하면 둘이 같은 곳에',t is not None and same,f'{t} {look(A,B)} {B.inner_text("#wSub") if same else ""}')
-        if A.evaluate("view=='wait'"):ck(f'{gm}: 그 뒤 다시 시작할 수 있음',again(A,B),look(A,B))
+        if A.evaluate("view=='wait'"):ck(f'{gm}: 고르던 놀이 그대로 다시 시작할 수 있음',A.evaluate("match.gm")==gm and again(A,B),look(A,B))
         A.context.close();B.context.close()
     # 라운드 사이
     A,(B,)=room(E,'suika');B.evaluate("game.me.dead=true;0");B.wait_for_function("game.done",timeout=9000);B.wait_for_timeout(600);B.reload();A.wait_for_function("match.round==2&&game.live",timeout=40000);t=both(A,B,ON+"&&match.round==2");ck('라운드 사이에 친구가 새로고침해도 다음 라운드로',t is not None and A.evaluate("series.wins.join()")=='1,0' and B.evaluate("series.wins.join()")=='0,1',[look(A,B),A.evaluate("series.wins.join()"),B.evaluate("series.wins.join()")])

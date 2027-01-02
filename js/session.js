@@ -58,6 +58,7 @@ function rememberRoom(code, host) {
     return;
   }
   const r = { code, host: !!host, who: match.who, gen: match.gen || 0, round: match.round || 0, at: Date.now() };
+  if (host) Object.assign(r, { gm: match.gm, pk: match.picked ? 1 : 0, mi: coopMission }); // 고르던 놀이
   tab.set('fp-room', r);
   store.set(roleKey('fp-room', host), r);
 }
@@ -186,7 +187,11 @@ $('rejoin').onclick = $('rejoin2').onclick = () => {
   if (peerLink.peer) peerLink.close();
   match.who = r.who || newTicket();
   if (!r.host) return enter(r.code, r.who);
-  if (!resumeHost(r.code)) hostRoom(r.code, r.gen, r.round | 0);
+  if (resumeHost(r.code)) return;
+  if (Object.hasOwn(MODES, r.gm)) match.gm = r.gm;
+  if (MISSIONS.some((m) => m.id === r.mi)) coopMission = r.mi;
+  hostRoom(r.code, r.gen, r.round | 0);
+  match.picked = !!r.pk;
 };
 /** 담아 둔 판을 화면에 되살린다. 누가 방장인지는 이미 match에 정해져 있다 */
 function resumePlay(p) {

@@ -465,6 +465,7 @@ addEventListener('pagehide', () => {
   if (!peerLink.peer || !(match.host || match.to)) return;
   // 새로고침이나 앱 전환일 수 있으므로 '나갔다'가 아니라 '잠깐 자리를 비웠다'고 알린다. 나가기 단추만 진짜로 나간 것이다
   savePlay(true);
+  if (match.host && peerLink.code) rememberRoom(peerLink.code, true);
   if (match.to) tab.set('fp-via', peerLink.status(match.to)); // 중계로 하던 중이었으면 돌아올 때 바로 중계부터
   // 빠른 대전은 돌아오지 않으므로(quick.js) 상대가 기다리지 않게 나갔다고 알린다
   sendState(match.quick ? clean : { aw: 1 });
