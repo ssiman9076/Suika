@@ -2,8 +2,8 @@
  * 화면(index.html)은 늘 새것을 먼저 물어보고, 2초 안에 답이 없거나 서버가 오류로 답하면 받아 둔 것을 연다.
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
-const VERSION = 'suika-v31';
-const STAMP = '05ee6fa96a';
+const VERSION = 'suika-v32';
+const STAMP = '7989fc4b7b';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=505efac6cd',
@@ -14,7 +14,7 @@ const CODE = [
   'vendor/mqtt.min.js?h=b088a7f904',
   'vendor/nacl.min.js?h=3ec535c004',
   'vendor/qrcode.js?h=79ec86f828',
-  'js/core.js?h=576e9473be',
+  'js/core.js?h=ea965b59b3',
   'js/fruits.js?h=cabf595125',
   'js/audio.js?h=59710bab63',
   'js/board.js?h=80cec2c2c9',
