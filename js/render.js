@@ -84,244 +84,7 @@ function drawClouds(g, b) {
   }
   g.globalAlpha = 1;
 }
-/* ---------- 과일의 생명: 표정, 눈길, 말랑한 흔들림 ---------- */
-/*
- * 여기 있는 값은 그림에만 쓴다. 물리(f.x, f.vx, f.sq …)는 읽기만 하고 절대 고치지 않는다.
- * 판마다 하나(BOARD_ART), 과일마다 하나(FRUIT_ART)씩 WeakMap에 두므로 과일이 사라지면 함께 사라진다.
- */
-const BOARD_ART = new WeakMap(),
-  FRUIT_ART = new WeakMap();
-/** 과일마다의 몸짓. soft 찌그러지는 정도, blink 깜박이는 간격(초), breath 숨 빠르기, hop 기뻐할 때 뛰는 높이, wink 윙크 */
-const NATURE = [
-  { soft: 1.15, blink: 2.6, breath: 3, hop: 0.34 }, // 블루베리: 작고 빠르다
-  { soft: 0.95, blink: 2.4, breath: 2.7, hop: 0.38, wink: 1 }, // 체리: 장난스레 윙크
-  { soft: 1.1, blink: 3, breath: 2.3, hop: 0.24, shy: 1 }, // 딸기: 눈이 마주치면 피한다
-  { soft: 1, blink: 5.6, breath: 1.5, hop: 0.16 }, // 자두: 느긋하고 차분
-  { soft: 1, blink: 2.2, breath: 3, hop: 0.4 }, // 귤: 기운이 넘친다
-  { soft: 0.7, blink: 4.8, breath: 1.4, hop: 0.1 }, // 감: 묵직하다
-  { soft: 0.65, blink: 3.6, breath: 1.9, hop: 0.22, wink: 1 }, // 사과: 자신 있게 윙크
-  { soft: 1.5, blink: 3.4, breath: 1.8, hop: 0.2 }, // 복숭아: 아주 말랑
-  { soft: 0.85, blink: 3.8, breath: 1.7, hop: 0.14 }, // 배
-  { soft: 1, blink: 4.4, breath: 1.3, hop: 0.12 }, // 멜론: 느리고 포근
-  { soft: 0.9, blink: 3.2, breath: 1.5, hop: 0.2 }, // 수박
-];
-const TOUGH = { soft: 0.4, blink: 9, breath: 0, hop: 0.1 }; // 씨앗, 폭탄, 무지개
-const artOfBoard = (b) => {
-  let S = BOARD_ART.get(b);
-  if (!S) BOARD_ART.set(b, (S = { n: 0, at: performance.now() / 1000, dt: 0, pairs: [], bits: [], heavyAt: 0, pend: 0, fever: 0, feverAt: -9, comboAt: -9, combo: 0, counterAt: -9, melonAt: -9, deadAt: 0 }));
-  return S;
-};
-const artOfFruit = (f, now) => {
-  let S = FRUIT_ART.get(f);
-  if (!S) {
-    // 번호에서 뽑은 값으로 과일마다 박자를 어긋나게 한다(난수를 쓰지 않아 게임 진행에 영향이 없다)
-    const k = (f.id * 0.618034 + f.l * 0.37) % 1;
-    FRUIT_ART.set(
-      f,
-      (S = { k, m: 0, rank: 0, until: 0, blinkAt: now + 0.6 + k * 3, blink: 0, sq: 0, sv: 0, n: -TAU / 4, w: 0, wv: 0, vx: f.vx, vy: f.vy, a: f.a, x: f.x, y: f.y, ang: f.a, load: 0, press: 0, mate: null, near: null, ex: 0, ey: 0, lx: 0, ly: 0, shock: 0, surprise: 0, air: 0, hopAt: f.joy > 0.5 && f.z < 0.9 ? now : -9, pic: null }),
-    );
-  }
-  return S;
-};
-/** 표정 하나를 고른다: 위에 있을수록 급한 상태. [순위, 표정, 최소로 이어지는 시간] */
-function feel(b, f, S, A, v, now) {
-  const top = f.y - f.r;
-  if (b.won) return [20, now - A.deadAt > S.k * 0.5 ? 14 : 1, 9];
-  if (b.dead || b.lost) {
-    // 한꺼번에 울지 않고 하나씩 시무룩해지다가, 절반쯤은 눈물을 보인다
-    const q = now - A.deadAt - S.k * 0.7;
-    return q < 0 ? [20, 12, 0] : [20, q > 0.7 && S.k < 0.6 ? 11 : 3, 0];
-  }
-  if (b.iced && f.l < SEED) return [19, S.k < 0.5 ? 3 : 9, 0.4];
-  if (f.joy > 0) return [18, f.l === 10 && f.joy > 0.6 ? 7 : 1, 0.2];
-  if (S.shock > now) return [17, 12, 0.2];
-  if (f.ouch > 0) return [16, 5, 0.25];
-  if (!f.hit && f.age < 0) return [15, 13, 0.1]; // 배달되어 날아드는 중
-  if (S.surprise > now) return [14, 2, 0.3];
-  if (b.over > 0.3 && top < b.line + 70) return [13, S.k < 0.5 ? 8 : 3, 0.4];
-  if (!f.hit && f.vy > 150) return [12, S.air < 0.12 ? 2 : 9, 0];
-  if (v > 300) return [11, 2, 0.2];
-  if (f.age > 1.2 && !b.demo && v < 200 && top < b.line + 34) return [10, 8, 0.5]; // 선에 가까운 과일은 땀을 흘린다
-  if (S.mate) return [8, 6, 0.35];
-  if (S.press) return [6, 10, 0.8];
-  if (f.still > 9 && f.id % 4 === 0 && f.l < SEED) return [2, 4, 1];
-  return [0, 0, 0];
-}
-/** 위에서 누르는 무게를 위쪽 과일부터 아래로 넘겨 가며 어림한다. 1초에 서너 번만 부른다 */
-function weighFruits(b, A) {
-  const mass = (f) => (f.l === 6 ? 1.4 : 1) * f.r * f.r,
-    under = new Map();
-  for (const p of A.pairs) {
-    if (p.gap > 3) continue;
-    const [hi, lo] = p.p.y < p.q.y ? [p.p, p.q] : [p.q, p.p],
-      ny = (lo.y - hi.y) / (hi.r + lo.r);
-    if (ny > 0.25) {
-      if (!under.has(hi)) under.set(hi, []);
-      under.get(hi).push(lo, ny);
-    }
-  }
-  const load = new Map();
-  for (const f of [...b.fs].sort((p, q) => p.y - q.y)) {
-    const own = load.get(f) || 0,
-      U = under.get(f),
-      S = FRUIT_ART.get(f);
-    if (S) {
-      S.load = own / mass(f);
-      S.press = S.load > (S.press ? 2.4 : 3.2) && f.still > 0.3 ? 1 : 0; // 경계에서 표정이 깜박이지 않게 여유를 둔다
-    }
-    if (!U) continue;
-    const onFloor = b.H - f.y - f.r < 3 ? 0.25 : 1; // 바닥에 닿은 과일은 대부분을 바닥이 받친다
-    let sum = 0;
-    for (let i = 1; i < U.length; i += 2) sum += U[i];
-    for (let i = 0; i < U.length; i += 2) load.set(U[i], (load.get(U[i]) || 0) + ((own + mass(f)) * onFloor * U[i + 1]) / sum);
-  }
-}
-/** 가까이 있는 과일 쌍을 모은다. 거리는 매번 새로 재고, 짝 목록만 세 번에 한 번 다시 만든다 */
-function nearPairs(b, A) {
-  const L = A.pairs,
-    fs = b.fs;
-  L.length = 0;
-  for (let i = 0; i < fs.length; i++)
-    for (let j = i + 1; j < fs.length; j++) {
-      const p = fs[i],
-        q = fs[j],
-        same = p.l === q.l && p.l < SEED,
-        R = p.r + q.r + (same ? 90 : 14);
-      if (Math.abs(p.x - q.x) < R && Math.abs(p.y - q.y) < R) L.push({ p, q, same, gap: 0 });
-    }
-}
-/** 한 프레임만큼 모든 과일의 그림 상태를 움직인다 */
-function liveFruits(b, A) {
-  const now = performance.now() / 1000,
-    dt = Math.max(0.001, Math.min(0.05, now - A.at)),
-    calm = reducedMotion.matches;
-  A.at = now;
-  A.dt = dt;
-  A.n++;
-  if ((b.dead || b.won || b.lost) && !A.deadAt) A.deadAt = now;
-  if (!b.dead && !b.won && !b.lost) A.deadAt = 0;
-  if (A.fs !== b.fs && b.frozen) {
-    // 구경하는 판은 과일 객체가 매번 새로 온다. 번호로 이어 줘야 표정과 눈 깜박임이 끊기지 않는다
-    const old = new Map(A.fs?.map((f) => [f.id, f]));
-    for (const f of b.fs) {
-      const p = old.get(f.id);
-      if (p && p.l === f.l && !FRUIT_ART.has(f) && FRUIT_ART.has(p)) FRUIT_ART.set(f, FRUIT_ART.get(p));
-    }
-  }
-  if (A.n % 3 === 1 || A.fs !== b.fs || A.count !== b.fs.length) nearPairs(b, A);
-  A.fs = b.fs;
-  A.count = b.fs.length;
-  for (const f of b.fs) {
-    const S = artOfFruit(f, now),
-      k = b.alpha ?? 1;
-    S.mate = null;
-    // 물리는 60분의 1초 단위로 움직이지만 화면은 더 자주 그릴 수 있어서, 두 단계 사이를 이어 그린다
-    S.x = f.px + (f.x - f.px) * k;
-    S.y = f.py + (f.y - f.py) * k;
-    S.ang = f.pa + (f.a - f.pa) * k;
-  }
-  const aiming = !b.demo && !b.dead && !b.frozen && b.cool <= 0,
-    // 조준한 자리에 떨어지면 닿을 곳. 과일들이 바라보고, 같은 과일이 있으면 기대한다
-    ly = aiming ? landingY(b, b.dx, RADIUS[b.cur]) : b.line - 30;
-  b.match = false;
-  for (const o of A.pairs) {
-    const { p, q } = o,
-      P = FRUIT_ART.get(p),
-      Q = FRUIT_ART.get(q);
-    if (!P || !Q || p.gone || q.gone) {
-      o.gap = 1e9;
-      continue;
-    }
-    o.gap = Math.hypot(Q.x - P.x, Q.y - P.y) - p.r - q.r;
-    if (!o.same) continue;
-    if (o.gap < 26) (P.mate = Q), (Q.mate = P);
-    else if (o.gap < 90) (P.near = Q), (Q.near = P);
-  }
-  if (aiming && b.cur < SEED)
-    for (const f of b.fs)
-      if (f.l === b.cur && Math.hypot(f.x - b.dx, f.y - ly) < f.r + RADIUS[b.cur] + 6) {
-        FRUIT_ART.get(f).mate ||= { x: b.dx, y: b.line - 30, aim: 1 };
-        b.match = true;
-      }
-  if (now - A.heavyAt > 0.3) (A.heavyAt = now), weighFruits(b, A);
-  for (const f of b.fs) {
-    const S = FRUIT_ART.get(f),
-      N = NATURE[f.l] || TOUGH,
-      v = Math.hypot(f.vx, f.vy);
-    // 속도가 확 바뀌었으면 부딪힌 것: 세기에 따라 다르게 반응한다. 무거울수록 천천히, 깊게 눌렸다 돌아온다
-    const jx = f.vx - S.vx,
-      jy = f.vy - S.vy - GRAVITY * dt * (f.hit ? 0 : 1),
-      hit = Math.hypot(jx, jy);
-    if (hit > 120 && f.hit && !b.iced) {
-      const q = Math.min(1, hit / 850);
-      S.n = Math.atan2(jy, jx);
-      S.sv += q * 5.4 * N.soft * (0.85 + Math.min(0.5, f.r / 240));
-      if (hit > 520 && f.age > 0 && !b.demo) S.shock = now + 0.3 + S.k * 0.2;
-      else if (hit < 260 && !S.blink) (S.blink = 1), (S.blinkEnd = now + 0.13); // 살짝 닿으면 눈만 깜박
-      if (hit > 340 && !calm && OPT.fx && !perf.low) puffDust(b, A, f, S, q);
-    }
-    S.air = f.hit ? 0 : S.air + dt;
-    if (!f.hit && f.age < 0) S.sent = 1;
-    else if (S.sent && f.hit) (S.sent = 0), (S.surprise = now + 0.9); // 남의 판에 막 도착했다
-    const om = 24 / Math.sqrt(0.55 + f.r / 90);
-    S.sv += (-S.sq * om * om - S.sv * om * 0.52) * dt;
-    S.sq = Math.max(-0.14, Math.min(0.24, S.sq + S.sv * dt));
-    // 잎은 과일이 도는 것과 가속보다 늦게 따라온다
-    if (f.l < SEED) {
-      S.wv += (-S.w * 210 - S.wv * 9) * dt - (f.a - S.a) * 5.5 - (jx * Math.cos(f.a) + jy * Math.sin(f.a)) * 0.004;
-      S.w = Math.max(-0.55, Math.min(0.55, S.w + S.wv * dt));
-      if (Math.abs(S.w) < 0.012 && Math.abs(S.wv) < 0.12) S.w = S.wv = 0;
-    }
-    S.vx = f.vx;
-    S.vy = f.vy;
-    S.a = f.a;
-    // 여기부터는 가만히 있는 과일이면 세 번에 한 번만, 과일마다 다른 순간에 계산한다
-    const idle = f.still > 0.3 && f.joy <= 0;
-    if (idle && (A.n + f.id) % 3) continue;
-    // 표정: 더 급한 상태는 바로, 덜 급한 상태는 지금 표정이 끝난 뒤에 과일마다 조금씩 어긋나게 바뀐다
-    const [rank, m, hold] = feel(b, f, S, A, v, now);
-    if (m === S.m) S.rank = rank;
-    else if (rank >= S.rank || now > S.until + S.k * 0.25) (S.m = m), (S.rank = rank), (S.until = now + hold);
-    // 눈 깜박임: 과일마다 다른 간격, 가끔 두 번 연달아
-    if (S.blink && now > S.blinkEnd) S.blink = 0;
-    if (now > S.blinkAt) {
-      const r = (S.k * 7.31 + A.n * 0.618) % 1,
-        wink = N.wink && r > 0.6;
-      S.blink = wink ? 2 : 1;
-      S.blinkEnd = now + (wink ? 0.5 : 0.13);
-      S.blinkAt = now + (r < 0.18 ? 0.3 : N.blink * (0.6 + r * 0.9));
-    }
-    // 눈길: 1초에 네 번쯤, 과일마다 다른 순간에 볼 곳을 정한다
-    if (S.mate) (S.ex = S.mate.x), (S.ey = S.mate.y);
-    else if (now > (S.lookAt || 0)) {
-      S.lookAt = now + 0.2 + S.k * 0.12;
-      const q = (now * 0.11 + S.k * 3) % 1;
-      if (S.near && q < 0.6) (S.ex = S.near.x), (S.ey = S.near.y);
-      else if (q < 0.22) (S.ex = f.x + (S.k - 0.5) * 300), (S.ey = f.y - 60); // 딴청
-      else (S.ex = b.dx), (S.ey = S.k < 0.7 ? ly : b.line - 30);
-      S.near = null;
-    }
-    const d = Math.hypot(S.ex - S.x, S.ey - S.y) || 1,
-      ca = Math.cos(f.a),
-      sa = Math.sin(f.a),
-      gx = ((S.ex - S.x) / d) * 5 * (N.shy && !S.mate && Math.abs(S.ex - S.x) < 40 ? -1 : 1),
-      gy = ((S.ey - S.y) / d) * 5,
-      e = Math.min(1, dt * (idle ? 33 : 11));
-    S.lx += (gx * ca + gy * sa - S.lx) * e;
-    S.ly += (gy * ca - gx * sa - S.ly) * e;
-  }
-}
-/** 세게 떨어진 자리에서 퍼지는 먼지. 판의 fx가 아니라 그림 상태에 담는다 */
-function puffDust(b, A, f, S, q) {
-  if (A.bits.length > 40) return;
-  const floor = b.H - f.y - f.r < 4,
-    y = floor ? b.H - 3 : f.y - Math.sin(S.n) * f.r,
-    x = floor ? f.x : f.x - Math.cos(S.n) * f.r;
-  for (let i = 0; i < (f.r > 40 ? 5 : 3); i++) {
-    const s = i % 2 ? 1 : -1;
-    A.bits.push({ x: x + s * f.r * 0.35, y, vx: s * (30 + i * 16) * (0.6 + q), vy: -12 - i * 6, r: (2.5 + f.r * 0.07) * (0.7 + q * 0.5), t: 0, life: 0.4 + i * 0.03, c: f.l === SEED ? '#cbb49c' : '#fffaf0' });
-  }
-}
+/* ---------- 과일 그리기(표정과 몸짓은 js/mind.js가 정한다) ---------- */
 /** 가만히 있는 과일은 몸·빛·잎을 한 장으로 합쳐 둔다: 매 프레임 한 장만 찍으면 되고, 화면 픽셀에 딱 맞아 또렷하다 */
 let picBudget = 0;
 function restPic(f, S, k) {
@@ -455,33 +218,50 @@ function drawFruits(g, b) {
       n = S.n,
       y = S.y,
       a = S.ang;
-    const x = S.x;
+    const live = f.l < SEED && !calm,
+      shiver = S.cower * 0.9 + (S.tense > 0.4 ? S.tense * 0.6 : 0),
+      x = S.x + (live && shiver > 0.05 ? Math.sin(now * 41 + S.k * 50) * shiver : 0);
     if (Math.abs(f.sq) > Math.abs(S.sq) * 2) n = f.sn;
     if (!f.hit && v > 260 && Math.abs(sq) < 0.05) (sq = -Math.min(0.1, (v - 260) / 5000)), (n = Math.atan2(f.vy, f.vx)); // 떨어지며 길쭉해진다
     else if (Math.abs(sq) < 0.018) {
       n = -TAU / 4;
       if (S.mate && !S.mate.aim) (sq = -0.03 - 0.02 * Math.sin(now * 11 + S.k)), (n = Math.atan2(S.mate.y - y, S.mate.x - x)); // 짝을 향해 몸을 기울인다
-      else if (S.press) sq = Math.min(0.06, 0.014 * S.load) + Math.sin(now * 19 + S.k * 9) * 0.004; // 눌려서 납작해지고 부들부들
+      else if (S.brace > now) sq = 0.055; // 떨어지는 과일을 기다리며 몸을 낮춘다
+      else if (S.pinch !== null) (sq = 0.05 + Math.sin(now * 8 + S.k * 9) * 0.014), (n = S.pinch); // 사이에 끼어 꼼지락거린다
+      else if (S.press) sq = Math.min(0.06, 0.014 * S.load) * (N.tough ? 0.35 : 1) + Math.sin(now * 19 + S.k * 9) * 0.004; // 눌려서 납작해지고 부들부들
       else if (f.still > 0.6 && !b.iced && !b.dead) sq = Math.sin(now * N.breath + S.k * TAU) * 0.017 + Math.min(0.03, 0.008 * S.load); // 숨쉬기
     }
     if (calm) sq = 0;
     else {
       // 합쳐져 태어난 과일은 기뻐서 폴짝, 이긴 판의 과일은 저마다의 높이와 박자로 뛴다
       const q = (now - S.hopAt) / 0.62,
-        h = q < 1 ? Math.abs(Math.sin(q * TAU)) * (1 - q) : b.won ? Math.max(0, Math.sin(now * (5 + S.k * 2) + S.k * 9)) * 0.7 : 0;
+        h = q >= 0 && q < 1 ? Math.abs(Math.sin(q * TAU)) * (1 - q) * S.hopK : b.won ? Math.max(0, Math.sin(now * (5 + S.k * 2) + S.k * 9)) * 0.7 : S.cheer > now && now > S.cheerAt ? Math.abs(Math.sin(now * 9 + S.k * 9)) * 0.35 : 0;
       y -= h * f.r * N.hop;
       if (b.won) a += Math.sin(now * (5 + S.k * 2)) * 0.08;
+      else if (N.lively && S.mate && !S.mate.aim) (y -= Math.abs(Math.sin(now * 12 + S.k)) * f.r * 0.1), (a += Math.sin(now * 12 + S.k) * 0.09); // 귤은 신이 나서 들썩인다
+      a += S.lean;
     }
     const pic = !S.w && a === S.ang && f.z > 0.97 && f.z < 1.03 ? restPic(f, S, K) : null;
-    drawFruit(g, f.l, x, y, f.r * Math.min(1.06, f.z), a, { m: S.m, k: K, s: sq, n, w: S.w, b: S.blink, lx: S.lx, ly: S.ly, pic });
+    drawFruit(g, f.l, x, y, f.r * Math.min(1.06, f.z) * (1 - 0.09 * S.cower), a, { m: S.m, k: K, s: sq, n, w: S.w, b: S.blink, lx: S.lx, ly: S.ly, tilt: S.tilt, pic });
+    if (S.hand > 0.04 && !perf.low) drawHands(g, f.l, x, y, f.r, a, S.hand, S.wave, calm ? 0 : now, S.k);
     // 막 태어난 과일 위로 빛이 한 번 번쩍인다
     const fresh = (now - S.hopAt) / 0.28;
-    if (fresh < 1 && !calm) {
+    if (fresh < 1 && !calm && S.hopK === 1) {
       g.globalAlpha = 0.75 * (1 - fresh);
       g.drawImage(softDot('255,255,255'), x - f.r * 1.1, y - f.r * 1.1, f.r * 2.2, f.r * 2.2);
       g.globalAlpha = 1;
     }
-    if (S.m === 4) {
+    if (f.l > 6 && S.hopK === 1 && !calm) drawShowy(g, f, S, x, y, now);
+    if (S.m === MOOD.SLEEP) {
+      // 콧물 방울이 숨에 맞춰 부풀었다 줄어든다
+      const u = calm ? 0.7 : 0.55 + 0.45 * Math.sin(now * 2.2 + S.k * 9);
+      g.beginPath();
+      g.arc(x + f.r * 0.2, y + f.r * 0.2, f.r * 0.17 * u, 0, TAU);
+      g.fillStyle = '#dff4ffc8';
+      g.fill();
+      g.lineWidth = Math.max(1, f.r * 0.03);
+      g.strokeStyle = '#7fbfe6';
+      g.stroke();
       g.fillStyle = COLORS.ink;
       g.font = gameFont(13);
       g.textAlign = 'left';
@@ -585,11 +365,20 @@ function drawFx(g, b, K) {
     } else if (e.fly) {
       const q = e.t / e.life;
       g.globalAlpha = 1 - q;
-      drawFruit(g, e.l, e.x, e.y - q * q * 260, e.r * (1 - q * 0.4), q * 5, { m: 13, k: K, w: 0.4, s: reducedMotion.matches ? 0 : -0.1, n: TAU / 4 }); // 날아가며 당황한다
+      const r = e.r * (1 - q * 0.4),
+        y = e.y - q * q * 260,
+        a = Math.sin(q * 9) * 0.45;
+      drawFruit(g, e.l, e.x, y, r, a, { m: 13, k: K, w: 0.4, s: reducedMotion.matches ? 0 : -0.1, n: TAU / 4 }); // 날아가며 당황한다
+      if (!perf.low) drawHands(g, e.l, e.x, y, r, a, 1, 2, e.t, 0.3);
     } else if (e.spx != null) {
       drawSpx(g, b, e);
     } else if (e.ring) {
       if (reducedMotion.matches) continue;
+      if (e.L) {
+        drawMergeWave(g, e);
+        g.globalAlpha = 1;
+        continue;
+      }
       const q = e.t / e.life,
         r = e.r * (1 + easeBack(q) * 0.35);
       g.globalAlpha = (1 - q) * 0.8;
@@ -598,25 +387,6 @@ function drawFx(g, b, K) {
       g.beginPath();
       g.arc(e.x, e.y, r, 0, TAU);
       g.stroke();
-      if (e.c && OPT.fx && !perf.low) {
-        // 과즙 왕관: 과일 색 방울이 바깥으로 길게 튄다
-        g.globalAlpha = 1 - q * q;
-        g.fillStyle = e.c;
-        const n = e.r > 60 ? 12 : 9;
-        g.beginPath();
-        for (let i = 0; i < n; i++) {
-          const a = (i * TAU) / n + e.r,
-            d = r * (0.86 + 0.42 * easeBack(q) + (i % 3) * 0.05),
-            w = Math.max(0.5, e.r * 0.085 * (1 - q) * (i % 2 ? 0.7 : 1)),
-            c = Math.cos(a),
-            u = Math.sin(a);
-          g.moveTo(e.x + c * (d - w * 3), e.y + u * (d - w * 3));
-          g.lineTo(e.x + c * d - u * w, e.y + u * d + c * w);
-          g.arc(e.x + c * d, e.y + u * d, w, a + TAU / 4, a - TAU / 4, true);
-          g.closePath();
-        }
-        g.fill();
-      }
     } else {
       g.globalAlpha = Math.min(1, (1.1 - e.t) * 3);
       g.textAlign = 'center';

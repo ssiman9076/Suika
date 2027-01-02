@@ -185,6 +185,7 @@ const cleanGrow = (o) => {
   const g = { v: 1, stars: ok ? Math.max(0, had, Math.min(99999, o.stars | 0)) : 0, claimed: ok && Array.isArray(o.claimed) ? o.claimed.filter((x) => typeof x === 'string').slice(-1500) : [], at };
   if (ok && Number.isFinite(o.old) && o.old > 0) g.old = o.old;
   if (ok && o.rec && typeof o.rec === 'object') g.rec = { ...o.rec }; // 미션·난이도별 성공 횟수('melon|easy')와 함께 만든 가장 큰 과일('top')
+  if (ok && o.fu && typeof o.fu === 'object') g.fu = { ...o.fu }; // 함께 만든 특별한 과일(addFused)
   return trimClaims(g);
 };
 /**
@@ -255,6 +256,156 @@ class HighFive {
   }
 }
 
+/* ---------- 과일 구조대 ---------- */
+/*
+ * 친구의 판이 위험선을 넘으면 구조 요청이 간다. 부른 뒤로 구조자가 합친 것과 모아 둔 힘으로 밧줄을 채우고,
+ * 다 차면 둘이 함께 당긴다. 거의 동시에 당기면 더 많이 구해 준다. 판정은 위험해진 쪽의 기기가 한다(자기 판을 굴리는 곳)
+ *   at 선을 넘은 지 이만큼 지나면 부른다(초), time 밧줄을 채우는 시간, pull 함께 당기는 시간, need 밧줄 길이
+ *   cool 한 번 부른 뒤 다시 부르기까지, sync 이 안에 함께 당기면 '딱 맞음', hold 부르는 동안 선을 넘은 시간이 여기서 멈춘다
+ *   power 모아 둘 수 있는 힘, lift·best 구해 낼 때 들어 올리는 과일 [가장 큰 것, 몇 개까지]
+ * 구해 줄 수 있는 횟수는 난이도마다 정해져 있어 끝없이 살아나지 않는다
+ */
+const SAVE = { at: 0.5, time: 10, pull: 4, need: 100, cool: 16, sync: 0.8, hold: 1.4, power: 60, lift: [3, 6], best: [4, 10], max: { easy: 3, normal: 2, hard: 2, expert: 1 } };
+/** 판이 지금까지 합쳐서 낸 힘. 큰 과일일수록 크다. 늘기만 한다 */
+const workOf = (made) => made.reduce((a, n, l) => a + n * (l ? 9 + l * 3 : 0), 0);
+class Lifeline {
+  constructor(max, o) {
+    const live = [1, 2].includes(o?.ph) && Number.isFinite(o.at);
+    this.max = max;
+    this.k = o?.k | 0; // 몇 번째 구조인지
+    this.used = o?.used | 0;
+    this.next = Number.isFinite(o?.next) ? o.next : 0; // 이때부터 다시 부를 수 있다
+    this.ph = live ? o.ph : 0; // 0 평소, 1 밧줄 채우는 중, 2 함께 당기기, 3 구했음, 4 놓침
+    this.at = live ? o.at : 0;
+    this.got = live ? Math.max(0, +o.got || 0) : 0;
+    this.hit = [0, 1].map((i) => (live && Number.isFinite(o.hit?.[i]) ? o.hit[i] : null));
+    this.won = null;
+  }
+  get left() {
+    return Math.max(0, this.max - this.used);
+  }
+  get on() {
+    return this.ph === 1 || this.ph === 2;
+  }
+  /** 구조를 부른다. 이미 부르는 중이거나, 횟수를 다 썼거나, 아직 쉬는 중이면 false */
+  call(now) {
+    if (this.on || !this.left || now < this.next) return false;
+    Object.assign(this, { k: this.k + 1, used: this.used + 1, ph: 1, at: now, got: 0, hit: [null, null], won: null });
+    return true;
+  }
+  /** 구조자가 이번 구조에 보탠 힘의 합계. 늦게 온 작은 값은 무시한다. 다 차면 'pull' */
+  help(k, sum, now) {
+    if (this.ph !== 1 || k !== this.k || !(sum > this.got)) return null;
+    this.got = Math.min(SAVE.need, sum);
+    if (this.got < SAVE.need) return null;
+    this.ph = 2;
+    this.at = now;
+    return 'pull';
+  }
+  /** who(0 위험한 쪽, 1 구조자)가 당긴다. 둘 다 당기면 'win' 또는 'best' */
+  press(who, k, now) {
+    if (this.ph !== 2 || k !== this.k || this.hit[who] !== null) return null;
+    this.hit[who] = now;
+    const o = this.hit[1 - who];
+    return o === null ? 'wait' : this.end(now - o <= SAVE.sync ? 'best' : 'win', now);
+  }
+  /** 시간이 지났는지 본다. 밧줄이 다 찼으면 당기지 못했어도 구해 준다(친구가 한 일을 헛되게 하지 않는다) */
+  tick(now) {
+    if (this.ph === 1 && now - this.at > SAVE.time) return this.end('miss', now);
+    return this.ph === 2 && now - this.at > SAVE.pull ? this.end('win', now) : null;
+  }
+  end(what, now) {
+    this.ph = what === 'miss' ? 4 : 3;
+    this.won = what === 'miss' ? null : what;
+    this.at = now;
+    this.next = now + SAVE.cool;
+    return what;
+  }
+  save() {
+    return { k: this.k, used: this.used, next: this.next, ph: this.ph, at: this.at, got: this.got, hit: this.hit };
+  }
+}
+
+/* ---------- 협동 합체: 둘이 함께 만드는 특별한 과일 ---------- */
+/*
+ * 한 사람이 정해진 과일을 만들면 신호가 가고, 친구가 시간 안에 같은 과일을 만들면 둘이 만든 과일이 하나로 합쳐진다.
+ * 연구소의 과일(lab)과는 얻는 길도 번호도 다르다. id는 저장에 쓰이므로 바꾸지 않는다
+ *   l 둘이 만들 과일, chain 이어야 하는 콤보 [서로 돕기(둘의 합), 함께 만들기], open 기다려 주는 시간(초)
+ */
+const FUSIONS = [
+  { id: 'twin', name: '쌍둥이 사과', art: 26, l: 6, open: 14, how: '둘이 14초 안에 사과를 하나씩 만들면', text: '한날한시에 태어나 꼭 붙어 다녀요.' },
+  { id: 'heart', name: '하트 복숭아', art: 27, l: 7, open: 20, how: '둘이 20초 안에 복숭아를 하나씩 만들면', text: '두 마음이 포개져 하트가 되었어요.' },
+  { id: 'aurora', name: '오로라 멜론', art: 28, l: 9, open: 45, how: '둘이 45초 안에 멜론을 하나씩 만들면', text: '그물 사이로 밤하늘의 오로라가 흘러요.' },
+  { id: 'cosmos', name: '우주 수박', art: 29, l: 10, open: 100, how: '둘이 100초 안에 수박을 하나씩 만들면', text: '둘이서 작은 우주를 하나 만들었어요.' },
+  { id: 'chain', name: '찰떡 과일', art: 30, chain: [8, 5], open: 0, how: '둘의 콤보를 합쳐 8콤보(한 판에서는 5콤보)를 이으면', text: '손발이 척척. 찰떡처럼 잘 맞는 사이래요.' },
+];
+const FUSE_REST = 20; // 콤보로 만드는 과일은 이만큼 쉬었다가 다시 생긴다(초)
+class FusionWatch {
+  constructor(o) {
+    this.n = o?.n | 0; // 지금까지 만든 수
+    this.last = o?.last || null; // 가장 최근에 만든 것 {n, id, at}
+    this.sig = { ...(o?.sig || {}) }; // 기다리는 신호 {id: {who, at}}
+    this.rest = Number.isFinite(o?.rest) ? o.rest : -99;
+  }
+  make(id, now) {
+    delete this.sig[id];
+    return (this.last = { n: ++this.n, id, at: now });
+  }
+  /** who(0, 1)가 과일 l을 만들었다. 짝이 맞으면 만들어진 것을, 아니면 null을 준다 */
+  made(who, l, now) {
+    const F = FUSIONS.find((f) => f.l === l),
+      s = F && this.sig[F.id];
+    if (!F) return null;
+    if (s && s.who !== who && now - s.at <= F.open) return this.make(F.id, now);
+    this.sig[F.id] = { who, at: now };
+    return null;
+  }
+  /** 둘의 콤보 합. one은 한 판을 함께 하는 중인지 */
+  chain(sum, one, now) {
+    const F = FUSIONS[4];
+    if (sum < F.chain[one ? 1 : 0] || now - this.rest < FUSE_REST) return null;
+    this.rest = now;
+    return this.make(F.id, now);
+  }
+  /** 지금 기다리는 신호 가운데 가장 늦은 것 {id, who, left}. 시간이 지난 것은 지운다 */
+  signal(now) {
+    let best = null;
+    for (const [id, s] of Object.entries(this.sig)) {
+      const left = FUSIONS.find((f) => f.id === id).open - (now - s.at);
+      if (left <= 0) delete this.sig[id];
+      else if (!best || s.at > best.at) best = { id, who: s.who, left, at: s.at };
+    }
+    return best;
+  }
+  save() {
+    return { n: this.n, last: this.last, sig: this.sig, rest: this.rest };
+  }
+}
+/*
+ * 함께 만든 과일의 기록. 만들 때마다 하나씩, 열쇠는 '과일|경기 번호~순서'라서 다시 이어 하거나 기기를 합쳐도 두 번 세지 않는다
+ * 값: {n 친구 닉네임, a 만든 때, s 그때 둘의 점수, m 미션 이름}. 과일마다 처음 것과 최근 것들만 남기고, 모두 몇 번인지는 c에 센다
+ */
+const FUSE_KEEP = 8;
+function addFused(all, key, v) {
+  const o = { ...all },
+    id = key.split('|')[0];
+  if (o[key]) return { all: o, first: false, added: false };
+  const mine = (k) => k.startsWith(id + '|'),
+    first = !Object.keys(o).some(mine);
+  o[key] = { ...v, c: 1 + Math.max(0, ...Object.keys(o).filter(mine).map((k) => o[k].c | 0)) };
+  const list = Object.keys(o).filter(mine).sort((p, q) => o[p].a - o[q].a);
+  for (const k of list.slice(1, Math.max(1, list.length - FUSE_KEEP))) delete o[k];
+  return { all: o, first, added: true };
+}
+/** 과일 하나의 기록을 모은다. 없으면 null */
+function fusedOf(all, id) {
+  const list = Object.entries(all || {})
+    .filter(([k, v]) => k.startsWith(id + '|') && Number.isFinite(v?.a))
+    .map(([, v]) => v)
+    .sort((p, q) => p.a - q.a);
+  return list.length ? { n: Math.max(list.length, ...list.map((v) => v.c | 0)), first: list[0], last: list.at(-1), list, top: Math.max(0, ...list.map((v) => v.s | 0)) } : null;
+}
+
 /* ---------- 이번 주 합동 미션 ---------- */
 /** 한국 시각 월요일 0시에 바뀌는 주 번호. 모두에게 같다 */
 const weekNo = (ms = Date.now()) => Math.floor((Math.floor((ms + 9 * 3600e3) / 864e5) + 3) / 7);
@@ -310,6 +461,19 @@ Object.assign(Board.prototype, {
     const n = this.growSmallest(best ? FIVE.best : FIVE.grow);
     if (best && this.fs.some((f, i) => f.l <= 9 && this.fs.some((q, j) => j > i && q.l === f.l))) this.pairUp(1);
     return n;
+  },
+  /** 구조: 작은 과일부터 들어 올려 치우고 잠깐 숨 돌릴 틈을 준다. 들어 올린 과일들을 돌려준다 */
+  liftOff(best) {
+    const [top, n] = best ? SAVE.best : SAVE.lift,
+      up = this.fs.filter((f) => f.l <= top || f.l === SEED).sort((a, b) => a.l - b.l || a.y - b.y).slice(0, n);
+    for (const f of up) {
+      this.fx.push({ fly: 1, up: 1, l: f.l, x: f.x, y: f.y, r: f.r, t: 0, life: 1.1 });
+      this.remove(f);
+    }
+    this.fs = this.fs.filter((f) => !f.gone);
+    this.over = best ? -2.5 : -1.5;
+    this.sos = false;
+    return up;
   },
   /** 친구에게 과일 f를 보낸다. 아이템은 쓰지 않는다 */
   sendHelp(f) {

@@ -138,7 +138,7 @@ function onDiscover(b, R) {
   }
 }
 /** 처음 만난 과일을 크게 보여 준다. 대전 중에는 짧게 지나간다 */
-function showFound({ art, name, tag, color, text, quick }) {
+function showFound({ art, name, tag, color, text, quick, quiet }) {
   document.querySelector('.found')?.remove();
   const e = document.createElement('div');
   e.className = 'found' + (quick ? ' brief' : '');
@@ -150,7 +150,7 @@ function showFound({ art, name, tag, color, text, quick }) {
   e.querySelector('p').textContent = text;
   document.body.append(e);
   drawIcon(e.querySelector('canvas'), art, { m: 1 });
-  jingle('record');
+  if (!quiet) jingle('record');
   const g = game;
   if (g?.mode === 'solo' && !g.done) g.paused = true;
   const bye = () => {
@@ -159,7 +159,7 @@ function showFound({ art, name, tag, color, text, quick }) {
   };
   if (quick) setTimeout(bye, 1900);
   else {
-    confetti();
+    if (!quiet) confetti();
     e.querySelector('button').onclick = bye;
     e.querySelector('button').focus();
   }
@@ -179,13 +179,15 @@ function drawFoundDex(el) {
     items = [
       ...RECIPES.map((r) => ({ art: r.art, name: r.name, g: r.g, on: !!d[r.id], from: '연구소', sub: d[r.id] ? `${FRUITS[r.a][0]} + ${FRUITS[r.b][0]} · ${r.eff}` : r.hint, date: d[r.id] ? `${dateText(d[r.id].at)} 처음 발견 · ${d[r.id].n}번 조합` : '' })),
       ...STAGES.map((s, i) => ({ art: s.art, name: s.name, g: Math.min(4, i + 1), on: g.stars >= s.need, from: '협동', sub: g.stars >= s.need ? `별 ${s.need}개로 함께 키웠어요. 모으는 과일이라 효과는 없어요` : s.hint, date: g.at[s.id] ? dateText(g.at[s.id]) + ' 처음 만남' : '' })),
+      ...fusedItems(),
     ],
-    ok = { all: () => true, on: (q) => q.on, no: (q) => !q.on, lab: (q) => q.from === '연구소', coop: (q) => q.from === '협동' }[foundFilter],
+    ok = { all: () => true, on: (q) => q.on, no: (q) => !q.on, lab: (q) => q.from === '연구소', coop: (q) => q.from === '협동', duo: (q) => q.from === '둘이서' }[foundFilter],
     list = items.filter(ok);
   el.className = 'dxa';
   el.innerHTML =
-    `<p class="sub">${items.filter((q) => q.on).length} / ${items.length}가지 발견</p><div class="flt">${[['all', '전체'], ['on', '발견함'], ['no', '아직'], ['lab', '연구소'], ['coop', '협동']].map(([k, n]) => `<button data-ff="${k}" aria-pressed="${k === foundFilter}">${n}</button>`).join('')}</div>` +
+    `<p class="sub">${items.filter((q) => q.on).length} / ${items.length}가지 발견</p><div class="flt">${[['all', '전체'], ['on', '발견함'], ['no', '아직'], ['lab', '연구소'], ['coop', '협동'], ['duo', '둘이서']].map(([k, n]) => `<button data-ff="${k}" aria-pressed="${k === foundFilter}">${n}</button>`).join('')}</div>` +
     (list.length ? '' : '<p class="sub none">여기에 맞는 과일이 없어요</p>') +
-    list.map((q) => `<div class="${q.on ? '' : 'no sil'}"><canvas></canvas><div><b>${q.on ? q.name : '???'} <span class="gr" style="background:${GRADES[q.g][1]}">${GRADES[q.g][0]}</span></b><small>${q.on ? '' : '힌트: '}${q.sub}</small><i>${q.from}${q.date ? ' · ' + q.date : ''}</i></div></div>`).join('');
+    list.map((q) => `<div class="${q.on ? '' : 'no sil'}"${q.fz && q.on ? ` data-fz="${q.fz}" role="button" tabindex="0"` : ''}><canvas></canvas><div><b>${q.on ? q.name : '???'} <span class="gr" style="background:${GRADES[q.g][1]}">${GRADES[q.g][0]}</span></b><small>${q.on ? '' : '힌트: '}${q.sub}</small><i>${q.from}${q.date ? ' · ' + q.date : ''}</i></div></div>`).join('');
   el.querySelectorAll('canvas').forEach((c, i) => drawIcon(c, list[i].art, { m: 1 }));
+  el.querySelectorAll('[data-fz]').forEach((e) => (e.onclick = e.onkeydown = (ev) => (!ev.key || ev.key === 'Enter' || ev.key === ' ') && showFused(e.dataset.fz)));
 }

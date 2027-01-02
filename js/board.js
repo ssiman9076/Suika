@@ -581,7 +581,7 @@ class Board {
     this.ct = BALANCE.comboWindow * (this.comboLong || 1);
     if (L <= 10) this.made[L]++;
     if (L >= 10) this.melons++;
-    const cheer = { 4: '좋아요!', 6: '대단해요!', 8: '환상적이에요!', 11: '전설이에요!' }[this.combo];
+    const cheer = { 5: '대단해요!', 7: '환상적이에요!', 10: '전설이에요!' }[this.combo];
     if (cheer) this.say(cheer);
     const was = this.score;
     this.score += Math.round((l < 10 ? (L * (L + 1)) / 2 : 100) * (this.fever > 0 ? 2 : 1) * (1 + (this.comboPay || 0) * Math.min(9, this.combo - 1)));
@@ -613,7 +613,8 @@ class Board {
       }
     this.burst(x, y, rr * 0.8, FRUITS[l][3], 7 + l, FRUITS[l][2], true);
     if (L >= 10) this.melonParty(x, y);
-    this.fx.push({ ring: 1, x, y, r: rr, t: 0, life: 0.45, c: FRUITS[Math.min(L, 10)][2] });
+    // L은 만든 과일, n은 이어진 콤보: 과일이 크고 콤보가 길수록 연출이 커진다(js/boardfx.js의 drawMergeWave)
+    this.fx.push({ ring: 1, x, y, r: rr, t: 0, life: L < 4 ? 0.36 : L < 7 ? 0.5 : 0.62, c: FRUITS[Math.min(L, 10)][2], L, n: this.combo });
     if (L > 6) {
       this.shake = 0.35;
       this.flash = 0.3;
@@ -896,6 +897,7 @@ class Board {
     if (this.demo) return;
     const up = this.fs.some((f) => f.age > 1.2 && f.y - f.r < this.line && Math.abs(f.vy) < 120);
     this.over = up && !(this.guard > 0) ? this.over + dt : Math.max(0, this.over - dt * 2);
+    if (this.sos) this.over = Math.min(this.over, SAVE.hold); // 구조를 기다리는 동안에는 끝나지 않는다(협동의 서로 돕기에서만 켜진다)
     if (this.over > 2 && this.rescue > 0) return this.useRescue();
     if (this.over > 2) {
       this.dead = true;

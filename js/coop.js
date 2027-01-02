@@ -82,6 +82,7 @@ function startCoop(kind, net, o = {}) {
       five: net !== 'online' || match.host ? new HighFive() : null, // 합동 찬스의 판정은 방장만
       fv: { k: 0, ph: 0, hit: [0, 0], left: 0, fill: 0 }, fives: 0, hand: 0, sum: 0, // 화면에 보이는 합동 찬스
       tip: null, tipIn: null, // 내가 가리킨 자리, 친구가 가리켜 준 자리
+      ...rescueState(kind, net, S.level), // 과일 구조대와 협동 합체(js/rescue.js)
     },
   };
   for (const b of [me, op]) {
@@ -99,6 +100,9 @@ function startCoop(kind, net, o = {}) {
   $('gn1').textContent = names[1];
   faces.forEach((f) => ((f.key = null), (f.until = 0)));
   $('fv1').hidden = $('fv2').hidden = true;
+  game.dg = 0;
+  $('opp').dataset.dg = 0;
+  setText('opDg', '');
   $('coMis').textContent = `${M.name} · ${S.name}`;
   freshPerch();
   layout();
@@ -138,7 +142,7 @@ function hostStartCoop(gm) {
   sendState({ ...coopClean, round: match.round, ...setSeats(seats), seed, gm, pl: 1, res: null, rv: null, g: match.round, cs: co });
   startCoop(gm, 'online', { seed, mission: co.mi, level: co.lv, id: co.id, me: 0, round: match.round, names: [seats[0].n, seats[1].n], chars: [seats[0].c, seats[1].c] });
 }
-const coopClean = { s: 0, b: '', a: 0, x: null, e: null, d: null, dq: null, f: null, v: null, c: null, tg: null, co: null, ci: null, rq: null, ra: null, tx: null, ak: null, cc: null, ms: null, mrl: null, mout: null, mres: null, pt: null, hf: null, fv: null, out: null, rl: null, at: null };
+const coopClean = { s: 0, b: '', a: 0, x: null, e: null, d: null, dq: null, f: null, v: null, c: null, tg: null, co: null, ci: null, rq: null, ra: null, tx: null, ak: null, cc: null, ms: null, mrl: null, mout: null, mres: null, pt: null, hf: null, fv: null, out: null, rl: null, at: null, sv: null, sh: null, md: null, dg: null };
 /** 친구: 방장이 시작한 협동에 들어간다 */
 function guestStartCoop(p, seats, r) {
   const k = seats.findIndex((q) => q?.id === peerLink.id),
@@ -158,7 +162,7 @@ function coopSave() {
     o: { ...g.o, level: c.level, id: c.id, me: c.my, names: g.names, chars: series.chars }, gk: g.kind,
     // 함께 만들기의 친구는 진짜 판이 없다(그림만 있음)
     me: c.turn && !match.host ? null : g.me.save(), re: g.re,
-    turn: c.turn && { who: c.turn.who, n: c.turn.n, left: c.turn.left }, time: c.time, best: c.best, his: c.his || null, askN: c.askN || 0, asked: c.asked, five: c.five?.save() || null, fives: c.fives,
+    turn: c.turn && { who: c.turn.who, n: c.turn.n, left: c.turn.left }, time: c.time, best: c.best, his: c.his || null, askN: c.askN || 0, asked: c.asked, five: c.five?.save() || null, fives: c.fives, rs: rescueSave(c),
   };
 }
 /** 저장본에서 판을 되살린다. keepSeat: 방장을 이어받는 중이라 내 자리와 이름은 그대로 두고 판만 바꾼다 */
@@ -173,6 +177,7 @@ function coopRestore(p, keepSeat) {
   if (c.turn && d.turn) Object.assign(c.turn, d.turn);
   Object.assign(c, { time: d.time, best: d.best, his: d.his, askN: d.askN, asked: d.asked, fives: d.fives | 0 });
   if (match.host) c.five = new HighFive(d.five);
+  rescueLoad(c, d.rs);
   if (d.me) g.me.load(d.me);
   g.me.frozen = false;
   $('cnt').hidden = $('intro').hidden = true;
@@ -247,6 +252,7 @@ function tickCoop(dt) {
   if (op) op.alpha = g.acc * 60;
   if (c.ask && now - c.ask.at > HELP.ask * 1000) c.ask = null;
   if (online) netCoop(now);
+  if (g.live && !g.done) tickRescue();
   if (g.done || !g.live || guestView || (online && !match.host)) return;
   // 판정: 한 폰이면 여기서, 온라인이면 방장이
   c.time -= dt;
@@ -254,6 +260,7 @@ function tickCoop(dt) {
   if (op) list.push(boardCount(op));
   if (online && !c.turn && c.his) list.push(c.his);
   tickFive(teamCount(list).m);
+  tickFusion();
   c.now = c.mission.get(teamCount(list));
   c.best = Math.max(c.best, c.now);
   const ph = coopJudge(c.mission, c.best, c.time, me.dead || op?.dead || (online && !c.turn && c.hisDead));
@@ -272,6 +279,7 @@ function coopDrop(who, n, x) {
   g.me.aim(x);
   if (!g.me.drop()) return false;
   g.me.cool = g.me.cd = 0.8;
+  c.lastWho = who; // 이 뒤에 합쳐지는 것은 이 사람이 만든 것이다
   c.turn.next();
   react(who === c.my || g.net === 'local' ? 0 : 1, 1, 700);
   return true;
@@ -328,6 +336,7 @@ function netCoop(now, force) {
       const [k, ph, a, z, left, fill] = p.co.hf.map(Number);
       fiveView({ k, ph, hit: [a, z], left, fill, best: ph === 2 && left > 0 });
     }
+    rescueRead(p);
     if (Array.isArray(p.e) && p.e[0] > g.re) (g.re = +p.e[0]), EMOTES[p.e[1] | 0] && (showBubble('bub1', p.e[1] | 0), sfx('pop', { rate: 1.4, vol: 0.7 }));
     if (c.turn) {
       if (host && p.ci && p.ci.n === c.turn.n && c.turn.who !== c.my) {
@@ -379,6 +388,7 @@ function netCoop(now, force) {
     if (host) st.b = b.pack();
     else st.ci = c.sent || { n: c.turn.n, a: c.turn.who === c.my ? Math.round(b.x) : null };
   } else Object.assign(st, { b: b.pack(), s: b.score, cc: Object.values(boardCount(b)), d: b.dead ? 1 : null, tx: b.txWire(), ak: b.ackWire(), rq: c.rq || null, ra: c.ra || null });
+  rescueWire(st);
   sendState(st);
   savePlay();
   // 함께 만들기: 차례가 바뀔 때마다(늦어도 1.5초마다) 판 전체를 친구에게도 맡겨 둔다. 방장이 사라져도 이어진다
@@ -453,6 +463,7 @@ function drawCoop(dt) {
     }
   }
   drawFive();
+  drawRescue();
   drawFaces();
   drawBoard($('c1'), me, g.two && g.names[0]);
   if (g.two) {
@@ -477,13 +488,15 @@ function drawHelpBar(i, b) {
     ls = askChoices(b),
     c = game.co,
     cool = Math.max(0, Math.ceil(b.coolOf.help || 0)),
-    k = ls.join() + '|' + !!c.ask + '|' + !!b.sendSel + '|' + cool + '|' + !!b.busy;
-  if (el.dataset.k === k) return;
+    k = ls.join() + '|' + !!c.ask + '|' + !!b.sendSel + '|' + cool + '|' + !!b.busy,
+    pw = Math.round((c.power[i - 1] / SAVE.power) * 100) + '%';
+  if (el.dataset.k === k) return void (el.dataset.pw !== pw && ((el.dataset.pw = pw), (el.lastChild.firstChild.style.width = pw)));
+  el.dataset.pw = '';
   el.dataset.k = k;
   el.innerHTML =
     `<button data-h="send"${cool ? ' disabled' : ''}>${b.sendSel ? '취소' : cool ? cool + '초 뒤' : '보내기'}</button>` +
     ls.map((l) => `<button data-h="${l}"${c.ask ? ' disabled' : ''}><canvas data-f="${l}"></canvas><small>부탁</small></button>`).join('') +
-    `<button data-h="busy" aria-pressed="${!!b.busy}">${b.busy ? '안 받는 중' : '받는 중'}</button>`;
+    `<button data-h="busy" aria-pressed="${!!b.busy}">${b.busy ? '안 받는 중' : '받는 중'}</button><u class="pw" role="img" aria-label="친구를 구할 힘"><s></s></u>`;
   for (const q of el.querySelectorAll('canvas')) drawIcon(q, +q.dataset.f);
 }
 for (const i of [1, 2])
@@ -751,6 +764,7 @@ function finishCoop(ph, why = '') {
   g.me.frozen = g.me.closed = true;
   if (g.op) g.op.frozen = g.op.closed = true;
   $('fv1').hidden = $('fv2').hidden = true;
+  drawRescue();
   g.me.tip = null;
   store.set('suika-play', null);
   if (g.net === 'online' && match.host) sendState({ pl: null });
@@ -812,6 +826,7 @@ function finishCoop(ph, why = '') {
     why || (win ? `${c.mission.name} · ${c.set.name} 성공 · 남은 시간 ${formatTime(c.time)}${quickest ? '(새 기록!)' : ''}${got ? ` · 별 +${got}` : ''}${weekly ? ` · 이번 주 미션 별 +${weekly}` : ''}` : `${c.mission.name} · ${Math.min(c.best, c.mission.goal)}/${c.mission.goal}${c.mission.unit}까지 했어요`);
   const st = growth().stars;
   $('stats').innerHTML = [[`${g.net === 'online' || g.op ? teamCount([boardCount(g.me), g.op ? boardCount(g.op) : c.his || {}]).s : g.me.score}점`, '함께 낸 점수'], c.fives && c.mission.id !== 'combo' ? [`${c.fives}번`, '하이파이브'] : [`${g.me.maxCombo || '-'}`, '최대 콤보'], [`${st}개`, '모은 별']].map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
+  rescueResult();
   jingle(win ? (open ? 'record' : 'win') : ph === 'void' ? 'draw' : 'lose');
   drawRematch(g.net);
   if (win) setTimeout(() => game === g && $('end').hidden && clapScene(true, '우리가 해냈어요!'), 600);

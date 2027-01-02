@@ -61,6 +61,134 @@ function fxPic(kind, col) {
 }
 const COMBO_COLOR = ['#ff9d2e', '#ff6b3d', '#ef2f5b', '#b03be0', '#3f6bff'],
   comboColor = (n) => COMBO_COLOR[Math.min(4, Math.max(0, (n - 2) >> 1))];
+/* ---------- 합체: 만든 과일이 클수록, 콤보가 길수록 커진다 ---------- */
+/*
+ * 작은 과일(1~3)  짧은 고리와 작은 과즙
+ * 중간(4~6)       둥근 빛 물결 두 겹과 잎사귀
+ * 큰 과일(7~8)    물결 세 겹, 표면을 훑는 윤기, 뒤에서 번지는 햇살
+ * 멜론(9)·수박(10) 이웃과 판 전체의 환호(js/mind.js), 햇살 바퀴, 수박은 머리에 왕관
+ * 과즙은 늘 과일 바깥으로만 튀고 반 초 안에 사라진다. 조준선과 쌓인 과일을 가리지 않게 가운데는 비워 둔다
+ */
+function drawMergeWave(g, e) {
+  const q = e.t / e.life,
+    tier = e.L < 4 ? 0 : e.L < 7 ? 1 : 2,
+    rich = OPT.fx && !perf.low,
+    out = easeBack(q),
+    r = e.r * (1 + out * 0.35);
+  // 빛 물결: 겹마다 조금씩 늦게 퍼진다
+  for (let i = 0; i <= (rich ? tier : 0); i++) {
+    const u = Math.max(0, Math.min(1, q * 1.25 - i * 0.14));
+    if (u <= 0 || u >= 1) continue;
+    g.globalAlpha = (1 - u) * (i ? 0.5 : 0.85);
+    g.strokeStyle = i === 1 ? e.c : '#fff';
+    g.lineWidth = (tier ? 10 : 6) * (1 - u) + 1;
+    g.beginPath();
+    g.arc(e.x, e.y, e.r * (1 + easeBack(u) * (0.35 + i * 0.3)), 0, TAU);
+    g.stroke();
+  }
+  if (!rich) return;
+  // 과즙 왕관: 과일 색 방울이 바깥으로 길게 튄다. 4콤보부터 한 겹 더 멀리
+  g.fillStyle = e.c;
+  for (let k = 0; k < (e.n >= 4 ? 2 : 1); k++) {
+    const n = (tier ? 9 : 6) + (e.r > 60 ? 3 : 0);
+    g.globalAlpha = (1 - q * q) * (k ? 0.75 : 1);
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = ((i + k * 0.5) * TAU) / n + e.r,
+        d = r * (0.86 + (0.42 + k * 0.38) * out + (i % 3) * 0.05),
+        w = Math.max(0.5, e.r * 0.085 * (1 - q) * (i % 2 ? 0.7 : 1) * (k ? 0.75 : 1)),
+        c = Math.cos(a),
+        u = Math.sin(a);
+      g.moveTo(e.x + c * (d - w * 3), e.y + u * (d - w * 3));
+      g.lineTo(e.x + c * d - u * w, e.y + u * d + c * w);
+      g.arc(e.x + c * d, e.y + u * d, w, a + TAU / 4, a - TAU / 4, true);
+      g.closePath();
+    }
+    g.fill();
+  }
+  if (!tier) return;
+  // 잎사귀: 빙글 돌며 떨어진다
+  const n = tier > 1 ? 7 : 5,
+    z = Math.min(15, 6 + e.r * 0.1);
+  g.globalAlpha = Math.min(1, (1 - q) * 2.4);
+  for (let i = 0; i < n; i++) {
+    const a = (i * TAU) / n + e.r * 0.7,
+      d = e.r * (0.9 + 0.75 * (1 - (1 - q) ** 2) + (i % 2) * 0.12);
+    g.save();
+    g.translate(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d - 16 * q + 54 * q * q);
+    g.rotate(a + q * (i % 2 ? 5 : -5));
+    g.scale(1, 0.55 + 0.45 * Math.cos(q * 9 + i)); // 뒤집히며 얇아졌다 넓어진다
+    g.beginPath();
+    g.moveTo(-z, 0);
+    g.quadraticCurveTo(0, -z * 0.85, z, 0);
+    g.quadraticCurveTo(0, z * 0.85, -z, 0);
+    g.fillStyle = i % 2 ? '#7fd06a' : '#3fa758';
+    g.fill();
+    g.strokeStyle = '#ffffff90';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(-z * 0.8, 0);
+    g.lineTo(z * 0.8, 0);
+    g.stroke();
+    g.restore();
+  }
+}
+/** 갓 태어난 큰 과일: 표면을 훑고 지나가는 윤기. 수박에는 왕관이 내려앉는다 */
+function drawShowy(g, f, S, x, y, now) {
+  const t = now - S.hopAt;
+  if (t < 0 || t > 4.2) return;
+  const q = (t - 0.12) / 0.5;
+  if (q > 0 && q < 1 && OPT.fx && !perf.low) {
+    g.save();
+    g.beginPath();
+    g.arc(x, y, f.r * 0.95, 0, TAU);
+    g.clip();
+    g.translate(x, y);
+    g.rotate(-0.6);
+    g.globalAlpha = 0.6 * Math.sin(q * Math.PI);
+    g.fillStyle = '#fff';
+    const s = f.r * (q * 3 - 1.5);
+    g.fillRect(s, -f.r * 1.2, f.r * 0.34, f.r * 2.4);
+    g.fillRect(s + f.r * 0.44, -f.r * 1.2, f.r * 0.1, f.r * 2.4);
+    g.restore();
+  }
+  if (f.l !== 10) return;
+  // 대장의 왕관: 위에서 떨어져 통통 튀며 앉고, 환호가 끝나면 사라진다
+  const u = Math.min(1, t / 0.55),
+    drop = (1 - u) ** 2 * f.r * 0.9 - (u < 1 ? 0 : Math.abs(Math.sin((t - 0.55) * 7)) * f.r * 0.07 * Math.max(0, 1 - (t - 0.55) / 0.9)),
+    w = f.r * 0.36,
+    h = f.r * 0.3;
+  g.save();
+  g.globalAlpha = Math.min(1, u * 2, (4.2 - t) * 2.5);
+  g.translate(x, y - f.r * 0.9 - drop);
+  g.rotate(-0.1);
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(-w, 0);
+  g.lineTo(-w * 1.16, -h * 0.92);
+  g.lineTo(-w * 0.5, -h * 0.44);
+  g.lineTo(0, -h * 1.25);
+  g.lineTo(w * 0.5, -h * 0.44);
+  g.lineTo(w * 1.16, -h * 0.92);
+  g.lineTo(w, 0);
+  g.quadraticCurveTo(0, h * 0.26, -w, 0);
+  g.closePath();
+  g.lineWidth = f.r * 0.07;
+  g.strokeStyle = '#a86a00';
+  g.stroke();
+  const c = g.createLinearGradient(0, -h, 0, 0);
+  c.addColorStop(0, '#fff3a6');
+  c.addColorStop(1, '#ffb41f');
+  g.fillStyle = c;
+  g.fill();
+  for (const [dx, dy, col] of [[-w * 1.16, -h * 0.98, '#ff5f7a'], [0, -h * 1.32, '#6fd0ff'], [w * 1.16, -h * 0.98, '#ff5f7a']]) {
+    g.fillStyle = col;
+    g.beginPath();
+    g.arc(dx, dy, f.r * 0.055, 0, TAU);
+    g.fill();
+  }
+  g.restore();
+}
 /** 바뀐 값을 보고 연출을 시작한다 */
 function noticeFx(b, A, now) {
   if (b.fever > 0 && !A.fever) A.feverAt = now;
@@ -73,7 +201,10 @@ function noticeFx(b, A, now) {
     if (e) (A.melonAt = now), (A.mx = e.x), (A.my = e.y);
   }
   A.melons = b.melons;
-  if (b.combo !== A.combo) (A.combo = b.combo), (A.comboAt = now);
+  if (b.combo !== A.combo) {
+    if (b.combo >= 10 && b.combo > A.combo) A.partyAt = now;
+    (A.combo = b.combo), (A.comboAt = now);
+  }
   for (let i = b.fx.length - 1; i >= 0; i--) {
     const e = b.fx[i];
     if (!e.txt || e.r_seen) continue;
@@ -98,6 +229,29 @@ function drawBackFx(g, b, A, now) {
     const q = Math.min(1, (now - A.feverAt) / 0.55),
       z = easeBack(q);
     rays(W / 2, H * 1.02, H * 0.66 * Math.max(0.05, z), '255,200,80', (0.42 + 0.4 * (1 - q)) * Math.min(1, b.fever), now * 0.25);
+  }
+  if (b.combo >= 7 && b.ct > 0) {
+    // 7콤보부터: 판 뒤로 오로라가 흐른다. 과일과 조준선보다 옅게
+    const k = Math.min(1, b.ct * 2, (now - A.comboAt) * 4 + (b.combo > 7 ? 1 : 0));
+    for (let i = 0; i < 3; i++) {
+      const y = H * (0.3 + i * 0.17),
+        f = g.createLinearGradient(0, y - 46, 0, y + 64);
+      f.addColorStop(0, `hsla(${(now * 50 + i * 70) % 360},95%,70%,0)`);
+      f.addColorStop(0.45, `hsla(${(now * 50 + i * 70) % 360},95%,70%,${0.34 * k})`);
+      f.addColorStop(1, `hsla(${(now * 50 + i * 70 + 50) % 360},95%,70%,0)`);
+      g.fillStyle = f;
+      g.beginPath();
+      for (let x = 0; x <= W; x += 24) g.lineTo(x, y - 46 + Math.sin(x / 70 + now * 1.6 + i * 2) * 18);
+      for (let x = W; x >= 0; x -= 24) g.lineTo(x, y + 64 + Math.sin(x / 70 + now * 1.6 + i * 2) * 18);
+      g.fill();
+    }
+  }
+  // 큰 과일이 태어난 자리 뒤에서 햇살이 잠깐 번진다
+  const B = A.born;
+  if (B && !B.gone && B.l > 6 && B.l < 10) {
+    const S = FRUIT_ART.get(B),
+      q = (now - S.hopAt) / (B.l === 9 ? 1.2 : 0.7);
+    if (q >= 0 && q < 1) rays(S.x, S.y, B.r * (B.l === 9 ? 2.5 : 1.95) * easeBack(Math.min(1, q * 4)), B.l === 9 ? '170,240,130' : '255,226,140', 0.8 * (1 - q), now * 0.8);
   }
   const m = (now - A.melonAt) / 1.7;
   if (m < 1) {
@@ -144,9 +298,29 @@ function drawDanger(g, b, now) {
   g.roundRect((W - w) / 2, b.line - 12, w, 6, 3);
   g.fill();
 }
-/** 과일 앞에 그리는 연출: 반격 */
+/** 과일 앞에 그리는 연출: 10콤보 축하, 반격 */
 function drawFrontFx(g, b, A, now) {
   if (reducedMotion.matches || b.demo) return;
+  const p = (now - (A.partyAt ?? -9)) / 2;
+  if (p < 1 && OPT.fx && !perf.low) {
+    // 10콤보부터: 색종이가 위에서 흩날린다. 얇고 작아서 과일을 가리지 않는다
+    g.save();
+    for (let i = 0; i < 26; i++) {
+      const u = (i * 0.618) % 1,
+        y = b.H * (((i * 0.7549) % 1) * 0.5 - 0.5 + p * (1.05 + u * 0.4)),
+        a = now * (3 + u * 4) + i;
+      if (y < 0) continue;
+      g.globalAlpha = Math.min(1, (1 - p) * 3);
+      g.save();
+      g.translate(((i * 0.5698 + 0.06) % 1) * b.W + Math.sin(now * 2.4 + i) * 14, y);
+      g.rotate(a * 0.5);
+      g.scale(1, Math.cos(a));
+      g.fillStyle = ['#ff6f8f', '#ffd24a', '#6fd39a', '#74c0ff', '#c79bff'][i % 5];
+      g.fillRect(-4.5, -3, 9, 6);
+      g.restore();
+    }
+    g.restore();
+  }
   const q = (now - A.counterAt) / 0.6;
   if (q >= 1 || q < 0) return;
   // 반격: 금빛 방패 고리가 튕겨 나가고 칼날 같은 빛 두 줄이 위로 엇갈린다
