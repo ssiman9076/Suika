@@ -48,7 +48,7 @@ const artOfFruit = (f, now) => {
         k, m: 0, rank: 0, until: 0, blinkAt: now + 0.6 + k * 3, blink: 0, sq: 0, sv: 0, n: -TAU / 4, w: 0, wv: 0, vx: f.vx, vy: f.vy, a: f.a, x: f.x, y: f.y, ang: f.a,
         load: 0, press: 0, mate: null, gap: 99, near: null, pal: null, ex: 0, ey: 0, lx: 0, ly: 0, shock: 0, surprise: 0, air: 0, hopAt: born ? now : -9, hopK: 1, pic: null,
         // 감정과 몸짓: 언제까지 이어지는지(초)나 세기(0~1)
-        fresh: born, brace: 0, cower: 0, fear: 0, tense: 0, tenseTo: 0, pinch: null, pinchAt: -9, blush: 0, smile: 0, aimed: 0, look: 0, wake: 0, cheer: 0, cheerAt: 0, glance: null, glanceTo: 0, tilt: 0, tiltTo: 0, lean: 0, hand: 0, wave: 0,
+        fresh: born, brace: 0, cower: 0, fear: 0, tense: 0, tenseTo: 0, pinch: null, pinchAt: -9, blush: 0, smile: 0, aimed: 0, look: 0, wake: 0, cheer: 0, cheerAt: 0, glance: null, glanceTo: 0, tilt: 0, tiltTo: 0, lean: 0, hand: 0, wave: 0, knock: 0,
       }),
     );
   }
@@ -95,7 +95,9 @@ function nearPairs(b, A) {
       const p = fs[i],
         q = fs[j],
         same = p.l === q.l && p.l < SEED,
-        R = p.r + q.r + (same ? 90 : 14);
+        // 목록은 세 번에 한 번만 새로 만드니, 빠르게 다가오는 짝은 닿기 전에 미리 넣어 둔다. 늦게 넣으면 부딪힌 세기를 놓친다
+        rush = (Math.abs(p.vx - q.vx) + Math.abs(p.vy - q.vy)) * 0.07,
+        R = p.r + q.r + (same ? 90 : 14) + Math.min(120, rush);
       if (Math.abs(p.x - q.x) < R && Math.abs(p.y - q.y) < R) L.push({ p, q, same, gap: 0 });
     }
 }
@@ -256,6 +258,9 @@ function liveFruits(b, A) {
     // 조준한 자리에 떨어지면 닿을 곳. 과일들이 바라보고, 같은 과일이 있으면 기대한다
     ly = aiming ? landingY(b, b.dx, RADIUS[b.cur]) : b.line - 30;
   b.match = false;
+  const touch = new Set(),
+    was = A.touch;
+  A.touch = touch;
   for (const o of A.pairs) {
     const { p, q } = o,
       P = FRUIT_ART.get(p),
@@ -265,6 +270,17 @@ function liveFruits(b, A) {
       continue;
     }
     o.gap = Math.hypot(Q.x - P.x, Q.y - P.y) - p.r - q.r;
+    if (Math.hypot(q.x - p.x, q.y - p.y) - p.r - q.r < 3) {
+      // 막 닿았으면 부딪힌 세기를 둘 다 느낀다. 바닥에 앉은 과일은 속도가 안 바뀌어서 제 속도만 봐서는 모른다.
+      // 그림 자리(두 단계 사이를 이은 것)는 물리보다 조금 늦어서, 물리 자리로 재야 부딪히기 직전 속도를 잡는다
+      const key = p.id * 1296 + q.id;
+      touch.add(key);
+      if (was && !was.has(key)) {
+        const k = Math.hypot(P.vx - Q.vx, P.vy - Q.vy);
+        P.knock = Math.max(P.knock, k * Math.min(1, q.r / p.r));
+        Q.knock = Math.max(Q.knock, k * Math.min(1, p.r / q.r));
+      }
+    }
     if (!o.same) continue;
     if (o.gap < 26) (P.mate = Q), (Q.mate = P), (P.gap = Q.gap = o.gap);
     else if (o.gap < 90) (P.near = Q), (Q.near = P);
@@ -291,7 +307,17 @@ function liveFruits(b, A) {
     // 속도가 확 바뀌었으면 부딪힌 것: 세기에 따라 다르게 반응한다. 무거울수록 천천히, 깊게 눌렸다 돌아온다
     const jx = f.vx - S.vx,
       jy = f.vy - S.vy - GRAVITY * dt * (f.hit ? 0 : 1),
-      hit = Math.hypot(jx, jy);
+      hit = Math.hypot(jx, jy),
+      knock = S.knock;
+    S.knock = 0;
+    if (knock > 120 && hit <= 120 && !b.iced && f.age > 0.3) {
+      // 가만히 있다가 얻어맞았다: 졸던 과일은 깨고, 안경은 삐뚤어지고, 세면 놀란다
+      if (S.m === MOOD.SLEEP || S.m === MOOD.TIRED) (S.shock = now + 0.45), (S.wake = now + 2.4);
+      else if (knock > 480 && !b.demo) S.shock = now + 0.25 + S.k * 0.2;
+      if (N.glasses && knock > 170) (S.tiltTo = (S.k > 0.5 ? 1 : -1) * Math.min(1, knock / 480)), (S.fixAt = now + 0.7 + S.k * 0.5);
+      S.sv += Math.min(1, knock / 850) * 3.2 * N.soft;
+      S.n = -TAU / 4;
+    }
     if (hit > 120 && f.hit && !b.iced) {
       const q = Math.min(1, hit / 850);
       S.n = Math.atan2(jy, jx);

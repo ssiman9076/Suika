@@ -43,7 +43,7 @@ def first(E):
         ck(f'{w}: 해내면 바로 하려던 놀이가 시작됨',q.evaluate("$('tut').hidden&&tu===null"));ck(f'{w}: 단추 크기와 넘침',not no,no)
         v=q.evaluate(LEARN);ck(f'{w}: 걸린 시간이 이 기기에 숫자로 남음',v['n']==[1,1,0,0,0,0,0] and v['s'][0]>0 and v['s'][1]>0 and v['f']==1 and q.evaluate("store.get('suika-tut')")==True,v)
         q.evaluate("showScreen('home');0");q.click('#mSolo');ck(f'{w}: 두 번째부터는 바로 시작',q.evaluate("!!game&&$('tut').hidden"));q.context.close()
-    ck('서버로 올리는 목록에는 없음',[f for f in os.listdir(ROOT+'/js') if 'fp-learn' in open(ROOT+'/js/'+f).read()]==['tutor.js'])
+    ck('서버로 올리는 목록에는 없음',sorted(f for f in os.listdir(ROOT+'/js') if 'fp-learn' in open(ROOT+'/js/'+f).read())==['metrics.js','tutor.js']) # metrics.js는 설정 화면에 보여 주려고 읽기만 한다
     # 손가락이 보이고 나서 그대로 따라 하면 얼마나 걸리는지(화면을 찍는 시간 없이)
     q=page(E);t=time.time();q.click('#mSolo')
     for k in(0,1):onStep(q,k);q.wait_for_function("+$('tuH').style.opacity>.5");q.wait_for_timeout(1500);solve(q,k)

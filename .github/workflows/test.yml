@@ -30,7 +30,7 @@ jobs:
           - coop five soak
           - resume fuzz away
           - dare fest pals omok extra
-          - replay lifeline
+          - replay lifeline tutor
           - bond living
     steps:
       - uses: actions/checkout@v4

@@ -76,6 +76,25 @@ test('감은 금세 졸고, 부딪히면 깬다', () => {
   f.vx = 0;
   watch(b, 0.1);
   assert.equal(mood(f), MOOD.SHOCK);
+  // 바닥에 앉아 꿈쩍 않아도 위에서 맞으면 깬다. 언제 떨어뜨리든(짝 목록을 새로 만드는 차례와 상관없이) 놓치지 않는다
+  for (let late = 0; late < 6; late++) {
+    const c = fresh(),
+      z = put(c, 5, 180, 520 - RADIUS[5], { still: 30 }),
+      A = G.artOfBoard(c);
+    c.cool = 1e9;
+    watch(c, 1 + late / 60);
+    assert.equal(mood(z), MOOD.SLEEP);
+    put(c, 3, 180, 200, { hit: false, still: 0, age: 1 });
+    let woke = false;
+    for (let i = 0; i < 90 && !woke; i++) {
+      c.step(1 / 60);
+      c.alpha = 0.1 + ((i * 37 + late * 11) % 90) / 100; // 실제 화면처럼 두 단계 사이를 이어 그린다
+      G.tick(1000 / 60);
+      G.liveFruits(c, A);
+      woke = [MOOD.SHOCK, MOOD.WINCE].includes(mood(z));
+    }
+    assert.ok(woke, `${late}번 늦게 떨어뜨렸을 때 깨지 않음`);
+  }
   const g = put(b, 4, 60, 480, { still: 99 });
   watch(b, 1);
   assert.notEqual(mood(g), MOOD.SLEEP, '귤은 기운이 넘쳐 졸지 않는다');
