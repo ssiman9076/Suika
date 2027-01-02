@@ -575,6 +575,19 @@ test('기록 옮기기: 아직 한 판도 안 한 곳에서는 닉네임과 설�
     assert.equal(b.w.localStorage.getItem('suika-nick'), fresh ? '율떵이' : '우리집');
   }
 });
+test('사람마다 센 전적: 두 기기의 몫을 더하고, 누구인지와 이어진 것이 함께 간다', async () => {
+  const k = '@' + 'a'.repeat(16),
+    a = phone(null, { on: false, signedIn: false }),
+    b = phone(null, { on: false, signedIn: false });
+  a.w.localStorage.setItem('suika-rec', JSON.stringify({ [k]: { r: [2, 1, 0], at: 5000, n: '율떵이', ids: [k, 'FP-11112222'], co: { m: 9, l: 0, w: 0, h: 4 } }, 민수: { r: [3, 0, 0], at: 10, to: k } }));
+  b.w.localStorage.setItem('suika-rec', JSON.stringify({ [k]: { r: [1, 0, 0], at: 9000, n: '새이름', ids: [k], co: { m: 1, l: 0, w: 0, h: 2 } } }));
+  a.C.collect();
+  const save = plain(b.C.collect());
+  for (let i = 0; i < 2; i++) a.C.apply(save);
+  const r = a.get('suika-rec');
+  assert.deepEqual([r[k].r, r[k].n, r[k].ids, r[k].co.h, r[k].co.m], [[3, 1, 0], '새이름', [k, 'FP-11112222'], 6, 10]);
+  assert.deepEqual([r.민수.r, r.민수.to], [[3, 0, 0], k]);
+});
 test('기록 옮기기: 잘리거나 다른 글자는 까닭을 알려 주고 아무것도 바꾸지 않는다', async () => {
   const a = phone(null, { on: false, signedIn: false }),
     m = mover(a);

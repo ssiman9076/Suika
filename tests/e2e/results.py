@@ -53,6 +53,14 @@ def omok(E):
     for n,name,want in((2,'두 수만 두고',['','']),(6,'세 수씩 두고',['1,0,0','0,1,0'])):
         A,B=room(E,'omok');A.evaluate(f"(()=>{{const f=mini.first;mini.log={L}.slice(0,{n}).map((c,i)=>c<<2|(f+i)%2)}})();0");B.wait_for_function(f"mini.log.length=={n}",timeout=9000);quit(B);done(A);R="Object.values(omokRecords().r).map(x=>x.r.join()).join()";r=[Q.evaluate(R) for Q in(A,B)];ck(f'오목: {name} 나감',r==want,[r,A.inner_text('#eT'),A.inner_text('#eS')]);[Q.context.close() for Q in(A,B)]
 @test
+def twins(E):
+    # 이름이 같은 두 사람: 전적이 섞이지 않고, 이름으로만 세던 옛 기록은 물어본 다음에 잇는다
+    OLDREC="localStorage.setItem('suika-rec',JSON.stringify({친구:{r:[5,1,0],at:5000}}));"
+    A=E.page(h=797,init="localStorage.setItem('suika-nick','방장');"+"if(!localStorage.zz){localStorage.zz=1;"+OLDREC+"}");A.goto(U);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);url=U+'?room='+A.evaluate("peerLink.code")
+    B=E.page(h=797,init="localStorage.setItem('suika-nick','친구');");B.goto(url);A.wait_for_selector('#duoCard:visible',timeout=25000);ck('이름이 같은 옛 기록이 있으면 같은 친구인지 물음','같은 친구인가요' in A.inner_text('#duoCard') and '5승 1패' in A.inner_text('#duoCard'),A.inner_text('#duoCard').replace('\n',' '));shot(A,'twin');A.click('#duoCard .go');A.wait_for_timeout(200);ck('같은 친구라고 하면 이어짐','5승 1패' in A.inner_text('#duoCard') and A.evaluate("friendsList().length")==1,A.inner_text('#duoCard').replace('\n',' '))
+    B.click('#wBack') if B.is_visible('#wBack') else None;B.context.close();A.wait_for_function("match.guests.length===0",timeout=30000)
+    C=E.page(h=797,init="localStorage.setItem('suika-nick','친구');");C.goto(url);C.wait_for_selector('#wRdy:visible',timeout=25000);A.wait_for_timeout(600);ck('이름이 같은 다른 사람에게는 그 기록이 보이지 않음',not A.is_visible('#duoCard') or '5승' not in A.inner_text('#duoCard'));A.evaluate("document.querySelector('#wGs [data-g=suika]').click()");C.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=15000);A.click('#wGo');[Q.wait_for_function("game?.live&&!game.done",timeout=25000) for Q in(A,C)];play([A,C]);quit(C);done(A);f=A.evaluate("friendsList().map(s=>s.n+' '+s.r.join())");ck('두 사람의 전적이 따로 쌓임',sorted(f)==['친구 1,0,0','친구 5,1,0'],f)
+@test
 def clock(E):
     # 결과가 나온 뒤에는 시계와 안내가 움직이지 않는다
     A,B=room(E,'suika');play([A,B]);quit(B);done(A);t=A.evaluate("[game.t,$('time').textContent]");A.wait_for_timeout(3200);u=A.evaluate("[game.t,$('time').textContent]");ck('끝난 뒤 시계가 멈춰 있음',t==u,[t,u]);ck('끝난 뒤 다시 연결한다는 안내가 없음',A.evaluate("$('msg')?.hidden??true"))

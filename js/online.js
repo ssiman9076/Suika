@@ -726,7 +726,7 @@ $('wBack').onclick = () => {
   rememberRoom(null); // 스스로 나간 방은 다시 권하지 않는다
   leaveRoom();
 };
-const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), fs: match.quick ? undefined : festCard(), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, gen: match.gen || 0, round: 0, ch: myChar });
+const hostState = () => ({ ...clean, nick: myNick(), m: 'host', bs: getBest('solo'), fs: match.quick ? undefined : festCard(), gm: match.gm, mi: coopMission, ml: coopLevel, ver: PROTO, nv: NETV, lv: levelNow().l, mk: rankOf(myChar), fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, pid: match.quick ? null : PID, gen: match.gen || 0, round: 0, ch: myChar });
 /* 대전 중이거나 친구를 기다리는 동안에는 화면이 저절로 꺼지지 않게 한다(꺼지면 연결이 끊긴다) */
 let lock = null;
 async function keepAwake() {
@@ -903,7 +903,7 @@ function joinRoom(id) {
     nv: NETV,
     lv: levelNow().l,
     mk: rankOf(myChar),
-    fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null,
+    fp: !match.quick && typeof me_ !== 'undefined' && me_ ? me_.publicId : null, pid: match.quick ? null : PID,
     bs: getBest('solo'),
     fs: match.quick ? undefined : festCard(),
     to: id,
@@ -1018,9 +1018,12 @@ function waitDraw(msg) {
             ? '방장이 시작하면 대전이 시작돼요'
             : '과일 친구를 고르고 준비 완료를 눌러 주세요');
   const card = $('duoCard'),
-    e = friends === 1 && store.get('suika-rec', {})[seats[1].n];
-  card.hidden = !e;
-  if (e) friendCard(card, `${seats[1].n}님과`, e);
+    w = friends === 1 && !match.quick ? whoOf(findPeer(host ? match.guests[0] : match.to)?.presence) : null,
+    e = w && friendOf(w),
+    twin = w && oldTwin(w);
+  card.hidden = !e && !twin;
+  if (twin) askTwin(card, w, twin);
+  else if (e) friendCard(card, `${w.n}님과`, e);
   const his = friends === 1 && findPeer(host ? match.guests[0] : match.to)?.presence.bs | 0;
   // 이번 주 축제 점수가 있으면 그것을, 없으면 혼자 하기 최고 기록을 견준다
   if (!match.quick) for (const p of host ? match.guests : [match.to]) festMeet(nickOf(findPeer(p)), findPeer(p)?.presence.fs);
@@ -1083,6 +1086,7 @@ function hostStart(again) {
     ],
     party = seats.length > 2;
   match.guest = party ? null : ids[0];
+  match.pal = party ? null : whoOf(findPeer(ids[0])?.presence);
   match.keep = null;
   match.gone = 0;
   if (first) newSeries([myChar, 0]);
@@ -1270,7 +1274,7 @@ function guestStart(h, seats, r) {
     others = [...seats.slice(k + 1), ...seats.slice(0, k)]
       .filter((q) => q && typeof q.id === 'string')
       .map((q) => ({ id: q.id, k: seats.indexOf(q), n: nickOf({ presence: { nick: q.n } }), c: charOf({ ch: q.c }) }));
-  Object.assign(match, { seats, seat: k, marks: p.wm || [] });
+  Object.assign(match, { seats, seat: k, marks: p.wm || [], pal: others.length > 1 ? null : whoOf(p) });
   match.round = r;
   sendState({
     rv: null,

@@ -473,10 +473,10 @@ function openDex(tab = dexTab) {
     el.querySelectorAll('[data-b]').forEach((b) => drawThemePic(b.firstChild, b.dataset.b));
   } else {
     el.className = 'dxs';
-    const f = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at);
+    const f = friendsList();
     const rows = [['한 게임', prog.games + '판'], ['대전 승리', prog.wins + '번'], ['과일 합치기', prog.merges.toLocaleString() + '번'], ['가장 긴 콤보', prog.combo + '콤보'], ['만든 수박', prog.made[10] + '개'], ['보낸 수박씨', prog.sent + '개'], ['오늘의 도전', prog.days + '일 연속']];
     el.innerHTML = rows.map(([a, b]) => `<div class="r"><span>${a}</span><b>${b}</b></div>`).join('') + (f.length ? '<h2>친구와의 기록</h2>' : '') + f.map(() => '<div class="fr"></div>').join('');
-    el.querySelectorAll('.fr').forEach((e, i) => friendCard(e, f[i][0], f[i][1]));
+    el.querySelectorAll('.fr').forEach((e, i) => friendCard(e, f[i].n, f[i]));
   }
 }
 $('dxTabs').onclick = (e) => {
@@ -503,27 +503,20 @@ const DUO = [
   ['같이 30경기 하기', 30, (e) => (e.r[0] + e.r[1] + e.r[2])],
 ];
 /** 라운드가 끝날 때 두 사람의 합체·멜론·수박 수를 더한다. 상대 것은 상대가 보내 준 값(c) */
-function addDuo(nick, b, c) {
-  const all = store.get('suika-rec', {}),
-    e = (all[nick] ||= { r: [0, 0, 0], at: Date.now() }),
-    n = (x) => Math.max(0, Math.min(2000, x | 0)),
-    co = (e.co ||= { m: 0, l: 0, w: 0 }),
-    was = DUO.map(([, goal, f]) => f(e) >= goal);
-  co.m += b.merges + n(c?.[0]);
-  co.l += b.made[9] + n(c?.[1]);
-  co.w += b.made[10] + n(c?.[2]);
-  store.set('suika-rec', all);
-  DUO.forEach(([t, goal, f], i) => !was[i] && f(e) >= goal && toast('함께 해냈어요!', t, 7));
+function addDuo(who, b, c) {
+  const n = (x) => Math.max(0, Math.min(2000, x | 0)),
+    old = friendOf(who) || { r: [0, 0, 0] },
+    was = DUO.map(([, goal, f]) => f(old) >= goal),
+    now = editRec(who, (e) => {
+      const co = (e.co ||= { m: 0, l: 0, w: 0 });
+      co.m += b.merges + n(c?.[0]);
+      co.l += b.made[9] + n(c?.[1]);
+      co.w += b.made[10] + n(c?.[2]);
+    });
+  DUO.forEach(([t, goal, f], i) => !was[i] && f(now) >= goal && toast('함께 해냈어요!', t, 7));
 }
 /** 이긴 쪽의 연승을 센다. 0 나, 1 상대, 2 무승부 */
-function addStreak(nick, w) {
-  const all = store.get('suika-rec', {}),
-    e = all[nick];
-  if (!e) return null;
-  e.st = w > 1 ? null : e.st?.w === w ? { w, n: e.st.n + 1 } : { w, n: 1 };
-  store.set('suika-rec', all);
-  return e.st;
-}
+const addStreak = (who, w) => editRec(who, (e) => (e.st = w > 1 ? null : e.st?.w === w ? { w, n: e.st.n + 1 } : { w, n: 1 })).st;
 const streakText = (st) => (!st || st.n < 2 ? '' : st.w ? `상대가 ${st.n}연승 중` : `내가 ${st.n}연승 중`);
 function friendCard(el, nick, e) {
   const next = DUO.find(([, g, f]) => f(e) < g),

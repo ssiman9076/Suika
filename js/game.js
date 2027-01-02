@@ -655,7 +655,7 @@ function finishGame(w, why, left = false) {
     addGame(OUT.DONE);
     return game.o.day ? finishSolo(score, d, score > d) : finishSolo(score, oldBest, newBest);
   }
-  if (m === 'online' && w < 3 && leftAs !== OUT.ABORTED && !match.quick) addDuo(n[1], game.me, game.rc);
+  if (m === 'online' && w < 3 && leftAs !== OUT.ABORTED && !match.quick) addDuo(foeNow(), game.me, game.rc);
   // 3판 2선승: 아직 경기가 안 끝났으면 라운드 결과를 보여 주고 다음 라운드로
   if (w < 2 && !left) series.wins[w]++;
   if (!left && w !== 3 && Math.max(...series.wins) < 2) {
@@ -704,8 +704,8 @@ function finishMatch(kind, why, newBest = false) {
   $('eC').hidden = false;
   if (m === 'online' && match.host) sendState({ pl: null });
   if (w < 2) wins[w]++;
-  const together = pal ? `${n[1]}님과 ${recordText(saveFriendResult(n[1], R.pal, gone))}` : '',
-    streak = pal ? streakText(addStreak(n[1], R.pal)) : '';
+  const together = pal ? `${n[1]}님과 ${recordText(saveFriendResult(foeNow(), R.pal, gone))}` : '',
+    streak = pal ? streakText(addStreak(foeNow(), R.pal)) : '';
   if (m !== 'local') addGame(kind, g.me.ch, m === 'ai' ? LEVELS.indexOf(g.o.lv) : -1);
   g.lost = w === 1;
   $('eT').textContent =
@@ -783,7 +783,7 @@ function forfeit() {
   if (g?.mode !== 'online' || !g.live || (g.done && !g.mid) || match.gone) return; // 끊긴 상대를 기다리다 나가는 것은 진 것이 아니다
   const kind = g.party && g.me.dead ? OUT.LOSS : whenILeft(playedNow()); // 여럿이 할 때 이미 탈락했으면 끝까지 한 것이다
   if (!g.done) addBoard(g.me);
-  if (!g.party && !match.quick && OUTCOME[kind].pal !== null) saveFriendResult(g.names[1], 1, true), addStreak(g.names[1], 1);
+  if (!g.party && !match.quick && OUTCOME[kind].pal !== null) saveFriendResult(foeNow(), 1, true), addStreak(foeNow(), 1);
   addGame(kind, g.me.ch);
 }
 const quitGame = () => {

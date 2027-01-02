@@ -53,8 +53,8 @@ function drawProfile() {
   const L = levelNow(),
     lost = Math.max(0, prog.losses),
     best = Math.max(getBest('solo'), 0),
-    rec = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at).slice(0, 5),
-    om = Object.entries(omokRecords().r).filter(([k]) => k.startsWith('nick:')).sort((a, b) => b[1].at - a[1].at).slice(0, 5);
+    rec = friendsList().slice(0, 5),
+    om = omokFriends().slice(0, 5);
   drawIcon($('pfC'), faceFruit(), { m: 1 });
   $('pfN').value = myNick();
   $('pfL').textContent = `Lv ${L.l}`;
@@ -69,17 +69,17 @@ function drawProfile() {
   $('pfR').innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   const box = $('pfF');
   box.innerHTML = rec.length || om.length ? '<h2>친구와의 전적</h2><p class="sub">서로의 기기에서 센 기록이라 공식 순위에는 쓰지 않아요</p>' : '';
-  for (const [n, e] of rec) {
+  for (const e of rec) {
     const d = document.createElement('div');
     d.className = 'fr';
     box.append(d);
-    friendCard(d, n, e);
+    friendCard(d, e.n, e);
   }
-  for (const [k, e] of om) {
+  for (const e of om) {
     const d = document.createElement('div');
     d.className = 'fr';
     d.innerHTML = '<b></b><span></span><small>과일 오목</small>';
-    d.children[0].textContent = k.slice(5);
+    d.children[0].textContent = e.n;
     d.children[1].textContent = recordText(e.r);
     box.append(d);
   }
@@ -266,18 +266,18 @@ const MODE_ASK = { pang: '대전', coop: '협동', omok: '오목' };
 function openFriends() {
   showScreen('friends');
   const el = $('frBody'),
-    rec = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
+    rec = friendsList().slice(0, 8);
   el.innerHTML = `<div class="stack"><button class="go" data-a="room">방 만들고 초대하기</button></div>
     <p class="sub note">링크나 QR을 보내면 친구는 로그인 없이 바로 들어와요.</p>
     <div id="frDare">${dareList()}</div>
     <div id="frOn"></div>
     <h2>최근에 같이 한 친구</h2><div id="frRec">${rec.length ? '' : '<p class="sub">아직 없어요. 첫 판을 같이 해 보세요!</p>'}</div>
     <p class="sub acMsg" role="status"></p>`;
-  for (const [n, e] of rec) {
+  for (const e of rec) {
     const d = document.createElement('div');
     d.className = 'fr';
     $('frRec').append(d);
-    friendCard(d, n, e);
+    friendCard(d, e.n, e);
   }
   for (const c of $('frDare').querySelectorAll('canvas')) drawChar(c, +c.dataset.ch, 1);
   if (ACCOUNT.ready) drawFriends();

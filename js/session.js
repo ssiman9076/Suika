@@ -90,7 +90,7 @@ function snapshot() {
   const k = playKind();
   if (!k) return null;
   const g = game,
-    rec = { v: 2, kind: k, code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, gen: match.gen || 0, round: match.round, who: match.who, gm: match.gm, at: Date.now(), seats: match.seats || [], seat: match.seat || 0, marks: match.marks || [], series, wins, keep: null };
+    rec = { v: 2, kind: k, code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, gen: match.gen || 0, round: match.round, who: match.who, gm: match.gm, at: Date.now(), seats: match.seats || [], seat: match.seat || 0, marks: match.marks || [], series, wins, pal: match.pal || null, keep: null };
   if (match.host) rec.whos = match.whos; // 방장이 새로고침한 사이에 대기하던 친구도 새로고침하면 이것으로 알아본다
   if (match.host) rec.keep = Object.fromEntries(Object.entries(peerLink.mine).filter(([q]) => !VOLATILE.includes(q)));
   if (k === 'omok') return Object.assign(rec, { data: omokSave() });
@@ -279,6 +279,7 @@ function resumePlay(p) {
   Object.assign(match, { round: p.round, gm: p.gm, seat: p.seat, seats: match.seats || p.seats, back: null });
   series = p.series;
   wins = p.wins || [0, 0];
+  match.pal = p.pal || null;
   const d = p.data,
     now = Date.now();
   if (p.kind === 'omok') omokRestore(d);

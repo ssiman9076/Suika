@@ -12,7 +12,8 @@
 window.CLOUD = (() => {
   const META = 'fp-cloud', // 이 기기의 합치기 상태
     BACKUP = 'fp-backup', // 마지막으로 적용하기 직전의 기록 한 벌
-    REC_MAX = 30, // 게임이 상대별 전적을 남기는 수(records.js, omok.js와 같다)
+    REC_MAX = 90, // 게임은 서른 명을 남긴다(people.js). 한 사람의 기록이 여러 개로 나뉘어 있을 수 있다
+    CO = ['m', 'l', 'w', 'p', 't', 'h', 's', 'g', 'c'], // 함께 한 수: 합체, 멜론, 수박, 판, 초, 하이파이브, 구해 줌, 구해 받음, 협동 성공
     OMOK_MAX = 40,
     DAY_MAX = 60,
     CLAIM_MAX = 200,
@@ -105,9 +106,18 @@ window.CLOUD = (() => {
       const x = field === null ? (typeof v[1] === 'string' && v[1].length <= 2000 ? text(v[1]) : undefined) : loose(v[1]);
       return x === undefined ? undefined : [time(v[0]), x];
     });
+    const word = (v, max) => (typeof v === 'string' && v.length > 0 && v.length <= max ? text(v) : null),
+      ids = (v) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^(FP-\d{8}|@[a-z0-9]{16})$/.test(x)))].sort().slice(0, 24);
     const met = (v) => {
       const e = isObj(v) && time(v.at) ? { at: time(v.at) } : undefined;
-      if (e && stamp(v.st)) e.st = [time(v.st[0]), goodStreak(v.st[1])];
+      if (!e) return e;
+      if (stamp(v.st)) e.st = [time(v.st[0]), goodStreak(v.st[1])];
+      // 누구인지(js/people.js): n 닉네임, ids 그 사람의 번호들, no 다른 사람이라고 한 번호들, to 같은 사람인 다른 기록, x 그 밖의 것
+      if (stamp(v.n) && word(v.n[1], 40)) e.n = [time(v.n[0]), word(v.n[1], 40)];
+      if (stamp(v.to) && word(v.to[1], 40)) e.to = [time(v.to[0]), word(v.to[1], 40)];
+      if (ids(v.ids).length) e.ids = ids(v.ids);
+      if (ids(v.no).length) e.no = ids(v.no);
+      if (stamp(v.x) && isObj(v.x[1])) e.x = [time(v.x[0]), loose(v.x[1])];
       return e;
     };
     out.rec = mapOf(s.rec, met);
@@ -120,7 +130,12 @@ window.CLOUD = (() => {
     const i = k.indexOf('/');
     return i < 0 ? [k, null] : [k.slice(0, i), k.slice(i + 1)];
   };
-  const joinMet = (a, b) => ({ at: Math.max(a.at, b.at), ...(a.st || b.st ? { st: a.st && b.st ? later(a.st, b.st) : a.st || b.st } : {}) });
+  const joinMet = (a, b) => {
+    const e = { at: Math.max(a.at, b.at) };
+    for (const k of ['st', 'n', 'to', 'x']) if (a[k] || b[k]) e[k] = a[k] && b[k] ? later(a[k], b[k]) : a[k] || b[k];
+    for (const k of ['ids', 'no']) if (a[k] || b[k]) e[k] = [...new Set([...(a[k] || []), ...(b[k] || [])])].sort().slice(0, 24);
+    return e;
+  };
   function join(a, b) {
     if (a.epoch !== b.epoch) return a.epoch > b.epoch ? a : b;
     return {
@@ -158,7 +173,7 @@ window.CLOUD = (() => {
     for (const [i, c] of Object.entries(obj(p.ch))) if (/^\d{1,2}$/.test(i)) for (const f of ['x', 'w', 'g']) add(`ch|${f}|${i}`, c?.[f]);
     for (const [n, e] of Object.entries(obj(parse(raw['suika-rec'])))) {
       if (Array.isArray(e?.r)) for (const i of [0, 1, 2]) add(`rec|${i}|${text(n)}`, e.r[i]);
-      for (const f of ['m', 'l', 'w']) add(`rec|${f}|${text(n)}`, e?.co?.[f]);
+      for (const f of CO) add(`rec|${f}|${text(n)}`, e?.co?.[f]);
     }
     for (const [n, e] of Object.entries(obj(obj(parse(raw['fp-omok'])).r))) if (Array.isArray(e?.r)) for (const i of [0, 1, 2]) add(`omok|${i}|${text(n)}`, e.r[i]);
     return t;
@@ -204,7 +219,15 @@ window.CLOUD = (() => {
       if (isObj(v)) for (const f of Object.keys(v)) put(k + '/' + f, v[f]);
       else put(k, text(raw[k]));
     }
-    const met = (list) => mapOf(list, (e) => ({ at: time(e?.at) || 1, ...(e?.st !== undefined ? { st: [time(e.at) || 1, goodStreak(e.st)] } : {}) }));
+    const met = (list) =>
+      mapOf(list, (e) => {
+        const at = time(e?.at) || 1,
+          o = { at };
+        if (e?.st !== undefined) o.st = [at, goodStreak(e.st)];
+        for (const k of ['n', 'to', 'x']) if (e?.[k]) o[k] = [at, e[k]];
+        for (const k of ['ids', 'no']) if (e?.[k]) o[k] = e[k];
+        return o;
+      });
     const local = normalize({
       epoch: state.epoch,
       best: parse(raw['suika-best']),
@@ -286,8 +309,13 @@ window.CLOUD = (() => {
             const m = state[kind][n] || { at: 1 },
               c = g[n] || {},
               e = { ...obj(prev[n]), r: [c[0] || 0, c[1] || 0, c[2] || 0], at: m.at };
-            if (c.m || c.l || c.w || e.co) e.co = { m: c.m || 0, l: c.l || 0, w: c.w || 0 };
+            if (e.co || CO.some((f) => c[f])) {
+              e.co = { m: c.m || 0, l: c.l || 0, w: c.w || 0 };
+              for (const f of CO) if (c[f]) e.co[f] = c[f];
+            }
             if (m.st) e.st = m.st[1];
+            for (const k of ['n', 'to', 'x']) if (m[k]) e[k] = m[k][1];
+            for (const k of ['ids', 'no']) if (m[k]) e[k] = m[k];
             return [n, e];
           })
           .sort((a, b) => b[1].at - a[1].at || (a[0] < b[0] ? -1 : 1))

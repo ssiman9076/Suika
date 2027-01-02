@@ -16,6 +16,25 @@ const omokRecord = (key) => {
   const r = omokRecords().r[key]?.r;
   return Array.isArray(r) && r.length === 3 ? r : [0, 0, 0];
 };
+/** 사람과 둔 기록, 최근부터. 사람마다 더한다(js/people.js) */
+function omokFriends() {
+  const all = recAll(),
+    by = {};
+  for (const [k, e] of Object.entries(omokRecords().r)) {
+    if (!k.startsWith('nick:') || !Array.isArray(e.r)) continue;
+    const root = rootOf(all, k.slice(5)),
+      s = (by[root] ||= { n: all[root]?.n || (isNickKey(root) ? root : '친구'), r: [0, 0, 0], at: 0 });
+    e.r.forEach((v, i) => (s.r[i] += v | 0));
+    s.at = Math.max(s.at, e.at || 0);
+  }
+  return Object.values(by).sort((a, b) => b.at - a.at);
+}
+/** 온라인 상대와의 결과를 남기고 그 사람과의 합계를 돌려준다 */
+function saveOmokFriend(w, res) {
+  const s = editRec(w, (e) => (e.at = Date.now()));
+  saveOmok('nick:' + s.key, res);
+  return s.keys.reduce((r, k) => r.map((v, i) => v + omokRecord('nick:' + k)[i]), [0, 0, 0]);
+}
 /** res: 0 이김, 1 짐, 2 비김 */
 function saveOmok(key, res) {
   const o = omokRecords(),
@@ -137,6 +156,7 @@ function omokNet(now) {
     const st = host || q.id === match.to ? findPeer(q.id)?.presence.ms : null;
     if (st && st.r === match.round) M.rem[q.id] = st;
   });
+  if (M.seats.length === 2) omokFoe(); // 누구인지 적어 둔다
   // 끊긴 동안은 시간을 멈춘다: 멈춘 만큼 차례가 시작된 때를 뒤로 민다
   if (match.gone && M.live && M.turnAt) M.turnAt += Math.max(0, now - (M.heldAt || Math.max(match.gone, M.turnAt)));
   M.heldAt = match.gone ? now : 0;
@@ -207,6 +227,13 @@ function abortMini(why) {
   if (mini && !mini.done) finishOmok({ rank: null }, why);
 }
 
+/** 둘이 둘 때의 상대. 나간 뒤에도 알 수 있게 적어 둔 것을 쓴다 */
+const omokFoe = () => {
+  const M = mini,
+    p = findPeer(M.seats[1 - M.my].id)?.presence;
+  if (p?.nick) M.foe = whoOf(p);
+  return M.foe || { fp: '', pid: '', n: M.seats[1 - M.my].n };
+};
 /* ---------- 결과 ---------- */
 function finishOmok(res, why = '') {
   const M = mini;
@@ -234,8 +261,9 @@ function finishOmok(res, why = '') {
     if (quit) (title = '상대가 나가서 끝났어요'), (sub = counts ? '부전승' : '몇 수 두기 전이라 전적에 넣지 않았어요');
   }
   // 상대별 전적: 컴퓨터는 난이도마다, 온라인은 둘이 할 때 닉네임마다. 한 폰은 남기지 않는다
-  const key = !counts || n !== 2 ? null : M.mode === 'ai' ? 'ai' + M.o.lv : M.mode === 'online' ? 'nick:' + M.seats[1 - M.my].n : null;
-  if (key) sub += ' · ' + recordText(saveOmok(key, res.tie ? 2 : pos === 1 ? 0 : 1));
+  const how = res.tie ? 2 : pos === 1 ? 0 : 1,
+    rec = !counts || n !== 2 ? null : M.mode === 'ai' ? saveOmok('ai' + M.o.lv, how) : M.mode === 'online' ? saveOmokFriend(omokFoe(), how) : null;
+  if (rec) sub += ' · ' + recordText(rec);
   if (counts) {
     questAdd('game');
     questAdd('omok');
@@ -295,7 +323,7 @@ function miniAgain() {
 function quitMini() {
   const M = mini;
   // 둘이 두다가 내가 나가면 진 것으로 남긴다. 상대에게는 이긴 것으로 남는다
-  if (M.mode === 'online' && M.live && !M.done && !match.gone && M.seats.length === 2 && omokEnough(M.log.length)) saveOmok('nick:' + M.seats[1 - M.my].n, 1);
+  if (M.mode === 'online' && M.live && !M.done && !match.gone && M.seats.length === 2 && omokEnough(M.log.length)) saveOmokFriend(omokFoe(), 1);
   if (M.mode === 'online') leaveRoom();
   else openMode(M.kind);
 }

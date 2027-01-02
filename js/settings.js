@@ -43,9 +43,9 @@ function drawStar() {
 function openFriendsHere() {
   showScreen('friends');
   const el = $('frBody'),
-    list = Object.entries(store.get('suika-rec', {})).sort((a, b) => b[1].at - a[1].at);
+    list = friendsList();
   el.innerHTML = `<p class="sub">${list.length ? '함께 놀았던 친구예요. 이 기기에서 센 기록이에요.' : '아직 함께 논 친구가 없어요. 방을 만들고 링크를 보내면 바로 같이 놀 수 있어요.'}</p><div class="stack"><button class="go" id="frInv">친구 부르기</button></div>` + list.map(() => '<div class="fr"></div>').join('');
-  el.querySelectorAll('.fr').forEach((e, i) => friendCard(e, list[i][0], list[i][1]));
+  el.querySelectorAll('.fr').forEach((e, i) => friendCard(e, list[i].n, list[i]));
   $('frInv').onclick = () => $('mOnline').click();
 }
 $('frBack').onclick = () => showScreen('home');

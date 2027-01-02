@@ -79,7 +79,7 @@ with Env() as E:
         A.wait_for_selector('#end',state='visible',timeout=8000);B.wait_for_selector('#end',state='visible',timeout=8000)
         recs.append((A.inner_text('#eT'),B.inner_text('#eT'),A.evaluate('series.wins')))
         A.wait_for_timeout(500);A.click('#toRoom');B.click('#toRoom');go(A,B);live(A);live(B)
-    fr=A.evaluate("friendRecord(game.names[1])")
+    fr=A.evaluate("friendOf(foeNow())?.r||[0,0,0]")
     rec(9,'게임을 연속으로 여러 판 플레이하기',all(a=='이겼어요!' and b=='아쉽게 졌어요' and w==[2,0] for a,b,w in recs) and fr[0]>=3,f'3판 2선승 경기를 세 번 연속: {recs}, 방장 쪽 전적 {fr}')
     # 8 끊겼다 복구
     B.context.set_offline(True);B.evaluate("dispatchEvent(new Event('offline'));[...peerLink.conns].forEach(c=>c.close())");A.wait_for_timeout(4000)

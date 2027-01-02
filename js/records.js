@@ -38,26 +38,6 @@ function saveBest(key, score) {
   }
   return old;
 }
-/** 온라인 상대 닉네임별 전적 [승, 패, 무] */
-const friendRecord = (nick) => store.get('suika-rec', {})[nick]?.r || [0, 0, 0];
-/** left: 누가 나가서 끝난 경기. 두 사람의 보고가 맞아야 하는 서버 기록에는 보내지 않는다 */
-function saveFriendResult(nick, result, left = false) {
-  if (match.quick) return [0, 0, 0]; // 모르는 사람의 별명은 전적에 남기지 않는다
-  const fp = findPeer(match.host ? match.guest : match.to)?.presence.fp;
-  if (fp && !left && typeof afterMatch === 'function')
-    afterMatch({ opponent: fp, key: `B-${peerLink.code || match.code || match.to?.slice(6)}-${game.o.seed}-${match.round}`, mode: match.gm, result: ['win', 'loss', 'draw'][result], my: game.me.score, his: game.rs });
-  const all = store.get('suika-rec', {}),
-    e = all[nick] || { r: [0, 0, 0] };
-  e.r[result]++;
-  e.at = Date.now();
-  all[nick] = e;
-  const keep = Object.entries(all)
-    .sort((a, b) => b[1].at - a[1].at)
-    .slice(0, 30);
-  store.set('suika-rec', Object.fromEntries(keep));
-  return e.r;
-}
-const recordText = (r) => `${r[0]}승 ${r[1]}패` + (r[2] ? ` ${r[2]}무` : '');
 /* ---------- 놀이 방법 카드와 첫 튜토리얼 ---------- */
 // [그림, 제목, 설명]. 그림의 숫자는 과일 번호, s는 작게
 const STEPS = [
