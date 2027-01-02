@@ -3,7 +3,7 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v30';
-const STAMP = 'ac242d92db';
+const STAMP = 'b5ca8c84e5';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=dfa6c7bcc8',
@@ -24,13 +24,13 @@ const CODE = [
   'js/render.js?h=a464f71108',
   'js/scene.js?h=af9b82850c',
   'js/records.js?h=4aafa094f4',
-  'js/session.js?h=927150f734',
+  'js/session.js?h=e2a7aec3ec',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=7f53aded69',
-  'js/online.js?h=a6b150f73a',
+  'js/online.js?h=d6293a1527',
   'js/quick.js?h=49f182428d',
   'js/net.js?h=31d26feb42',
-  'js/battle.js?h=5906563765',
+  'js/battle.js?h=22981c7f9b',
   'js/show.js?h=4050d7abcc',
   'js/party.js?h=db7be493b5',
   'js/boardfx.js?h=b8b6855850',
@@ -51,7 +51,7 @@ const CODE = [
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
   'js/settings.js?h=29629df760',
-  'js/game.js?h=ad47da37d6',
+  'js/game.js?h=8778448de7',
 ];
 const FILES = [
   'index.html',

@@ -759,6 +759,7 @@ const enter = (c, who, rec) => {
     wasHost: !!rec,
     askAt: Date.now(),
     full: false,
+    seenPl: false,
   });
   const p = rec || lastPlay(c),
     same = lastRoom(),
@@ -1127,14 +1128,25 @@ function onPeers(ps) {
       const r = +p.round || 0,
         seats = Array.isArray(p.seats) ? p.seats.slice(0, PARTY_MAX) : [];
       if (match.in) resumeGuest(p, seats);
-      if (match.in && r > match.base) {
+      if (!p.pl && r < match.base) match.base = r; // 방장이 방을 다시 열면서 판 번호가 앞으로 돌아갔다
+      // 내 자리는 그대로인데 담아 둔 판이 없다(세는 중이나 라운드 사이에 새로고침): 이번 라운드를 빈 판으로 다시 시작한다
+      const k = seats.findIndex((q) => q?.id === myId),
+        late = match.known && !match.back && !game && !mini && view === 'wait' && p.pl && r === match.base && k >= 0 && p.res?.r !== r && p.mres?.r !== r && !(Array.isArray(p.out) && p.out.includes(myId)) && !(Array.isArray(p.mout) && p.mout.includes(k));
+      if (match.in && (r > match.base || late)) {
         match.base = r;
         if (seats.some((q) => q?.id === myId)) {
           if (Object.hasOwn(GONE, p.gm)) return leaveGone(p.gm);
           if (p.gm === 'omok') guestStartOmok(p, seats, r);
           else if (p.gm === 'coop' || p.gm === 'help') guestStartCoop(p, seats, r);
-          else guestStart(h, seats, r);
+          else guestStart(h, seats, r), late && skipPast(p);
         }
+      }
+      if (p.pl && r === match.round) match.seenPl = true;
+      if (match.in && lostRound(p, r)) {
+        // 혼자 남은 판에 갇히지 않게 방장을 따라 대기실로 간다
+        store.set('suika-play', null);
+        showScreen('wait');
+        waitDraw(p.pl ? undefined : '방장이 대기실로 돌아갔어요');
       }
       if (game?.mode === 'online' && !game.party && !game.done && p.res?.r === match.round) {
         readOpp();
@@ -1161,6 +1173,15 @@ function canInherit() {
   if (!match.in || !(p?.nv >= NETV)) return false;
   const k = playKind();
   return view === 'wait' || ((k === 'party' || k === 'omok') && (p.guests || []).length > 1);
+}
+/** 친구 쪽: 내가 하던 판이 방장에게는 없는지. 방장이 시작하는 중이나 라운드 사이에 새로고침했거나, 오래 끊긴 사이에 나 없이 끝났다 */
+function lostRound(p, r) {
+  const g = game || mini,
+    n = match.round;
+  if (!g || (g.mode !== 'online' && g.net !== 'online') || (g.done && !g.mid) || !match.seenPl) return false;
+  if (r > n) return true; // 내 자리가 있었으면 위에서 새 판을 시작했다
+  if (p.pl) return false;
+  return !!g.mid || !(p.res?.r === n || p.mres?.r === n || (p.g === n && p.co?.ph)); // 제대로 끝났으면 결과 화면이 나온다
 }
 /** 쪽지: 방장이 가끔 보내는 저장본. 방장을 이어받을 때 쓴다 */
 function onNote(id, n) {
@@ -1208,6 +1229,15 @@ function guestStart(h, seats, r) {
     names: [myNick(), nickOf(h)],
     party: others.length > 1 ? others : null,
   });
+}
+/** 라운드 도중에 빈 판으로 다시 들어왔을 때: 이미 지나간 공격, 방해, 말은 받지 않는다 */
+function skipPast(p) {
+  const last = (x) => (Array.isArray(x) && +x.at(-1)?.[0]) || 0;
+  if (!game) return;
+  for (const o of game.party || [game]) {
+    const q = game.party ? stateOf(o.id) : p;
+    Object.assign(o, { ra: Math.min(9999, (game.party ? q?.at?.[peerLink.id] : q?.a) | 0), rx: last(q?.x), re: (Array.isArray(q?.e) && +q.e[0]) || 0 });
+  }
 }
 /** 받은 판 모양을 지금 그리는 과일들과 이어서 부드럽게 움직이게 한다 */
 function mergeRemote(cur, packed) {

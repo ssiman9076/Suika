@@ -652,6 +652,7 @@ function finishGame(w, why, final = false) {
   if (w < 2) series.wins[w]++;
   if (!final && w !== 3 && Math.max(...series.wins) < 2) {
     const g = game;
+    if (m === 'online') g.mid = true; // 라운드 사이: 경기가 아직 안 끝났다
     setTimeout(() => {
       if (game !== g) return;
       showRoundResult(w, why, () => {
@@ -668,7 +669,8 @@ function finishGame(w, why, final = false) {
           leaveRoom();
           $('lState').textContent = '방이 닫혔어요';
         }
-      });
+        // 친구가 라운드 사이에 새로고침했으면 돌아올 때까지(20초) 기다린다
+      }, () => m === 'online' && match.host && match.guest && !!match.lostAt[match.guest]);
     }, 1300);
     return;
   }

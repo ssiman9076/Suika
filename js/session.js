@@ -320,6 +320,7 @@ function takeOver(quit) {
   if (kind === 'coop' && game?.co) game.co.my = match.seat;
   rememberRoom(code, true);
   peerLink.host(code, 0, true);
+  if (game?.mid) showScreen('wait');
   if (view === 'wait') waitDraw('방장이 나가서 이 방을 이어받았어요');
   else notifyHost('이제 내가 방장이에요');
 }
@@ -346,8 +347,10 @@ function welcomeBack(ps, myId) {
     const who = o.presence.who;
     if (o.sameTab || o.presence.m !== 'join' || o.presence.to !== myId || !who) continue;
     match.whos[o.peer] = who;
-    const k = seatOf(o.peer) >= 0 || !match.seats ? -1 : (match.marks || []).indexOf(ticketMark(who)),
-      old = k >= 0 ? match.seats[k]?.id : match.guests.find((id) => id !== o.peer && match.whos[id] === who);
+    let k = seatOf(o.peer) >= 0 || !match.seats ? -1 : (match.marks || []).indexOf(ticketMark(who));
+    // 스스로 나갔거나 탈락한 사람이 담아 둔 판 없이 다시 오면 그 판에는 못 끼고 다음 판을 기다린다(나갔다 와서 판을 비우는 것을 막는다)
+    if (k >= 0 && !o.presence.rj && isGone(match.seats[k]?.id)) k = -1;
+    const old = k >= 0 ? match.seats[k]?.id : match.guests.find((id) => id !== o.peer && match.whos[id] === who);
     if (!old || old === myId) continue;
     if (findPeer(old) && !match.lostAt[old] && !o.presence.rj) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
     for (const c of [...peerLink.conns])
@@ -365,14 +368,19 @@ function welcomeBack(ps, myId) {
     match.guests = match.guests.includes(o.peer) ? match.guests.filter((id) => id !== old) : match.guests.includes(old) ? match.guests.map((id) => (id === old ? o.peer : id)) : [...match.guests, o.peer];
     swapId(old, o.peer);
     if (game?.left?.delete(o.peer)) game.out = game.out.filter((id) => id !== o.peer);
+    // 담아 둔 판 없이 온 사람은 빈 판으로 다시 시작한다(guestStart). 공격과 말의 번호도 처음부터 센다
+    const z = k >= 0 && !o.presence.rj && game && !game.done && (game.party ? game.party.find((q) => q.id === o.peer) : game);
+    if (z) z.ra = z.rx = z.re = 0;
     if (match.guest === o.peer) match.gone = 0;
     sendState({ guests: match.guests, seats: match.seats });
   }
 }
+const isGone = (id) => (game?.party && !game.done && (game.left.has(id) || game.out.includes(id))) || (mini?.mode === 'online' && !mini.done && mini.left.has(id));
 /** 경기를 시작할 때 자리표와 표의 지문을 정한다(방장) */
 function setSeats(seats) {
   match.seats = seats;
   match.seat = 0;
   match.marks = seats.map((q, i) => ticketMark(i ? findPeer(q.id)?.presence.who || 'x' + i : match.who));
+  rememberRoom(peerLink.code || match.code, true); // 판 번호까지 기억해야 새로고침한 뒤에 친구들이 새 판을 알아본다
   return { seats, wm: match.marks };
 }

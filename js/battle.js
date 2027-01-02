@@ -347,7 +347,8 @@ function cutIn(ch, side, who) {
 }
 
 /** 라운드가 끝났을 때(경기가 아직 안 끝난 경우) 잠깐 보여 주는 결과 */
-function showRoundResult(w, why, then) {
+/** hold: 참을 돌려주는 동안은 카드를 둔 채 기다린다 */
+function showRoundResult(w, why, then, hold) {
   const el = $('roundBox'),
     n = game.names,
     m = game.mode;
@@ -367,12 +368,17 @@ function showRoundResult(w, why, then) {
   el.hidden = false;
   jingle(w === 2 ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
   if (!w || (m === 'local' && w < 2)) confetti();
-  const g = game;
-  setTimeout(() => {
-    if (game !== g) return;
-    el.hidden = true;
-    then();
-  }, 3400);
+  const g = game,
+    go = () => {
+      if (game !== g) return;
+      if (hold?.()) {
+        el.querySelector('p').textContent = '친구가 돌아오기를 기다리고 있어요';
+        return void setTimeout(go, 300);
+      }
+      el.hidden = true;
+      then();
+    };
+  setTimeout(go, 3400);
 }
 
 /* ---------- 얼굴 표정과 필살기 버튼 ---------- */
