@@ -476,8 +476,11 @@ addEventListener('pagehide', () => {
   peerLink.mq?.flush();
 });
 // 직접 연결이 말없이 멈춘 것을 찾는다. 1초마다 상태를 다시 보내고, 7초 동안 아무것도 안 오면 끊긴 것으로 본다
+let beatAt = Date.now();
 setInterval(() => {
   const now = Date.now();
+  if (now - beatAt > 15000) match.slept = now; // 1초마다 돌 것이 한참 쉬었다: 다른 앱을 보다가 돌아왔다
+  beatAt = now;
   for (const c of [...peerLink.conns]) {
     if (c.put) continue;
     if (now - (c.sentAt || 0) > 1000 && c.open) {
@@ -1155,7 +1158,7 @@ function onPeers(ps) {
         // 혼자 남은 판에 갇히지 않게 방장을 따라 대기실로 간다
         store.set('suika-play', null);
         showScreen('wait');
-        waitDraw(p.pl ? undefined : '방장이 대기실로 돌아갔어요');
+        waitDraw(p.pl ? undefined : Date.now() - (match.slept || 0) < 20000 ? OVER : '방장이 대기실로 돌아갔어요');
       }
       if (game?.mode === 'online' && !game.party && !game.done && p.res?.r === match.round) {
         readOpp();
@@ -1183,6 +1186,7 @@ function canInherit() {
   const k = playKind();
   return view === 'wait' || ((k === 'party' || k === 'omok') && (p.guests || []).length > 1);
 }
+const OVER = '자리를 비운 사이에 그 판은 끝났어요. 준비하면 다시 시작해요';
 /** 친구 쪽: 내가 하던 판이 방장에게는 없는지. 방장이 시작하는 중이나 라운드 사이에 새로고침했거나, 오래 끊긴 사이에 나 없이 끝났다 */
 function lostRound(p, r) {
   const g = game || mini,

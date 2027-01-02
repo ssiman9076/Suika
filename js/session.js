@@ -246,7 +246,12 @@ function resumeHost(code) {
 function resumeGuest(p, seats) {
   const b = match.back;
   if (!b || b.lobby || game || mini) return;
-  if (!p.pl || p.round !== b.round || p.res?.r === b.round || p.mres?.r === b.round) return void (match.back = null); // 그사이에 끝난 판
+  if (!p.pl || p.round !== b.round || p.res?.r === b.round || p.mres?.r === b.round) {
+    // 그사이에 끝난 판
+    match.back = null;
+    if (!p.pl) waitDraw(OVER);
+    return;
+  }
   const k = seats.findIndex((q) => q?.id === peerLink.id);
   if (k < 0) return;
   Object.assign(match, { seats, seat: k, marks: p.wm || [] });

@@ -30,7 +30,7 @@ jobs:
           - ui sizes axe
           - pang party lab
           - coop five soak
-          - resume fuzz
+          - resume fuzz away
           - dare fest pals omok extra
     steps:
       - uses: actions/checkout@v4
