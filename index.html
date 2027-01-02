@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=505efac6cd">
+<link rel="stylesheet" href="css/style.css?h=d86211fa5b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v31">
-<meta name="fp-stamp" content="05ee6fa96a">
+<meta name="fp-stamp" content="b33c6f0afa">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -316,6 +316,7 @@
   <ol id="ranks" hidden></ol>
   <p class="erec" id="eRec" hidden></p>
   <div id="eFr" hidden><span></span><button class="ask1"></button></div>
+  <button id="best" hidden><canvas></canvas><span><small></small><b></b><em></em><i>크게 보기</i></span></button>
   <div id="xpBox" hidden><b id="xpL"></b><u><s id="xpS"></s></u><em id="xpG"></em></div>
   <div id="eAch" hidden></div>
   <div id="eNext" hidden><canvas></canvas><span><small>다음 목표</small><b></b></span><em class="num"></em><u><s></s></u></div>
@@ -357,7 +358,8 @@
 <script src="js/party.js?h=6213cfb338"></script>
 <script src="js/boardfx.js?h=b8b6855850"></script>
 <script src="js/omok.js?h=128fd73463"></script>
-<script src="js/coop.js?h=83fdec8dd1"></script>
+<script src="js/coop.js?h=b13c114ff5"></script>
+<script src="js/replay.js?h=ac0d914c1b"></script>
 <script src="js/lab.js?h=64ddf4a76a"></script>
 <script src="js/modes.js?h=c23fd2530d"></script>
 <script src="js/extra.js?h=472670ceb2"></script>
@@ -373,6 +375,6 @@
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=81912fb12a"></script>
 <script src="js/settings.js?h=ce6c393c9b"></script>
-<script src="js/game.js?h=b1ae7e8014"></script>
+<script src="js/game.js?h=9c07bf6606"></script>
 </body>
 </html>
