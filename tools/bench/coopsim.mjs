@@ -59,8 +59,12 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
   let fives = 0, clap = 0;
   // SAVES=1이면 친구 구조도 한다(js/rescue.js와 같은 규칙): 부르면 짝이 합친 것이 밧줄이 되고, 모아 둔 힘도 열에 여덟은 보낸다. 당기기는 열에 아홉
   const life = process.env.SAVES === '1' && G.Lifeline && !shared ? bs.map(() => new G.Lifeline(G.SAVE.max[S.level] ?? 2)) : null,
+    rains = life && process.env.STORM !== '0' ? G.stormPlan(seed, S.time) : [], // STORM=0이면 씨앗 소나기를 뺀다
     aid = [null, null], power = [0, 0], seen = [0, 0];
-  let saved = 0, missed = 0;
+  let saved = 0, missed = 0, storms = 0;
+  // 협동 합체가 얼마나 나오는지(js/rescue.js의 tickFusion과 같은 셈). 판에는 영향을 주지 않는다
+  const fz = G.FusionWatch ? new G.FusionWatch() : null, duo = [6, 7, 9, 10], had = bs.map(() => duo.map(() => 0)), fused = {};
+  let last = 0;
   const lim = Math.round(maxT * 60);
   while (!ph) {
     n++;
@@ -70,7 +74,7 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
       if (P.plan) b.aim(Math.random() < P.slip ? RADIUS[b.cur] + Math.random() * (b.W - 2 * RADIUS[b.cur]) : P.look ? lookX(G, b, P.noise, P.look) : aiChooseX(b, P.noise, true));
       else b.aim(aiAim(b, LEVELS[2]));
       if (!b.drop()) return;
-      if (turn) (b.cool = b.cd = 0.8), turn.next();
+      if (turn) (last = turn.who), (b.cool = b.cd = 0.8), turn.next();
       T[i] = P.gap[shared ? 0 : 1] * wait();
       if (shared) return;
       const o = bs[1 - i];
@@ -92,15 +96,24 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
       }
     });
     for (const b of bs) b.step(1 / 60);
+    if (fz) {
+      const now = n / 60, put = (e) => e && (fused[e.id] = (fused[e.id] || 0) + 1), combo = (b) => (b.ct > 0 ? b.combo : 0);
+      bs.forEach((b, i) => duo.forEach((l, j) => b.made[l] > had[i][j] && ((had[i][j] = b.made[l]), put(fz.made(shared ? last : i, l, now)))));
+      put(fz.chain(bs.reduce((s, b) => s + combo(b), 0), shared, now));
+    }
     if (life) {
       const now = n / 60, work = bs.map((b) => G.workOf(b.made));
       work.forEach((w, i) => ((power[i] = Math.min(G.SAVE.power, power[i] + (w - seen[i]) * 0.4)), (seen[i] = w)));
       life.forEach((L, i) => {
         const b = bs[i], A = () => aid[i], end = (r) => {
-          if (r === 'win' || r === 'best') b.liftOff(r === 'best'), saved++;
+          if (r === 'win' || r === 'best') b.liftOff(r === 'best', !!L.why), saved++;
           else if (r === 'miss') missed++;
         };
-        if (!L.on && b.over > G.SAVE.at && !b.dead && L.call(now)) aid[i] = { base: work[1 - i], used: 0, send: Math.random() < 0.8 ? now + 1 + Math.random() * 2 : 1e9, pull: null };
+        const rain = rains.find((s) => !s.done && s.who === i && now >= s.t);
+        if (rain && now - rain.t > G.STORM.late) rain.done = 1;
+        const call = rain && !rain.done && !b.dead && b.over <= 0 && L.call(now, true);
+        if (call) (rain.done = 1), b.storm(Math.round(rain.t * 1000) + i), storms++;
+        if (call || (!L.on && b.over > G.SAVE.at && !b.dead && L.call(now))) aid[i] = { base: work[1 - i], used: 0, send: Math.random() < 0.8 ? now + 1 + Math.random() * 2 : 1e9, pull: null };
         b.sos = L.on;
         if (!L.on) return;
         if (L.ph === 1 && now >= A().send) (A().used += power[1 - i]), (power[1 - i] = 0), (A().send = 1e9);
@@ -118,6 +131,6 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
     ph = coopJudge({ ...M, goal: S.goal }, best, (lim - n) / 60, bs.some((b) => b.dead));
   }
   Object.assign(BRAIN, keep);
-  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, fives, saved, missed, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
+  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, fives, saved, missed, storms, fused, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
 }
 export { loadFast };

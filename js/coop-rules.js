@@ -264,8 +264,22 @@ class HighFive {
  *   cool 한 번 부른 뒤 다시 부르기까지, sync 이 안에 함께 당기면 '딱 맞음', hold 부르는 동안 선을 넘은 시간이 여기서 멈춘다
  *   power 모아 둘 수 있는 힘, lift·best 구해 낼 때 들어 올리는 과일 [가장 큰 것, 몇 개까지]
  * 구해 줄 수 있는 횟수는 난이도마다 정해져 있어 끝없이 살아나지 않는다
+ *
+ * 씨앗 소나기: 잘 쌓는 짝은 판이 넘칠 일이 드물어 구조대를 못 보고 끝난다(컴퓨터 짝으로 재면 보통 난이도에서 한 판에 0.04번).
+ * 그래서 서로 돕기에서는 수박씨가 한 사람의 판에 쏟아지고 바로 구조를 부른다. 친구가 구하면 씨앗을 모두 걷어 간다.
+ * 소나기로 부른 구조는 정해진 횟수에서 빼지 않는다. 과일이 아니라 씨앗인 까닭: 과일은 공짜 재료가 되어 미션이 쉬워졌다(docs/BALANCE_REPORT.md)
+ *   at 경기 시간의 어디쯤에 오는지(한 사람에 한 번씩 번갈아), wide 앞뒤로 흔들리는 폭, n 쏟아지는 수, grow 딱 맞게 구했을 때 자라는 작은 과일
+ *   short 제한 시간이 이보다 짧으면 한 번만(초), late 구조를 부를 수 없어 이만큼 늦어지면 건너뛴다(초)
  */
 const SAVE = { at: 0.5, time: 10, pull: 4, need: 100, cool: 16, sync: 0.8, hold: 1.4, power: 60, lift: [3, 6], best: [4, 10], max: { easy: 3, normal: 2, hard: 2, expert: 1 } };
+const STORM = { at: [0.3, 0.6], wide: 0.06, n: 8, grow: 2, short: 100, late: 20 };
+/** 이번 판의 소나기 [{ who 0 방장(한 폰에서는 아래쪽) 1 친구, t 초 }]. 씨앗으로 정하므로 두 기기가 똑같이 안다 */
+function stormPlan(seed, time) {
+  const r = seededRandom((seed ^ 0x1f83d9ab) | 0),
+    first = r() < 0.5 ? 0 : 1,
+    at = time < STORM.short ? [(STORM.at[0] + STORM.at[1]) / 2] : STORM.at;
+  return at.map((a, i) => ({ who: first ^ (i & 1), t: +(time * (a + (r() * 2 - 1) * STORM.wide)).toFixed(1) }));
+}
 /** 판이 지금까지 합쳐서 낸 힘. 큰 과일일수록 크다. 늘기만 한다 */
 const workOf = (made) => made.reduce((a, n, l) => a + n * (l ? 9 + l * 3 : 0), 0);
 class Lifeline {
@@ -274,6 +288,7 @@ class Lifeline {
     this.max = max;
     this.k = o?.k | 0; // 몇 번째 구조인지
     this.used = o?.used | 0;
+    this.why = o?.why | 0; // 1이면 씨앗 소나기로 부른 것
     this.next = Number.isFinite(o?.next) ? o.next : 0; // 이때부터 다시 부를 수 있다
     this.ph = live ? o.ph : 0; // 0 평소, 1 밧줄 채우는 중, 2 함께 당기기, 3 구했음, 4 놓침
     this.at = live ? o.at : 0;
@@ -287,10 +302,10 @@ class Lifeline {
   get on() {
     return this.ph === 1 || this.ph === 2;
   }
-  /** 구조를 부른다. 이미 부르는 중이거나, 횟수를 다 썼거나, 아직 쉬는 중이면 false */
-  call(now) {
-    if (this.on || !this.left || now < this.next) return false;
-    Object.assign(this, { k: this.k + 1, used: this.used + 1, ph: 1, at: now, got: 0, hit: [null, null], won: null });
+  /** 구조를 부른다. 이미 부르는 중이거나, 횟수를 다 썼거나, 아직 쉬는 중이면 false. storm이면 횟수를 쓰지 않는다 */
+  call(now, storm = false) {
+    if (this.on || (!storm && !this.left) || now < this.next) return false;
+    Object.assign(this, { k: this.k + 1, used: this.used + !storm, why: +storm, ph: 1, at: now, got: 0, hit: [null, null], won: null });
     return true;
   }
   /** 구조자가 이번 구조에 보탠 힘의 합계. 늦게 온 작은 값은 무시한다. 다 차면 'pull' */
@@ -322,7 +337,7 @@ class Lifeline {
     return what;
   }
   save() {
-    return { k: this.k, used: this.used, next: this.next, ph: this.ph, at: this.at, got: this.got, hit: this.hit };
+    return { k: this.k, used: this.used, why: this.why, next: this.next, ph: this.ph, at: this.at, got: this.got, hit: this.hit };
   }
 }
 
@@ -462,15 +477,26 @@ Object.assign(Board.prototype, {
     if (best && this.fs.some((f, i) => f.l <= 9 && this.fs.some((q, j) => j > i && q.l === f.l))) this.pairUp(1);
     return n;
   },
-  /** 구조: 작은 과일부터 들어 올려 치우고 잠깐 숨 돌릴 틈을 준다. 들어 올린 과일들을 돌려준다 */
-  liftOff(best) {
-    const [top, n] = best ? SAVE.best : SAVE.lift,
+  /** 씨앗 소나기: 수박씨 n개가 차례로 떨어진다. 과일 순서의 난수(rand)는 건드리지 않는다 */
+  storm(seed, n = STORM.n) {
+    const r = seededRandom(seed | 0),
+      q = RADIUS[SEED] + 4;
+    for (let i = 0; i < n; i++) this.push(this.add(SEED, q + r() * (this.W - 2 * q), -20 - i * 40), 0, 160);
+    this.say('씨앗 소나기!');
+  },
+  /**
+   * 구조: 작은 과일부터 들어 올려 치우고 잠깐 숨 돌릴 틈을 준다. 들어 올린 과일들을 돌려준다
+   * 소나기일 때는 씨앗만 모두 걷어 간다(애써 키운 과일까지 가져가면 구해 준 것이 손해가 된다). 딱 맞으면 남은 작은 과일도 자란다
+   */
+  liftOff(best, storm = false) {
+    const [top, n] = storm ? [-1, 99] : best ? SAVE.best : SAVE.lift,
       up = this.fs.filter((f) => f.l <= top || f.l === SEED).sort((a, b) => a.l - b.l || a.y - b.y).slice(0, n);
     for (const f of up) {
       this.fx.push({ fly: 1, up: 1, l: f.l, x: f.x, y: f.y, r: f.r, t: 0, life: 1.1 });
       this.remove(f);
     }
     this.fs = this.fs.filter((f) => !f.gone);
+    if (storm && best) this.growSmallest(STORM.grow);
     this.over = best ? -2.5 : -1.5;
     this.sos = false;
     return up;

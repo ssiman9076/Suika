@@ -8,9 +8,9 @@ const R = (() => {
   const read = (f) => fs.readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'),
     ctx = vm.createContext({ Matter: createRequire(import.meta.url)('matter-js'), Math, JSON, console, setTimeout: () => 0, navigator: {}, matchMedia: () => ({ matches: true }), document: { getElementById: () => ({}) }, addEventListener() {} });
   vm.runInContext(['core', 'board', 'rules', 'coop-rules'].map(read).join('\n'), ctx);
-  return vm.runInContext('({ Board, RADIUS, SEED, SAVE, workOf, Lifeline, FUSIONS, FUSE_REST, FUSE_KEEP, FusionWatch, addFused, fusedOf, cleanGrow, claimStar })', ctx);
+  return vm.runInContext('({ Board, RADIUS, SEED, SAVE, STORM, stormPlan, workOf, Lifeline, FUSIONS, FUSE_REST, FUSE_KEEP, FusionWatch, addFused, fusedOf, cleanGrow, claimStar })', ctx);
 })();
-const { Board, RADIUS, SAVE, workOf, Lifeline, FUSIONS, FusionWatch, addFused, fusedOf, cleanGrow, claimStar } = R;
+const { Board, RADIUS, SEED, SAVE, STORM, stormPlan, workOf, Lifeline, FUSIONS, FusionWatch, addFused, fusedOf, cleanGrow, claimStar } = R;
 const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
 test('구조: 부르고, 밧줄을 채우고, 함께 당기면 구한다', () => {
@@ -49,6 +49,41 @@ test('구조: 시간이 지나면 놓치고, 쉬는 시간과 횟수를 지킨�
   L.tick(99);
   assert.equal(L.call(200), false, '횟수를 다 썼다');
   assert.equal(L.left, 0);
+});
+test('씨앗 소나기: 두 기기가 같은 때를 알고, 한 사람에 한 번씩 번갈아 온다', () => {
+  let first = 0;
+  for (let seed = 1; seed < 400; seed++) {
+    const p = stormPlan(seed * 7919, 207);
+    same(p, JSON.parse(JSON.stringify(stormPlan(seed * 7919, 207))));
+    assert.equal(p.length, 2);
+    assert.notEqual(p[0].who, p[1].who);
+    assert.ok(p[0].t > 207 * 0.23 && p[1].t < 207 * 0.67 && p[1].t - p[0].t > 30, JSON.stringify(p));
+    first += p[0].who;
+    assert.equal(stormPlan(seed, 69).length, 1, '짧은 경기에는 한 번');
+  }
+  assert.ok(first > 140 && first < 260, `먼저 맞는 사람이 고르게: ${first}`);
+});
+test('씨앗 소나기: 구조 횟수를 쓰지 않고, 구하면 씨앗만 모두 걷어 간다', () => {
+  const L = new Lifeline(0);
+  assert.equal(L.call(1), false, '횟수가 없으면 보통 구조는 못 부른다');
+  assert.ok(L.call(1, true));
+  assert.equal(L.used, 0);
+  assert.equal(new Lifeline(0, L.save()).why, 1, '다시 이어 해도 소나기로 부른 것을 안다');
+  L.help(1, 100, 2), L.press(0, 1, 3), L.press(1, 1, 3.2);
+  assert.equal(L.call(5, true), false, '쉬는 시간은 똑같이 지킨다');
+  const b = new Board(360, 520, 7, { solo: true, rule: 'coop', side: 'a', round: 1 }),
+    line = [b.cur, b.next];
+  for (const [l, x] of [[0, 40], [3, 100], [5, 200], [2, 300]]) Object.assign(b.add(l, x, 520 - RADIUS[l]), { age: 5, hit: true });
+  b.storm(12345);
+  const c = new Board(360, 520, 7, { solo: true, rule: 'coop', side: 'a', round: 1 });
+  same([b.cur, b.next, b.pick(), b.pick()], JSON.parse(JSON.stringify([...line, c.pick(), c.pick()])), '과일 순서는 그대로');
+  for (let i = 0; i < 200; i++) b.step(1 / 60);
+  assert.equal(b.fs.filter((f) => f.l === SEED).length, STORM.n, '모두 판 안에 떨어진다');
+  assert.ok(b.fs.every((f) => f.x > 0 && f.x < 360 && f.y > 0 && f.y < 520));
+  const n = b.fs.filter((f) => f.l !== SEED).length;
+  b.liftOff(false, true);
+  assert.equal(b.fs.filter((f) => f.l === SEED).length, 0);
+  assert.equal(b.fs.length, n, '키우던 과일은 그대로');
 });
 test('구조: 지난 번호의 도움과 당기기는 받지 않는다', () => {
   const L = new Lifeline(3);

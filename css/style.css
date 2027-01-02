@@ -1669,6 +1669,7 @@ body.quick #wait>*:not(#qkBox){display:none!important}
 
 /* ---------- 과일 구조대와 협동 합체 (js/rescue.js) ---------- */
 .sos{position:absolute;left:10px;right:10px;bottom:10px;z-index:6;display:flex;align-items:center;gap:8px;background:var(--card);border-radius:22px;padding:7px 8px;box-shadow:0 0 0 4px #ff6f61,0 10px 24px #0005;animation:sosin .34s cubic-bezier(.3,1.5,.5,1)}
+.sos{pointer-events:none}.sos button{pointer-events:auto}.sos button:disabled{pointer-events:none}.sos[data-up="1"]{bottom:auto;top:var(--y)}
 .sos[hidden],.sig[hidden],#coMade[hidden]{display:none}
 .sos.wait{box-shadow:0 0 0 4px #ffb03a,0 10px 24px #0005}.sos.pull,.sos.pulled{box-shadow:0 0 0 4px #2fae62,0 10px 24px #0005}
 .area .sos canvas,.area .sig canvas,.area .lift canvas,.area .fuse canvas,#game .fuse canvas{border:0;border-radius:0;box-shadow:none;background:none;max-width:none;max-height:none;margin:0}
@@ -1682,7 +1683,7 @@ body.quick #wait>*:not(#qkBox){display:none!important}
 .sos.pull button{min-width:112px;height:64px;font-size:22px;background:linear-gradient(#4fd07f,#1f9a50);box-shadow:0 5px 0 #11703a;animation:fivebeat .42s ease-in-out infinite alternate}
 .sig{position:absolute;left:8px;bottom:8px;z-index:4;display:flex;align-items:center;gap:6px;background:#fff6e0f2;color:#4a2a10;border-radius:999px;padding:3px 13px 3px 5px;box-shadow:0 0 0 3px #ff9d4a,0 6px 14px #0003;font:400 14.5px Jua,Pretendard,sans-serif;pointer-events:none;animation:sosin .3s cubic-bezier(.3,1.5,.5,1)}
 .sig.mine{box-shadow:0 0 0 3px #8fc7ff,0 6px 14px #0003}.area .sig canvas{width:32px;height:32px}
-#game.two:not(.wide) #a2 .sos{bottom:auto;top:10px;transform:rotate(180deg);animation:none}#game.two:not(.wide) #a2 .sig{bottom:auto;top:8px;left:auto;right:8px;transform:rotate(180deg);animation:none}
+#game.two:not(.wide) #a2 .sos{bottom:auto;top:10px;transform:rotate(180deg);animation:none}#game.two:not(.wide) #a2 .sos[data-up="1"]{top:auto;bottom:var(--y)}#game.two:not(.wide) #a2 .sig{bottom:auto;top:8px;left:auto;right:8px;transform:rotate(180deg);animation:none}
 @keyframes sosin{from{transform:translateY(30px) scale(.9);opacity:0}}
 .hb{position:relative}.hb .pw{position:absolute;left:10px;right:10px;top:-9px;height:5px;border-radius:5px;background:#0002;overflow:hidden;text-decoration:none}.hb .pw s{display:block;height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#ffb03a,#ff6f61);transition:width .3s}
 .lift{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}.lift.flip{transform:rotate(180deg)}

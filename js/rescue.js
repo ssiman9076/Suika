@@ -1,15 +1,17 @@
 /**
  * 과일 구조대와 협동 합체: 화면과 주고받기. 규칙은 js/coop-rules.js(Lifeline, FusionWatch)에 있다.
  * 구조의 판정은 위험해진 사람의 기기가, 협동 합체의 판정은 방장이 한다. 번호(k, n)가 늘기만 해서 다시 이어 하거나 늦게 와도 한 번만 처리된다
- *   상태에 싣는 것: sv 내가 부른 구조 [번호, 단계, 밧줄, 남은 초, 내가 당김, 친구가 당김, 결과], sh 내가 보탠 것 [번호, 합계, 당김]
+ *   상태에 싣는 것: sv 내가 부른 구조 [번호, 단계, 밧줄, 남은 초, 내가 당김, 친구가 당김, 결과, 소나기인지], sh 내가 보탠 것 [번호, 합계, 당김]
  *                  md 내가 만든 사과·복숭아·멜론·수박 수, dg 내 판의 위험도(0~100)
  */
 const DUO_FRUIT = [6, 7, 9, 10];
 const WORK_RATE = 1.3; // 합친 힘이 밧줄이 되는 비율
 /** 시작할 때 협동 상태에 붙인다 */
-function rescueState(kind, net, level) {
-  const mine = () => new Lifeline(SAVE.max[level] ?? 2);
+function rescueState(kind, net, set, seed) {
+  const mine = () => new Lifeline(SAVE.max[set.level] ?? 2);
   return {
+    storm: kind === 'help' ? stormPlan(seed, set.time) : [], // 씨앗 소나기가 올 때
+    stormed: 0, // 이미 온 소나기(번호마다 한 비트). 다시 이어 해도 두 번 오지 않는다
     life: kind === 'help' ? [mine(), net === 'online' ? null : mine()] : null, // 내 판, (이 기기에 있으면) 친구 판
     sos: null, // 온라인: 친구가 부른 구조
     aid: [null, null], // 내가(친구가) 보태는 중인 것 {k, base, used}
@@ -26,6 +28,24 @@ function rescueState(kind, net, level) {
   };
 }
 const friendIsNew = (p) => Array.isArray(p?.sv); // 옛 버전 친구는 구조를 모른다
+/** 올 때가 된 씨앗 소나기를 내린다. 친구가 구해 줄 수 있을 때만 온다 */
+function tickStorm(canHelp) {
+  const g = game,
+    c = g.co,
+    online = g.net === 'online';
+  c.storm.forEach((s, j) => {
+    const i = !online ? s.who : s.who === c.my ? 0 : -1, // 온라인에서는 자기 판만 굴린다
+      L = c.life[i],
+      b = i ? g.op : g.me;
+    if (i < 0 || c.stormed & (1 << j) || g.t < s.t || !b || b.dead) return;
+    if (g.t - s.t > STORM.late) return void (c.stormed |= 1 << j);
+    if (!canHelp || b.over > 0 || !L.call(g.t, true)) return;
+    c.stormed |= 1 << j;
+    b.storm(Math.round(s.t * 1000) + j);
+    if (!online) joinRescue(1 - i, L.k);
+    if (!i || g.two) sfx('attack', { rate: 0.7 }), buzz([20, 40, 20, 40, 20]);
+  });
+}
 /** i번 판(0 내 판, 1 친구 판)을 도와줄 사람이 지금 보탠 힘의 합계 */
 function aidSum(i, k) {
   const g = game,
@@ -51,14 +71,15 @@ function tickRescue() {
   });
   // 온라인: 친구가 부른 구조와 친구가 보탠 힘
   if (online && p?.g === match.round && friendIsNew(p)) {
-    const [k, ph, got, left, v, h, won] = p.sv.map((x) => +x || 0),
+    const [k, ph, got, left, v, h, won, why] = p.sv.map((x) => +x || 0),
       o = c.sos;
-    c.sos = { k, ph, got, left, hit: [v, h], won };
+    c.sos = { k, ph, got, left, hit: [v, h], won, why };
     if (ph === 1 && !(o?.k === k && o.ph >= 1)) joinRescue(0, k);
     if (ph === 2 && o && o.k === k && o.ph === 1) pullNow();
     if (o?.k === k && (o.ph === 1 || o.ph === 2) && ph === 3) rescued(1, won > 1 ? 'best' : 'win');
     if (o?.k === k && o.ph === 1 && ph === 4) g.me.label(g.me.W / 2, g.me.line + 60, '조금 늦었어요. 다음엔 꼭!');
   }
+  tickStorm(!online || (friendIsNew(p) && !match.gone));
   c.life.forEach((L, i) => {
     const b = i ? g.op : g.me;
     if (!L || !b) return;
@@ -141,7 +162,7 @@ function rescued(i, won) {
     c = g.co,
     best = won === 'best',
     b = i ? g.op : g.me;
-  if (b) b.liftOff(best);
+  if (b) b.liftOff(best, !!c.life[i].why);
   i ? c.saves++ : c.saved++;
   rescueScene(i, best);
   react(0, 1, 1500);
@@ -260,7 +281,7 @@ function rescueWire(st) {
     c = g.co;
   if (c.life) {
     const L = c.life[0];
-    st.sv = [L.k, L.ph, Math.round(L.got), +Math.max(0, L.ph === 1 ? SAVE.time - (g.t - L.at) : L.ph === 2 ? SAVE.pull - (g.t - L.at) : 0).toFixed(1), +(L.hit[0] !== null), +(L.hit[1] !== null), L.won === 'best' ? 2 : L.won ? 1 : 0];
+    st.sv = [L.k, L.ph, Math.round(L.got), +Math.max(0, L.ph === 1 ? SAVE.time - (g.t - L.at) : L.ph === 2 ? SAVE.pull - (g.t - L.at) : 0).toFixed(1), +(L.hit[0] !== null), +(L.hit[1] !== null), L.won === 'best' ? 2 : L.won ? 1 : 0, L.why];
     st.sh = aidWire();
     st.md = DUO_FRUIT.map((l) => g.me.made[l]);
     st.dg = Math.round(dangerOf(g.me) * 100);
@@ -282,10 +303,11 @@ function rescueRead(p) {
   if (Array.isArray(fu) && fu[0] > c.fuN && FUSIONS[fu[1]]) fused(FUSIONS[fu[1]].id, +fu[0]);
   c.duoSig = Array.isArray(sg) && FUSIONS[sg[0]] ? { id: FUSIONS[sg[0]].id, who: +sg[1], left: +sg[2] || 0 } : null;
 }
-const rescueSave = (c) => ({ life: c.life?.[0].save() || null, aid: c.aid[0], power: c.power[0], saves: c.saves, saved: c.saved, fz: c.fz?.save() || null, fuN: c.fuN, fused: c.fused, sos: c.sos });
+const rescueSave = (c) => ({ life: c.life?.[0].save() || null, stormed: c.stormed, aid: c.aid[0], power: c.power[0], saves: c.saves, saved: c.saved, fz: c.fz?.save() || null, fuN: c.fuN, fused: c.fused, sos: c.sos });
 function rescueLoad(c, d) {
   if (!d) return;
   if (c.life && d.life) c.life[0] = new Lifeline(c.life[0].max, d.life);
+  c.stormed = d.stormed | 0;
   c.aid[0] = d.aid || null;
   c.power[0] = Math.max(0, Math.min(SAVE.power, +d.power || 0));
   Object.assign(c, { saves: d.saves | 0, saved: d.saved | 0, fuN: d.fuN | 0, fused: Array.isArray(d.fused) ? d.fused : [], sos: d.sos || null });
@@ -298,10 +320,10 @@ function rescueLoad(c, d) {
 function rescueView(who) {
   const g = game,
     c = g.co,
-    of = (L) => L?.on && { k: L.k, ph: L.ph, got: L.got, left: (L.ph === 1 ? SAVE.time : SAVE.pull) - (g.t - L.at), hit: L.hit.map((h) => h !== null) },
+    of = (L) => L?.on && { k: L.k, why: L.why, ph: L.ph, got: L.got, left: (L.ph === 1 ? SAVE.time : SAVE.pull) - (g.t - L.at), hit: L.hit.map((h) => h !== null) },
     mine = of(c.life[who]),
     S = c.sos,
-    his = g.op ? of(c.life[1 - who]) : !who && S && (S.ph === 1 || S.ph === 2) ? { k: S.k, ph: S.ph, got: S.got, left: S.left, hit: [!!S.hit[0], !!(S.hit[1] || (c.aid[0]?.k === S.k && c.aid[0].hit))] } : null;
+    his = g.op ? of(c.life[1 - who]) : !who && S && (S.ph === 1 || S.ph === 2) ? { k: S.k, why: S.why, ph: S.ph, got: S.got, left: S.left, hit: [!!S.hit[0], !!(S.hit[1] || (c.aid[0]?.k === S.k && c.aid[0].hit))] } : null;
   if (mine?.ph === 2 && !mine.hit[0]) return { kind: 'pull', ...mine };
   if (his?.ph === 2 && !his.hit[1]) return { kind: 'pull', ...his };
   if (his?.ph === 1) return { kind: 'help', ...his };
@@ -340,6 +362,15 @@ function drawRescue() {
   for (const who of [0, 1]) {
     const e = sosBox[who],
       v = c.life && !g.done && g.live && (!who || g.two) ? rescueView(who) : null;
+    if (v && e.hidden) {
+      // 과일이 쌓인 아래쪽을 가리지 않게, 위가 비어 있으면 선 바로 아래에 띄운다. 떠 있는 동안에는 자리를 바꾸지 않는다
+      const B = who ? g.op : g.me,
+        r = $('c' + (who + 1)).getBoundingClientRect(),
+        q = $('a' + (who + 1)).getBoundingClientRect(),
+        edge = who && !isLandscape() ? q.bottom - r.bottom : r.top - q.top; // 마주 앉은 친구의 판은 거꾸로다
+      e.style.setProperty('--y', Math.round(edge + (r.height * (B.line + 9)) / B.H) + 'px');
+      e.dataset.up = +(Math.min(B.H, ...B.fs.filter((f) => f.l < SEED && f.age > 0.8).map((f) => f.y - f.r)) > B.line + 120);
+    }
     e.hidden = !v;
     if (v) {
       const friend = g.net === 'ai' ? '컴퓨터 친구' : g.names[1 - who],
@@ -349,7 +380,7 @@ function drawRescue() {
         e.dataset.k = k;
         e.className = 'sos ' + v.kind;
         drawChar(e.querySelector('canvas'), series.chars[v.kind === 'wait' ? who : 1 - who], v.kind === 'help' ? 8 : v.kind === 'wait' ? 3 : 1);
-        e.querySelector('b').textContent = { help: `${friend}${/친구$/.test(friend) ? '가' : '님이'} 위험해요!`, wait: '구조 요청을 보냈어요', pull: '지금 같이 당겨요!', pulled: '친구를 기다려요' }[v.kind];
+        e.querySelector('b').textContent = { help: v.why ? `${friend}${/친구$/.test(friend) ? '' : '님'} 판에 씨앗이 쏟아져요!` : `${friend}${/친구$/.test(friend) ? '가' : '님이'} 위험해요!`, wait: v.why ? '씨앗 소나기! 친구를 불렀어요' : '구조 요청을 보냈어요', pull: '지금 같이 당겨요!', pulled: '친구를 기다려요' }[v.kind];
         btn.hidden = v.kind === 'wait' || v.kind === 'pulled';
       }
       e.querySelector('s').style.width = (v.ph === 2 ? 100 : v.got) + '%';

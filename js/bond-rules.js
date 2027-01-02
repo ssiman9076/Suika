@@ -57,7 +57,7 @@ function rivalTitle(r, x, co = {}) {
     n = w + l + d,
     rate = w / Math.max(1, w + l);
   if (n < 3) return (co.c | 0) >= 3 || (co.s | 0) + (co.g | 0) >= 3 ? '든든한 한 팀' : '알아 가는 사이';
-  if ((co.s | 0) + (co.g | 0) >= 20) return '서로의 구조대';
+  if ((co.s | 0) + (co.g | 0) >= 40) return '서로의 구조대';
   if (s.cb >= 150 && n < 40) return '역전 드라마 콤비';
   if (n >= 50) return '백전노장 맞수';
   if (n >= 10 && Math.abs(rate - 0.5) <= 0.1) return '영원한 맞수';
@@ -80,7 +80,7 @@ const BOND = [
 /** 함께 쌓은 정. 이긴 수로는 오르지 않는다: 같이 논 시간, 협동, 서로 구한 수, 하이파이브, 함께 만든 특별한 과일 */
 const bondXp = (r, co = {}, fused = 0) => {
   const n = (v) => Math.max(0, v | 0);
-  return (n(r[0]) + n(r[1]) + n(r[2])) * 8 + n(co.p) * 4 + Math.floor(n(co.t) / 60) + n(co.c) * 25 + (n(co.s) + n(co.g)) * 12 + n(co.h) * 2 + n(fused) * 15;
+  return (n(r[0]) + n(r[1]) + n(r[2])) * 8 + n(co.p) * 4 + Math.floor(n(co.t) / 60) + n(co.c) * 25 + (n(co.s) + n(co.g)) * 6 + n(co.h) * 2 + n(fused) * 15;
 };
 function bondOf(xp) {
   let i = 0;

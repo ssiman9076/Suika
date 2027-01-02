@@ -82,7 +82,7 @@ function startCoop(kind, net, o = {}) {
       five: net !== 'online' || match.host ? new HighFive() : null, // 합동 찬스의 판정은 방장만
       fv: { k: 0, ph: 0, hit: [0, 0], left: 0, fill: 0 }, fives: 0, hand: 0, sum: 0, // 화면에 보이는 합동 찬스
       tip: null, tipIn: null, // 내가 가리킨 자리, 친구가 가리켜 준 자리
-      ...rescueState(kind, net, S.level), // 과일 구조대와 협동 합체(js/rescue.js)
+      ...rescueState(kind, net, S, seed), // 과일 구조대와 협동 합체(js/rescue.js)
     },
   };
   for (const b of [me, op]) {
