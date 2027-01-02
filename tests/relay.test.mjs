@@ -111,3 +111,12 @@ test('끝내면 예약한 것도 나가지 않는다', () => {
   k.pass(1000);
   assert.deepEqual(k.sent.map((x) => x[2]), ['a']);
 });
+test('판 모양은 차례를 기다렸다가 보내는 순간에 만든다(묵은 시각과 판을 보내지 않는다)', () => {
+  const k = make();
+  let n = 0;
+  k.r.publish('t', () => new TextEncoder().encode('a' + ++n), false);
+  for (let i = 0; i < 5; i++) k.r.publish('t', () => new TextEncoder().encode('a' + ++n), false);
+  assert.equal(n, 1); // 기다리는 동안은 만들지 않는다
+  k.pass(1000);
+  assert.deepEqual([k.sent.map((m) => m[2]), n], [['a1', 'a2'], 2]);
+});

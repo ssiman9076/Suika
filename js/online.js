@@ -259,11 +259,18 @@ const peerLink = {
       get connected() {
         return ms.some((x) => x.connected);
       },
+      /** o는 보낼 것이나 그것을 만드는 함수. 우리 서버는 차례를 기다렸다 보내므로, 그때 새로 만들어야 시각과 판이 묵지 않는다 */
       publish(t, o, c) {
-        const p = seal.lock({ id: me, n: ++seq, ...o }),
+        const soon = typeof o !== 'function',
+          lock = () => seal.lock({ id: me, n: ++seq, ...(soon ? o : o()) });
+        // 급한 말(나가기, 쪽지)은 기다리던 소식보다 뒤의 번호를 가져야 한다
+        if (soon) for (const x of ms) x.settle?.(t);
+        const p = lock(),
           // 우리 서버는 한도가 있어 꼭 필요할 때만: 공개 중계가 하나도 안 되거나, 상대의 소식이 공개 중계로 5초 넘게 안 올 때
           need = !ms.some((x) => !x.own && x.connected) || !c || Date.now() - (c.pub || 0) > 5000;
-        for (const x of ms) if (x.connected && (!x.own || need)) x.own ? x.publish(t, p, !o.d || !!o.d.note) : x.publish(t, p);
+        for (const x of ms) if (x.connected && (!x.own || need)) x.own ? x.publish(t, soon ? p : lock, soon) : x.publish(t, p);
+        // 중계 도구(mqtt)는 모아 두었다가 다음 타이머에 보낸다. 가려진 탭에서는 그 타이머가 1초에 한 번이라 모두 1초씩 늦었다
+        this.flush();
       },
     });
     const link = (id) => {
@@ -283,7 +290,7 @@ const peerLink = {
           put() {
             this.dirty = false;
             this.at = Date.now();
-            m.publish(to, { d: peerLink.wireState() }, this);
+            m.publish(to, () => ({ d: peerLink.wireState() }), this);
           },
           note(msg) {
             m.publish(to, { d: { note: msg } }, this);

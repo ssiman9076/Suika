@@ -14,8 +14,6 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm test
-        env:
-          DBTEST_MODULES: ${{ github.workspace }}/node_modules
   # 진짜 크롬 여러 개로 게임을 켜고, 놀고, 온라인으로 겨루는 시험
   browser:
     name: 크롬 (${{ matrix.set }})
@@ -26,7 +24,7 @@ jobs:
       matrix:
         set:
           - boot upgrade swap keep rescue install
-          - relay quick league net login friends
+          - relay quick league net login friends results
           - ui sizes axe
           - pang party lab solo
           - coop five soak
@@ -47,7 +45,6 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
           SHOTS: /tmp/shots/
-          DBTEST_MODULES: ${{ github.workspace }}/node_modules
         run: |
           bad=""
           for t in ${{ matrix.set }}; do

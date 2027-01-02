@@ -7,7 +7,7 @@
   "scripts": {
     "test": "node --test \"tests/*.test.mjs\" \"tests/account/*.test.mjs\"",
     "start": "npx --yes serve .",
-    "qa": "for t in boot upgrade swap keep rescue install relay quick league net login friends ui sizes axe pang party lab coop five resume soak dare fest pals omok extra v20 qa; do python3 tests/e2e/$t.py || exit 1; done",
+    "qa": "for t in boot upgrade swap keep rescue install relay quick league net login friends ui sizes axe pang party lab coop five resume soak dare fest pals omok extra results solo away v20 qa; do python3 tests/e2e/$t.py || exit 1; done",
     "stamp": "node tools/stamp.mjs"
   },
   "devDependencies": {

@@ -86,7 +86,7 @@ class OwnRelay {
         this.timers.set(t, setTimeout(() => {
           const b = this.held.get(t);
           this.drop(t);
-          if (b && this.connected) this.put(t, b);
+          if (b && this.connected) this.put(t, b); // 만드는 함수면 보내는 지금 만든다
         }, wait));
       return;
     }
@@ -95,12 +95,19 @@ class OwnRelay {
     if (soon && old) this.put(t, old);
     this.put(t, bytes);
   }
+  /** 기다리던 것이 있으면 지금 내보낸다 */
+  settle(t) {
+    const b = this.held.get(t);
+    this.drop(t);
+    if (b && this.connected) this.put(t, b);
+  }
   drop(t) {
     clearTimeout(this.timers.get(t));
     this.timers.delete(t);
     this.held.delete(t);
   }
   put(t, bytes) {
+    if (typeof bytes === 'function') bytes = bytes();
     let s = '';
     for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
     this.sentAt.set(t, Date.now());

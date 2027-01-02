@@ -93,5 +93,9 @@ with Env() as E:
         try:A.wait_for_function("match.guests.length>0",timeout=25000)
         except Exception:pass
         g=A.evaluate("match.guests.length?{st:peerLink.status(match.guests[0]),ways:(peerLink.ways?.()||[]).map(w=>w.own?'own':'mqtt').join()}:null");ck('?net='+net,bool(g) and(g['st']=='direct' if net=='direct' else g['st']=='relay' and g['ways']==net),g);A.context.close();B.context.close()
+    # 상대의 화면이 가려져 있으면 타이머가 1초에 한 번만 돈다(한 브라우저의 탭 두 개, 다른 앱을 보는 중). 그래도 소식은 바로 나가고 지연도 제대로 잰다
+    SLOW="{const st=window.setTimeout,si=window.setInterval;const g=(ms)=>Math.max(+ms||0,1000-performance.now()%1000);window.setTimeout=(f,ms,...a)=>st(f,g(ms),...a);window.setInterval=(f,ms,...a)=>si(f,Math.max(1000,+ms||0),...a)}"
+    for net in('mqtt','own'):
+        A=E.page(h=797,init=OWN);B=E.page(h=797,init=OWN+SLOW);A.goto(U+'?net='+net);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);B.goto(U+'?net='+net+'&room='+A.evaluate("peerLink.code"));A.wait_for_function("match.guests.length>0",timeout=40000);A.wait_for_function("(peerLink.samples.get(match.guests[0])||[]).length>=8",timeout=40000);r=A.evaluate("[...peerLink.samples.get(match.guests[0])].sort((a,b)=>a-b)");ck(f'가려진 탭과 이어져도 지연을 제대로 잼({net})',r[len(r)//2]<150,f'중앙 {r[len(r)//2]}ms, 최대 {r[-1]}ms, 표본 {len(r)}');A.context.close();B.context.close()
     ck('자바스크립트 오류 없음',not [e for e in E.errs if 'WebSocket' not in e],E.errs[:3])
 print('실패',bad);sys.exit(bad>0)
