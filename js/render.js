@@ -651,6 +651,7 @@ function drawBoard(c, b, name) {
     k = c.width / b.W;
   g.setTransform(k, 0, 0, k, 0, 0);
   g.imageSmoothingQuality = 'low'; // 그림을 모두 화면 크기에 맞춰 두었으므로 비싼 보간이 필요 없다
+  g.clearRect(0, b.H - 2, b.W, 4); // 크기에 따라 맨 아랫줄은 배경이 다 덮지 못한다. 지우지 않으면 그림자가 쌓여 검은 줄이 된다
   g.drawImage(backdrop(b.W, b.H, b.demo, b.isLab ? 'lab' : ''), 0, 0, b.W, b.H);
   if (b.env?.on) drawEnvBack(g, b);
   else if (!b.isLab) drawClouds(g, b), drawWeather(g, b);

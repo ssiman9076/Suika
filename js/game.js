@@ -1185,7 +1185,7 @@ function drawNetStatus() {
       setText('nbD', [n.text, ok && (n.via === 'relay' ? '중계 서버를 거쳐 연결했어요' : '두 기기가 바로 연결됐어요')].filter(Boolean).join('. '));
     }
   }
-  const lost = !game.done && (offline || match.gone),
+  const lost = !game.done && (offline || lostNow()),
     soon = !lost && !game.done && game.live && game.holdTo > Date.now();
   msg.hidden = !lost && !soon;
   if (soon) {

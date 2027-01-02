@@ -1,6 +1,6 @@
 # 빠른 대전: 모르는 사람과 바로 이어지고, 이름과 인터넷 주소가 보이지 않는지
 import sys,time
-from harness import Env
+from harness import Env,late_libs
 import pang
 from pang import ck,shot
 U='http://localhost:8123/'
@@ -28,7 +28,7 @@ with Env() as E:
         if s[0]==s[1][::-1]:break
     ck('점수가 서로 맞음',s[0]==s[1][::-1] and sum(s[0])>0,s);ck('광장에서는 나감',[P.evaluate("QUICK.state.st") for P in(A,B)]==['play']*2);shot(A,'qk-play')
     # 경기가 끝나면 다른 상대 찾기. 별명은 전적에 남지 않는다
-    A.evaluate("series.wins=[1,0];0");B.evaluate("series.wins=[0,1];0");B.evaluate("game.me.dead=true;0");[P.wait_for_selector('#end',state='visible',timeout=20000) for P in(A,B)];A.wait_for_timeout(700);shot(A,'qk-end');ck('결과: 다른 상대 찾기, 친구 신청 없음',A.inner_text('#toRoom')=='다른 상대 찾기' and not A.is_visible('#eFr'),A.inner_text('#toRoom'));ck('전적에 별명이 남지 않음',A.evaluate("Object.keys(store.get('suika-rec',{})).length")==0);ck('돌아가기 기록도 없음',A.evaluate("localStorage.getItem('fp-room:h')===null&&!lastRoom()"))
+    A.evaluate("series.wins=[1,0];0");B.evaluate("series.wins=[0,1];0");B.evaluate("game.me.dead=true;0");[P.wait_for_selector('#end',state='visible',timeout=20000) for P in(A,B)];A.wait_for_timeout(700);shot(A,'qk-end');ck('결과: 다른 상대 찾기, 친구 신청 없음',A.inner_text('#toRoom')=='다른 상대 찾기' and not A.is_visible('#eFr'),A.inner_text('#toRoom'));ck('전적에 별명이 남지 않음',A.evaluate("Object.keys(store.get('suika-rec',{})).length")==0);ck('돌아가기 기록도 없음',A.evaluate("localStorage.getItem('fp-room-h')===null&&!lastRoom()"))
     # 먼저 나가는 쪽은 방을 만들지 않은 사람(X), 남는 쪽은 방을 만든 사람(Y)
     X,Y,yn=(A,B,'박실명') if B.evaluate("match.host") else (B,A,'김실명');NEXT="(()=>{const a=document.getElementById('again');return a.textContent==='다른 상대 찾기'&&!a.disabled&&document.getElementById('toRoom').hidden})()";noGift="document.querySelector('.gift')?.remove();0"
     X.evaluate(noGift);X.click('#toRoom');ck('바로 다시 찾음',until(X,"QUICK.state?.st==='seek'",5) and X.is_visible('#qkBox'));X.click('#qkX')
@@ -44,6 +44,10 @@ with Env() as E:
     # 오래 못 찾으면 컴퓨터와
     L.evaluate("QUICK.stop();QUICK.start();const s=QUICK.state;0");L.evaluate("Date.__n=Date.now;Date.now=()=>Date.__n()+21000;0");ck('20초가 지나면 컴퓨터와 겨루기를 권함',until(L,"!document.getElementById('qkMore').hidden",4));shot(L,'qk-late');L.click('#qkAi');L.wait_for_timeout(300);ck('누르면 찾기를 그만두고 컴퓨터 화면으로',L.evaluate("view==='level'&&!QUICK.on"))
     for P in(A,B,C):P.context.close()
+    # 홈 화면 아이콘의 바로 가기로 들어와 온라인 도구가 오기 전에 누른다
+    srv,S=late_libs(3);P=E.page(h=797,init=OWN);P.goto(S+'?go=online',wait_until='commit');P.wait_for_function('window.gameReady');P.wait_for_timeout(200);was=P.evaluate("typeof nacl");see=P.is_visible('#qk');ck('바로 가기로 들어와도 빠른 대전 단추가 보임',see and was=='undefined',was)
+    if see:P.click('#qk');P.wait_for_timeout(200);t=P.inner_text('#lState');ck('도구가 오기 전에 누르면 기다렸다가 찾음','준비' in t and until(P,"QUICK.state?.st==='seek'",12),t)
+    P.context.close();P=E.page(h=797,init=OWN);P.goto(S+'?go=online',wait_until='commit');P.wait_for_function('window.gameReady');P.wait_for_timeout(200);P.evaluate("startQuick();showScreen('home');0");P.wait_for_function("typeof nacl!='undefined'",timeout=15000);P.wait_for_timeout(900);ck('돌아간 뒤에는 저절로 찾지 않음',P.evaluate("view=='home'&&!QUICK.on"));P.context.close();srv.shutdown()
     # 서버가 없는 곳에서는 단추가 없다
     P=E.page(h=797);P.goto(U);P.wait_for_function('window.gameReady');P.click('#mOnline');P.wait_for_timeout(300);ck('서버가 없으면 단추도 없음',not P.is_visible('#qk'));P.context.close()
     bad=[e for e in E.errs if 'WebSocket' not in e];ck('자바스크립트 오류 없음',not bad,bad[:3])

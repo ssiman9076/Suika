@@ -2,18 +2,18 @@
  * 화면(index.html)은 늘 새것을 먼저 물어보고, 2초 안에 답이 없거나 서버가 오류로 답하면 받아 둔 것을 연다.
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
-const VERSION = 'suika-v30';
-const STAMP = 'f3f6b6dfc1';
+const VERSION = 'suika-v31';
+const STAMP = 'fd3f3de90c';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
-  'css/style.css?h=dfa6c7bcc8',
+  'css/style.css?h=dc43b71a21',
   'js/diag.js?h=dc3ca6f08c',
   'vendor/matter.min.js?h=bdf68e297d',
   'vendor/peerjs.min.js?h=ad5d8870d1',
   'vendor/mqtt.min.js?h=b088a7f904',
   'vendor/nacl.min.js?h=3ec535c004',
   'vendor/qrcode.js?h=79ec86f828',
-  'js/core.js?h=674a93be45',
+  'js/core.js?h=7da8143408',
   'js/fruits.js?h=cabf595125',
   'js/audio.js?h=264c584469',
   'js/board.js?h=80cec2c2c9',
@@ -21,14 +21,14 @@ const CODE = [
   'js/coop-rules.js?h=abdfb5ecf4',
   'js/fest-rules.js?h=d303a38026',
   'js/omok-rules.js?h=341a7eb3d3',
-  'js/render.js?h=a464f71108',
+  'js/render.js?h=5bcd53271d',
   'js/scene.js?h=af9b82850c',
   'js/records.js?h=4aafa094f4',
-  'js/session.js?h=17f106705c',
+  'js/session.js?h=9f095ad470',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=a2df3e0a15',
-  'js/online.js?h=3267542dbf',
-  'js/quick.js?h=49f182428d',
+  'js/online.js?h=5148908df2',
+  'js/quick.js?h=d6d0adae32',
   'js/net.js?h=31d26feb42',
   'js/battle.js?h=22981c7f9b',
   'js/show.js?h=4050d7abcc',
@@ -51,7 +51,7 @@ const CODE = [
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
   'js/settings.js?h=87e22f6d50',
-  'js/game.js?h=e9606014c6',
+  'js/game.js?h=d15da07463',
 ];
 const FILES = [
   'index.html',

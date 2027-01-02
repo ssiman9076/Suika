@@ -1332,7 +1332,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 .ps button,.flt button{min-height:44px}
 @media(prefers-reduced-motion:reduce){.cta:after{display:none}#hand path,.cta canvas{animation:none!important}}
 @media(max-height:740px){#sheet{padding-top:10px}#cer{height:78px}#cer .win{width:78px;height:78px}#cer .lose{width:52px;height:52px}#sheet>canvas{width:74px;height:74px}#sheet h2{font-size:27px}#sheet .sc{padding:6px 8px;margin-top:7px}#sheet .sc b{font-size:25px}.stats{margin:8px 0 4px}.stats div{padding:3px 2px 5px}.stats b{line-height:26px;font-size:18px}.stats canvas{width:26px;height:26px}#sheet .stack{padding:12px 0 13px}#sheet .stack .go{min-height:52px}#sheet .stack .alt{min-height:48px}}
-.invs{display:grid;grid-template-columns:1.5fr 1fr;gap:8px}.invs .alt{padding:0 4px}.invs #inv[hidden]+#qrB{display:none}
+.invs{display:flex;gap:8px}.invs .alt{padding:0 4px;flex:1}.invs #inv{flex:1.5}.invs #inv[hidden]+#qrB{display:none}
 
 /* 안쪽 화면: 뒤로 단추와 제목을 한 줄에 */
 .lob>.back{float:left;margin:0 12px 8px 0}

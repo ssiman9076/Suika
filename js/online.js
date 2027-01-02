@@ -22,6 +22,13 @@ const match = {
 };
 /** 연결 점검용: 주소 뒤에 ?net=own(우리 서버), ?net=mqtt(공개 중계), ?net=direct(직접)를 붙이면 그 길 하나만 쓴다 */
 const NET_ONLY = new URLSearchParams(location.search).get('net');
+/**
+ * 온라인 도구(vendor의 defer 파일)는 첫 화면을 늦추지 않으려고 나중에 받는다. 느린 인터넷에서는 그보다 먼저 누르거나
+ * 초대 링크로 먼저 들어올 수 있으므로, 여기서 도구를 기다렸다가 한다. 못 받은 파일이 있어도 차례는 온다(안내는 open이 한다)
+ */
+let libsIn = false;
+addEventListener('DOMContentLoaded', () => (libsIn = true), { once: true });
+const whenLibs = (f) => (libsIn ? f() : addEventListener('DOMContentLoaded', f, { once: true }));
 const peerLink = {
   peer: null,
   mine: {},
@@ -91,6 +98,7 @@ const peerLink = {
       cs = [...this.conns];
     clearTimeout(this.tm);
     clearTimeout(this.rt);
+    clearTimeout(this.ut);
     clearInterval(this.hb);
     clearTimeout(this.rd);
     clearTimeout(this.ro);
@@ -175,10 +183,10 @@ const peerLink = {
     this.P.delete(c.peer);
     this.lastQ.delete(c.peer); // 다시 연결되면 같은 번호의 상태가 다시 오므로 새로 센다
     this.fire();
-    if (!match.host && match.to === c.peer) this.redial();
+    if (!match.host && match.to === c.peer) this.redial(!!c.put);
   },
-  /** 친구 쪽: 방장과 연결이 끊기면 3초마다 다시 연결한다. 두 번 실패하면 중계도 같이 시도한다 */
-  redial() {
+  /** 친구 쪽: 방장과 연결이 끊기면 3초마다 다시 연결한다. 두 번 실패하면 중계도 같이 시도한다. relay: 중계로 하던 중이었으면 처음부터 같이 */
+  redial(relay) {
     if (this.redialing || !this.peer || !match.to) return;
     this.redialing = true;
     let n = 0;
@@ -188,10 +196,21 @@ const peerLink = {
         if ([...this.conns].some((c) => c.peer === match.to)) return (this.redialing = false);
         if (p.disconnected && !p.destroyed) p.reconnect();
         else if (p.open) this.wire(p.connect(match.to, { reliable: true, serialization: 'json' }), p);
-        if (++n >= 2) this.knock?.();
+        if (++n >= 2 || relay) this.knock?.();
         this.rd = setTimeout(again, n < 12 ? 1500 : 3000);
       };
     this.rd = setTimeout(again, 400);
+  },
+  /** 친구 쪽: 중계로 이어져 있으면 기기끼리 바로 잇는 것도 몇 번 더 해 본다. 되면 wire가 그쪽으로 바꾼다. 지연이 훨씬 짧다 */
+  upgrade(n = 0) {
+    clearTimeout(this.ut);
+    if (match.host || match.quick || NET_ONLY || n > 3) return;
+    this.ut = setTimeout(() => {
+      const p = this.peer;
+      if (!p || !match.to || this.status(match.to) !== 'relay') return; // 이미 바로 이어졌거나, 끊겨서 redial이 하는 중
+      if (p.open) this.wire(p.connect(match.to, { reliable: true, serialization: 'json' }), p);
+      this.upgrade(n + 1);
+    }, [5000, 12000, 30000, 60000][n]);
   },
   /** 상태: 'direct' 직접 연결, 'relay' 중계, 'lost' 끊김 */
   status(id) {
@@ -200,14 +219,14 @@ const peerLink = {
   },
   // 중계: 방장은 방 주소를, 친구는 자기 주소를 구독한다
   relay(code, host, up) {
-    if (typeof mqtt === 'undefined' || typeof nacl === 'undefined' || NET_ONLY === 'direct') return;
+    if (typeof nacl === 'undefined' || NET_ONLY === 'direct') return;
     const seal = roomSeal(code),
       base = 'fruits-pang/v2/' + seal.room + '/',
       inbox = base + (host ? 'h' : this.id),
       beacon = base + 'b', // 방장끼리만 듣는 자리: 한 방에 방장이 둘이면 세대가 낮은 쪽이 내려간다
       me = this.id;
     const ms = (
-        NET_ONLY === 'own'
+        NET_ONLY === 'own' || typeof mqtt === 'undefined'
           ? []
           : window.RELAY_URL
           ? [window.RELAY_URL]
@@ -312,6 +331,7 @@ const peerLink = {
           c.n = o.n;
           this.conns.add(c);
           clearTimeout(this.tm);
+          if (!host) this.upgrade();
         }
         c.last = Date.now();
         if (!x.own) c.pub = c.last; // 공개 중계로 들은 때
@@ -334,13 +354,22 @@ const peerLink = {
           this.drop(c);
           continue;
         }
+        if (!live && [...this.conns].some((x) => x.peer === id)) continue; // 기기끼리 이어져 있는 동안은 중계로 보내지 않는다. 끊기면 바로 이 길로 잇는다
+        if (host && !live && Date.now() - c.last > 20000) {
+          links.delete(id); // 다시 오지 않은 사람에게 계속 보내지 않는다. 다시 오면 그쪽이 먼저 두드린다
+          continue;
+        }
         if (m.connected && ((live && c.dirty) || Date.now() - (c.at || 0) > 1500)) c.put();
       }
     }, 100);
-    this.knock = () => {
-      const h = 'subak-' + code;
-      if (this.mq === m) addOwn();
-      if (this.mq === m && ![...this.conns].some((c) => c.peer === h)) links.get(h) || link(h);
+    /** 중계로 방장을 두드린다. soon: 직접 연결을 조금 더 기다려 보는 동안이라 공개 중계로만 */
+    this.knock = (soon) => {
+      if (this.mq !== m) return;
+      const h = 'subak-' + code,
+        c = [...this.conns].find((x) => x.peer === h);
+      if (c && !c.put) return; // 기기끼리 이어졌다
+      if (!soon) addOwn();
+      if (!c) links.get(h) || link(h);
     };
   },
   open(id, ready, fail) {
@@ -354,8 +383,7 @@ const peerLink = {
         ready(p);
       }
     };
-    // 온라인 도구(vendor)는 첫 화면이 뜬 뒤에 준비된다. 초대 링크로 바로 들어온 때에는 잠깐 기다린다
-    if (typeof Peer === 'undefined' && document.readyState === 'loading') return addEventListener('DOMContentLoaded', () => this.id === me && this.open(id, ready, fail));
+    if (!libsIn) return whenLibs(() => this.id === me && this.open(id, ready, fail));
     if (typeof Peer === 'undefined')
       return fail('연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.');
     const p = (this.peer = new Peer(this.id, window.PEER_OPTIONS || {}));
@@ -411,7 +439,13 @@ const peerLink = {
   join(code) {
     this.tries = 0;
     this.want = code;
-    this.rt = setTimeout(() => this.knock?.(), match.quick ? 50 : tab.get('fp-via') === 'relay' ? 200 : 2500); // 직접 연결이 빨리 안 되면 중계도 같이 두드린다. 직접 연결이 되면 그쪽으로 바뀐다
+    // 직접 연결이 1초 안에 안 되면 공개 중계도 같이 두드리고, 조금 더 지나면 우리 서버도 연다. 직접 연결이 되면 그쪽으로 바뀐다. 도구가 아직 안 왔으면 온 다음에 한다
+    const at = match.quick ? 50 : tab.get('fp-via') === 'relay' ? 200 : 1000,
+      knock = (soon) => {
+        if (libsIn) this.knock?.(soon);
+        if (soon || !libsIn) this.rt = setTimeout(knock, libsIn ? 1500 : 300, soon && !libsIn);
+      };
+    this.rt = setTimeout(knock, at, at === 1000);
     const dial = (p) => {
       if (this.peer !== p || match.to) return;
       // 모르는 사람과는 기기끼리 바로 잇지 않는다. 서로의 인터넷 주소가 보이기 때문이다
@@ -714,9 +748,10 @@ async function keepAwake() {
 setInterval(keepAwake, 3000);
 setInterval(() => {
   // 방에 있는 동안은 기억을 새것으로 유지한다
+  // 지금 쓰고 있는 방이라는 표시이기도 하다: 같은 브라우저의 다른 탭이 이 표를 가져가지 않게 LEASE보다 자주 쓴다
   if (match.host && peerLink.code) rememberRoom(peerLink.code, true);
   else if (match.in && match.to) rememberRoom(match.to.slice(6), false);
-}, 15000);
+}, 3000);
 const hostRoom = (old, gen = 0, round = 0) => {
   wins = [0, 0];
   match.picked = false;
@@ -919,7 +954,9 @@ function waitDraw(msg) {
       ? `친구 ${friends}명이 들어왔어요`
       : '친구가 들어왔어요'
     : host
-      ? '친구를 기다리고 있어요'
+      ? peerLink.code
+        ? '친구를 기다리고 있어요'
+        : '방을 만들고 있어요'
       : '입장하고 있어요';
   if (ok && !host) $('wTitle').textContent = '방에 들어왔어요';
   $('inv').hidden = $('link').hidden = !host || friends >= PARTY_MAX - 1;

@@ -1,7 +1,7 @@
 # 느린 인터넷에서 온라인 대전: 지연 350~650ms, 동시 탈락, 공격 누락·중복. 실행: CHROME=... python3 tests/e2e/net.py
 import os,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from harness import Env,leave
+from harness import Env,leave,late_libs
 bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패',name,'|',d,flush=True)
@@ -33,5 +33,18 @@ with Env() as E:
             if B.inner_text('#wRdy')=='준비 완료':B.click('#wRdy')
             A.wait_for_selector('#wGo:enabled',timeout=9000);A.click('#wGo')
     mir=all(eval(a)==eval(b)[::-1] for _,(a,b) in res);ck('동시·시간차 탈락에도 양쪽 판정이 같음',mir,res)
+    for P in(A,B):P.context.close()
+    # 처음 여는 느린 인터넷: 온라인 도구가 4초 늦게 와도 초대 링크와 방 만들기가 된다. 기기끼리 직접 이어지지 않는 친구는 중계로 들어온다
+    srv,S=late_libs(4);A=E.page(h=797,block_rtc=True);A.goto('http://localhost:8123/');A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000)
+    B=E.page(h=797,block_rtc=True);B.goto(S+'?room='+A.evaluate("peerLink.code"),wait_until='commit');B.wait_for_function("window.gameReady",timeout=20000);was=B.evaluate("typeof Peer")
+    try:A.wait_for_function("match.guests.length>0",timeout=20000);B.wait_for_function("match.in",timeout=9000);ok=True
+    except Exception:ok=False
+    ck('도구가 늦게 와도 초대 링크로 들어옴(중계)',ok and was=='undefined',[was,ok,B.inner_text('#wSub')]);B.context.close();A.context.close()
+    C=E.page(h=797);C.goto(S,wait_until='commit');C.wait_for_function("window.gameReady",timeout=20000);C.click('#mOnline');C.click('#mk');was=C.evaluate("[typeof Peer,view,$('wTitle').textContent].join()")
+    try:C.wait_for_selector('#inv:enabled',timeout=15000);ok=True
+    except Exception:ok=False
+    ck('도구가 오기 전에 방 만들기를 눌러도 됨',ok and was=='undefined,wait,방을 만들고 있어요',[was,C.inner_text('#wTitle')])
+    # 눌러 놓고 도구가 오기 전에 돌아가면 나중에 저절로 방이 열리지 않는다
+    D=E.page(h=797);D.goto(S,wait_until='commit');D.wait_for_function("window.gameReady",timeout=20000);D.click('#mOnline');D.click('#mk');D.evaluate("leaveRoom();showScreen('home');0");D.wait_for_function("typeof nacl!='undefined'",timeout=15000);D.wait_for_timeout(1200);ck('돌아간 뒤에는 방이 열리지 않음',D.evaluate("view=='home'&&!peerLink.peer&&!peerLink.code"),D.evaluate("[view,!!peerLink.peer].join()"));srv.shutdown()
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

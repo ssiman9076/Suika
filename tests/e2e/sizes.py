@@ -29,5 +29,10 @@ with Env() as E:
         q.evaluate("startGame('local',{names:['나','친구'],rule:'classic',chars:[1,4]});game.me.score=340;game.op.score=120");q.wait_for_function('game&&game.live',timeout=20000);q.wait_for_timeout(400)
         out=q.evaluate("()=>{const r=%s,a=r('c1'),b=r('c2'),p=[];if(b.b>a.t)p.push('두 판이 겹침');if(b.t<0||r('t2').t<0)p.push('위 판이 화면 밖');if(r('t1').b>innerHeight-%d+1)p.push('아래 단추가 화면 밖');if(game.me.tugBar==null)p.push('밧줄 없음');return p}"%(BOX,sb));ck(f'{w}x{h}: 한 폰 대전',not out,out)
         q.context.close()
+    # 크기에 따라 배경이 맨 아랫줄을 다 덮지 못해, 과일 그림자가 쌓여 검은 줄이 되던 것
+    ROW="(()=>{const c=$('c1'),d=c.getContext('2d').getImageData(0,c.height-1,c.width,1).data;let m=0;for(let i=0;i<d.length;i+=4)m=Math.max(m,d[i+3]/255*(1-(d[i]*.3+d[i+1]*.6+d[i+2]*.1)/255));return +m.toFixed(2)})()";dark=[]
+    for w,h,s in((600,900,1),(390,797,3),(412,785,2.625),(768,1024,1)):
+        q=E.page(w=w,h=h,scale=s);q.goto('http://localhost:8123/');q.evaluate("startGame('solo',{names:['나','최고 기록'],seed:7});0");q.wait_for_function("game.live",timeout=20000);q.evaluate("for(const [l,x] of [[5,58],[3,122],[4,180],[3,236],[5,300]])game.me.add(l,x,500-RADIUS[l]);0");q.wait_for_timeout(1800);dark.append(q.evaluate(ROW));q.context.close()
+    ck('판 맨 아래에 검은 줄이 생기지 않음',max(dark)<.85,dark)
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 print('실패',bad);sys.exit(bad>0)

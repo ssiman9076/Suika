@@ -155,7 +155,15 @@ def early(E):
 @test
 def tabs(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
-    A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);B.reload();ok(B);A.reload();ok(A);ok(B);ck('같은 브라우저 탭 두 개: 둘 다 새로고침해도 역할과 이름이 섞이지 않음',A.evaluate("match.host") and not B.evaluate("match.host") and n==[P.evaluate('myNick()') for P in(A,B)] and n[0]!=n[1],n)
+    A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);B.reload();ok(B);A.reload();ok(A);ok(B);ck('같은 브라우저 탭 두 개: 둘 다 새로고침해도 역할과 이름이 섞이지 않음',A.evaluate("match.host") and not B.evaluate("match.host") and n==[P.evaluate('myNick()') for P in(A,B)] and n[0]!=n[1],n);B.close();A.context.close()
+    # 방을 만들어 둔 지 한참 뒤에 같은 브라우저의 다른 탭으로 들어온다: 표가 달라야 하고, 표가 같아지더라도(뒤에 가려져 오래 쉰 탭) 새로고침하면 그 판으로 돌아온다
+    for w in('따로','같음'):
+        A=E.page(h=844);A.goto(U);A.evaluate("hostRoom();0");A.wait_for_selector('#inv:enabled');A.wait_for_timeout(6500)
+        if w=='같음':A.evaluate("(()=>{const f=rememberRoom;const o=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='fp-room-h'){const r=JSON.parse(v);if(r)r.at-=60000;v=JSON.stringify(r)}return o.call(this,k,v)}})();0");A.wait_for_timeout(3500)
+        B=A.context.new_page();B.goto(U+'?room='+A.evaluate("peerLink.code"));B.wait_for_selector('#wRdy:visible',timeout=25000);one=A.evaluate("match.who")==B.evaluate("match.who");B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);A.wait_for_timeout(1200)
+        try:B.reload();ok(B,20);ok(A,20);A.reload();ok(A,20);ok(B,20);good=True
+        except Exception:good=False
+        ck(f'같은 브라우저 탭 두 개, 표가 {w}: 둘 다 새로고침해도 이어짐',good and one==(w=='같음') and A.evaluate("match.host&&match.guests.length==1") and not B.evaluate("match.host"),[one,good]+[P.evaluate("[view,match.host,match.guests.length,match.in].join()") for P in(A,B)]);A.context.close()
 @test
 def omok(E):
     L="(mini?.live&&!mini.done&&!match.gone&&!(mini.holdTo>Date.now()))";G="JSON.stringify(mini.log)"

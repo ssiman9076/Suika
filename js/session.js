@@ -12,6 +12,7 @@
  */
 const NETV = 25; // 방장 이어받기를 아는 버전이라는 표시
 const RESUME_HOLD = 2000, // 다시 이어질 때 '곧 시작해요'를 보여 주는 시간
+  BLINK = 600, // 이보다 짧게 끊긴 것은 길이 바뀐 것이다(직접 연결 ↔ 중계). 판을 멈추지 않는다
   TAKE_AFTER = 10000, // 방장이 이만큼 안 보이면 첫 번째 친구가 이어받는다
   TAKE_STEP = 7000, // 그 친구도 없으면 다음 친구가 이만큼 더 기다렸다가 이어받는다
   LEASE = 5000; // 다른 탭이 쓰고 있는 저장본인지 보는 시간
@@ -338,11 +339,12 @@ function resumeGuest(p, seats) {
   resumePlay({ ...b, seat: k });
   sendState({ rj: null });
 }
-/** 상대가 없는 동안과 돌아온 직후 3초는 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
+const lostNow = (now = Date.now()) => !!match.gone && now - match.gone > BLINK;
+/** 상대가 없는 동안과 돌아온 직후 잠깐은 게임을 멈춘다. 멈춘 만큼 게임 시계도 늦춘다 */
 function holdOnline(now) {
   const g = game;
   if (g.done || !g.live) return false;
-  let stop = !!match.gone;
+  let stop = lostNow(now);
   // 여럿이 할 때: 방장을 잃었거나, 방장이 바뀐 직후 모두 다시 붙을 때까지만 멈춘다. 한 친구만 끊겼으면 계속한다
   if (g.party && match.host) stop = match.regroup > now && Object.keys(match.lostAt).some((id) => !id.startsWith('gone-') && !g.left.has(id));
   if (stop) g.holdTo = now + RESUME_HOLD;
@@ -437,7 +439,7 @@ function welcomeBack(ps, myId) {
     const who = o.presence.who;
     if (o.sameTab || o.presence.m !== 'join' || o.presence.to !== myId || !who) continue;
     match.whos[o.peer] = who;
-    let k = seatOf(o.peer) >= 0 || !match.seats ? -1 : (match.marks || []).indexOf(ticketMark(who));
+    let k = seatOf(o.peer) >= 0 || !match.seats ? -1 : seatByTicket(who, myId);
     // 스스로 나갔거나 탈락한 사람이 담아 둔 판 없이 다시 오면 그 판에는 못 끼고 다음 판을 기다린다(나갔다 와서 판을 비우는 것을 막는다)
     if (k >= 0 && o.presence.rj !== 1 && isGone(match.seats[k]?.id)) k = -1;
     const old = k >= 0 ? match.seats[k]?.id : match.guests.find((id) => id !== o.peer && match.whos[id] === who);
@@ -464,6 +466,12 @@ function welcomeBack(ps, myId) {
     if (match.guest === o.peer) match.gone = 0;
     sendState({ guests: match.guests, seats: match.seats });
   }
+}
+/** 표의 지문으로 자리를 찾는다. 한 브라우저의 탭 두 개로 하면 표가 같을 수 있으므로, 방장 자신의 자리는 빼고 끊겨 있는 자리부터 고른다 */
+function seatByTicket(who, myId) {
+  const m = ticketMark(who),
+    at = match.seats.map((_, i) => i).filter((i) => match.marks?.[i] === m && match.seats[i].id !== myId);
+  return at.find((i) => match.lostAt[match.seats[i].id] || !findPeer(match.seats[i].id)) ?? at[0] ?? -1;
 }
 const isGone = (id) => (game?.party && !game.done && (game.left.has(id) || game.out.includes(id))) || (mini?.mode === 'online' && !mini.done && mini.left.has(id));
 /** 경기를 시작할 때 자리표와 표의 지문을 정한다(방장) */

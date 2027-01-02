@@ -54,6 +54,18 @@ class Env:
         for x in s.pr:x.terminate();x.wait()
         s.lk.close()
 
+def late_libs(wait,port=8124):
+    # 같은 게임을 다른 포트로 내보내되, 온라인 도구(vendor의 defer 파일)만 늦게 준다. 느린 인터넷에서 처음 연 것과 같다
+    import http.server,threading,functools
+    class H(http.server.SimpleHTTPRequestHandler):
+        def do_GET(s):
+            if '/vendor/' in s.path and 'matter' not in s.path:time.sleep(wait)
+            try:super().do_GET()
+            except (BrokenPipeError,ConnectionResetError):pass
+        def log_message(s,*a):pass
+    v=http.server.ThreadingHTTPServer(('127.0.0.1',port),functools.partial(H,directory=ROOT));v.daemon_threads=True
+    threading.Thread(target=v.serve_forever,daemon=True).start();return v,f'http://localhost:{port}/'
+
 def leave(p,b='#quit'):
     # 경기 중이면 '그만하기'를 한 번 더 누른다
     p.click(b);p.wait_for_timeout(60)

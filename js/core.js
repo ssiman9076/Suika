@@ -8,8 +8,8 @@ const $ = (i) => document.getElementById(i),
   RAIN = 13,
   LIMIT = Infinity; // 한 라운드 시간(초). Infinity면 시간제한 없음(과일이 선을 넘어야 끝남). 3판 2선승
 /** 앱 버전. BUILD는 sw.js의 VERSION, index.html의 fp-build와 늘 같아야 한다(tests/ui.test.mjs가 확인) */
-const APP_VERSION = '2.9.0',
-  BUILD = 'suika-v30';
+const APP_VERSION = '2.9.1',
+  BUILD = 'suika-v31';
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
 /**
  * 설정(이 기기에만 저장): shake 화면 흔들림, fx 강한 효과(번쩍임, 많은 파편), vib 진동 세기(0 끔, 1 약, 2 중, 3 강),

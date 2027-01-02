@@ -7,7 +7,7 @@
  * 짝 정하기: 찾는 사람은 1.2초마다 자기 번호와 열쇠를 알린다. 번호가 앞선 쪽이 방을 만들고, 상대의 열쇠로 잠근 방 코드를 보낸다
  */
 const QUICK_WAIT = 20; // 이만큼(초) 못 찾으면 컴퓨터와 겨루기를 권한다
-const quickOn = () => !!(window.OWN_RELAY || window.FP_SUPABASE)?.url && typeof OwnRelay === 'function' && typeof nacl !== 'undefined';
+const quickOn = () => !!(window.OWN_RELAY || window.FP_SUPABASE)?.url && typeof OwnRelay === 'function';
 const QUICK = (() => {
   const b64 = (u) => btoa(String.fromCharCode(...u)),
     un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
@@ -143,7 +143,14 @@ function drawSeek() {
   }
   $('qkB').classList.toggle('dim', !p);
 }
-const startQuick = () => withTutorial(() => (quickOn() ? QUICK.start() : ($('lState').textContent = '지금은 빠른 대전을 쓸 수 없어요. 방을 만들어 친구를 불러 주세요')));
+const startQuick = () =>
+  withTutorial(() => {
+    if (!libsIn) {
+      $('lState').textContent = '연결을 준비하고 있어요. 잠깐만 기다려 주세요';
+      return whenLibs(() => view === 'lobby' && startQuick());
+    }
+    quickOn() && typeof nacl !== 'undefined' ? QUICK.start() : ($('lState').textContent = '지금은 빠른 대전을 쓸 수 없어요. 방을 만들어 친구를 불러 주세요');
+  });
 $('qk').onclick = startQuick;
 $('qkX').onclick = () => leaveRoom();
 $('qkAi').onclick = () => {
