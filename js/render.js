@@ -424,7 +424,7 @@ function drawBoard(c, b, name) {
   g.clearRect(0, b.H - 2, b.W, 4); // 크기에 따라 맨 아랫줄은 배경이 다 덮지 못한다. 지우지 않으면 그림자가 쌓여 검은 줄이 된다
   g.drawImage(backdrop(b.W, b.H, b.demo, b.isLab ? 'lab' : ''), 0, 0, b.W, b.H);
   if (b.env?.on) drawEnvBack(g, b);
-  else if (!b.isLab) drawClouds(g, b), drawWeather(g, b);
+  else if (!b.isLab && !sceneOf(themeNow()).room) drawClouds(g, b), drawWeather(g, b);
   if (c.id === 'c1') setSceneMood(b.dead ? 'calm' : b.over > 0.3 ? 'danger' : b.fever > 0 ? 'fever' : 'calm');
   if (b.shake > 0 && OPT.shake && !reducedMotion.matches)
     g.translate((Math.sin(b.t * 70) * 4 * b.shake) / 0.3, 0);

@@ -212,7 +212,7 @@ const FALLBACK = {
   special: () => [0, 4, 7, 12].forEach((q, i) => setTimeout(() => popSound(q, 0.1), i * 60)),
 };
 /** 효과음 하나. rate로 음높이, vol로 크기. 같은 소리가 겹쳐도 시끄럽지 않게 제한한다 */
-function sfx(name, { rate = 1, vol = 1, vary = true } = {}) {
+function sfx(name, { rate = 1, vol = 1, vary = true, soft = 0 } = {}) {
   if (muted || !audioCtx || !mix) return;
   const b = buffers[name];
   if (!b) return void FALLBACK[name]?.();
@@ -222,8 +222,37 @@ function sfx(name, { rate = 1, vol = 1, vary = true } = {}) {
   src.buffer = b;
   src.playbackRate.value = rate * (vary ? 1 + (Math.random() - 0.5) * 0.05 : 1);
   g.gain.value = vol * (SFX_GAIN[name] ?? 1);
-  src.connect(g).connect(SPECIAL.has(name) ? mix.sp : mix.sfx);
+  const out = SPECIAL.has(name) ? mix.sp : mix.sfx;
+  if (soft) {
+    // 높은 소리를 깎아 폭신하게
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = soft;
+    src.connect(f).connect(g).connect(out);
+  } else src.connect(g).connect(out);
   src.start();
+}
+/*
+ * 과일마다 다른 부딪히는 소리. 크기에 따른 높이(rate)는 그대로 두고, 재질에 맞게 얹거나 깎는다
+ * k 높이 배율, soft 이보다 높은 소리를 깎음(Hz), add 함께 얹는 소리 [이름, 높이, 크기]
+ */
+const TIMBRE = [
+  { k: 1.1, add: ['pop', 1.5, 0.28] }, // 블루베리: 통통
+  { k: 1.15, add: ['stone', 1.9, 0.22] }, // 체리: 유리알처럼 또각
+  { k: 1, soft: 1500 }, // 딸기: 사각
+  { k: 1, soft: 2600 }, // 자두: 탱글
+  { k: 1.06, add: ['pop', 1, 0.22] }, // 귤: 통
+  { k: 0.94, soft: 900 }, // 감: 물컹
+  { k: 1, add: ['stone', 1.05, 0.26] }, // 사과: 단단
+  { k: 0.92, soft: 620 }, // 복숭아: 폭신
+  { k: 0.96, soft: 2200, add: ['stone', 0.8, 0.14] }, // 배: 묵직
+  { k: 0.9, soft: 1600, add: ['big', 1.5, 0.14] }, // 멜론: 텅
+  { k: 0.86, add: ['big', 1.1, 0.26] }, // 수박: 쿵
+];
+function hitSound(l, vol, rate) {
+  const t = TIMBRE[l] || { k: 1 };
+  sfx('thud', { vol, rate: rate * t.k, soft: t.soft });
+  if (t.add && vol > 0.42) sfx(t.add[0], { rate: t.add[1], vol: t.add[2] * vol });
 }
 /** 콤보 단계 소리: 3콤보부터 한 단계마다 음이 올라간다. 음악이 나오면 그 화음을 밟는다 */
 function comboSound(combo) {

@@ -409,8 +409,8 @@ function applySkin(k) {
   stonePics.clear();
 }
 /* ---------- 꾸미기: 계절 배경 ---------- */
-const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트', sunset: '노을', candy: '과자 나라', festa: '불꽃 축제' };
-const THEME_LV = { sunset: 3, candy: 8 }; // 레벨로 열리는 배경(grow.js의 ROAD)
+const THEMES = { auto: '계절 따라', orchard: '과수원', spring: '봄', summer: '여름', autumn: '가을', winter: '겨울', night: '밤', love: '하트', sunset: '노을', candy: '과자 나라', cloud: '구름 정원', space: '우주 정거장', labo: '과일 연구소', festa: '불꽃 축제' };
+const THEME_LV = { sunset: 3, cloud: 7, candy: 8, labo: 11, space: 14 }; // 레벨로 열리는 배경(grow.js의 ROAD)
 const themeOpen = (k) => (k === 'festa' ? !!prog.ach.fest8 : THEME_LV[k] ? levelNow().l >= THEME_LV[k] : k !== 'love' || !!prog.ach.s3000 || Object.keys(store.get('suika-rec', {})).length > 0); // 하트는 친구와 한 번이라도 대전하면 열린다
 let themeTry = null; // 꾸미기 화면의 작은 그림을 그리는 동안만
 const themeNow = () => {

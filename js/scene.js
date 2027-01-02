@@ -18,7 +18,12 @@ const SCENE = {
   candy: { sky: ['#b8e4ff', '#ffe0f2', '#fff6dc'], far: ['#f4c8e6', '#d8d4f8'], hill: ['#ffe2ef', '#d6f4e4', '#fff0c0'], grass: ['#ffd9ea', '#f2a8cc'], tree: ['#c8f4e4', '#8adcc4', '#ff9cc4'], fruit: ['#ff8fb8', '#ffd24c'], fall: 'heart', dots: ['#ffffff', '#ff9cc4', '#8ad8ff'] },
   love: { sky: ['#ffb9cf', '#ffdbe2', '#fff3e4'], far: ['#f6cbd9', '#fbdde0'], hill: ['#ffdfe2', '#ffcbd4', '#ffb6c6'], grass: ['#ffc2cf', '#ee8fa8'], tree: ['#ffd5df', '#ff9ab3', '#e86a8e'], fruit: ['#ffffff', '#ffd6de'], fall: 'heart', dots: ['#ffffff', '#ff8fae', '#fff0b8'] },
 };
+// 구름 정원: 언덕이 모두 뭉게구름이고 하늘에 무지개와 떠 있는 섬이 있다
+SCENE.cloud = { sky: ['#7fb9ff', '#cfe6ff', '#fff0f6'], far: ['#dbe4ff', '#eee6fb'], hill: ['#ffffff', '#f2f6ff', '#e6eeff'], grass: ['#ffffff', '#d3e0fb'], tree: ['#ffe9f2', '#ffb9d2', '#e58fb4'], fruit: ['#ffe59a', '#ffb43f'], fall: 'petal', dots: ['#ffc3d9', '#ffe08a', '#b9d4ff'], puffy: 1 };
 SCENE.night = { ...SCENE.orchard, night: 1, fall: 'firefly' };
+// 우주 과일 정거장과 과일 연구소: 들판이 아니라 저마다의 그림을 그린다(paintStation, paintLab)
+SCENE.space = { ...SCENE.orchard, night: 1, fall: 'firefly', room: 'space' };
+SCENE.labo = { ...SCENE.orchard, fall: 'pollen', room: 'lab' };
 SCENE.festa = { ...SCENE.orchard, night: 1, fall: 'firefly', festa: 1 }; // 이번 주 축제의 별로 열리는 밤 축제: 등불과 불꽃놀이
 const DARK_FALL = { pollen: 'firefly' },
   sceneOf = (th) => SCENE[th] || SCENE.orchard,
@@ -340,6 +345,124 @@ function paintHour(K, W, H, part) {
   g.globalCompositeOperation = 'source-over';
 }
 
+/** 능선을 따라 뭉게구름을 올린다. 뒤로 갈수록 작고 옅다 */
+function puffRow(K, fn, W, r, top = '#ffffff', shade = '#c6d6f6') {
+  const { g, disc, R } = K,
+    list = [];
+  for (let x = -r; x < W + r; x += r * (0.95 + R() * 0.35)) list.push([x, fn(x) + r * 0.25, r * (0.75 + R() * 0.5)]);
+  for (const [x, y, q] of list) disc(x + q * 0.1, y + q * 0.16, q, shade);
+  for (const [x, y, q] of list) disc(x, y, q * 0.97, top);
+  g.globalAlpha = 0.7;
+  for (const [x, y, q] of list) disc(x - q * 0.28, y - q * 0.3, q * 0.5, '#ffffff');
+  g.globalAlpha = 1;
+}
+/** 구름 정원의 하늘: 큰 무지개와 떠 있는 과일 섬 */
+function paintSkyGarden(K, W, H, hz, z) {
+  const { g, ball, disc, tree } = K;
+  ['#ff9aa8', '#ffc38a', '#ffeb9a', '#a9e6b4', '#a5cdff', '#cdb4ff'].forEach((c, i) => {
+    g.strokeStyle = c + '78';
+    g.lineWidth = W * 0.022;
+    g.beginPath();
+    g.arc(W * 0.56, hz + H * 0.1, W * (0.52 - i * 0.021), Math.PI, TAU);
+    g.stroke();
+  });
+  for (const [x, y, q] of [[0.14, 0.44, 0.9], [0.84, 0.36, 1.15]]) {
+    const X = W * x,
+      Y = H * y,
+      s = q * z;
+    g.fillStyle = K.grad(Y, Y + 44 * s, '#d9a273', '#8f6250');
+    g.beginPath();
+    g.moveTo(X - 42 * s, Y);
+    g.quadraticCurveTo(X - 26 * s, Y + 30 * s, X - 4 * s, Y + 46 * s);
+    g.quadraticCurveTo(X + 24 * s, Y + 28 * s, X + 42 * s, Y);
+    g.fill();
+    disc(X, Y, 44 * s, '#8fce7c', 10 * s);
+    disc(X - 5 * s, Y - 2 * s, 36 * s, '#b4e59a', 6.5 * s);
+    tree(X + 10 * s, Y - 2 * s, 0.62 * s);
+    ball(X - 20 * s, Y - 8 * s, 7 * s, '#ff9db4', '#e5486a');
+  }
+}
+/** 우주 과일 정거장. 멀리 성운과 과일 행성, 가운데 온실 돔, 앞에는 불이 켜진 바닥 */
+function paintStation(K, W, H) {
+  const { g, disc, halo, ball, grad, tree } = K,
+    u = Math.min(1.4, W / 390),
+    fy = H * 0.84;
+  g.fillStyle = grad(0, H, '#16123f', '#33297a', '#7a55b8');
+  g.fillRect(0, 0, W, H);
+  for (const [x, y, r, c] of [[0.16, 0.34, 0.5, '#8f5fd8'], [0.6, 0.2, 0.46, '#3f6fe0'], [0.92, 0.5, 0.5, '#e070b4'], [0.34, 0.62, 0.42, '#3fb0c8']]) halo(W * x, H * y, W * r, c, '5a');
+  K.stars(Math.round(W / 3.4), H * 0.8);
+  // 고리 행성과 과일을 닮은 별들
+  const ring = (x, y, r, a0, a1) => {
+    for (const [w, c] of [[0.3, '#b9845a'], [0.18, '#ffe0a8']]) {
+      g.strokeStyle = c;
+      g.lineWidth = r * w;
+      g.beginPath();
+      g.ellipse(x, y, r * 1.75, r * 0.42, -0.34, a0, a1);
+      g.stroke();
+    }
+  };
+  ring(W * 0.8, H * 0.24, 27 * u, Math.PI, TAU);
+  ball(W * 0.8, H * 0.24, 27 * u, '#ffe0c4', '#d9684f');
+  ring(W * 0.8, H * 0.24, 27 * u, 0, Math.PI);
+  for (const [l, x, y, r, a] of [[4, 0.15, 0.2, 17, 0.3], [3, 0.38, 0.33, 9, -0.4], [9, 0.1, 0.5, 11, 0.2], [2, 0.93, 0.46, 9, 0.5]]) drawFruit(g, l, W * x, H * y, r * u, a, { bare: 1 });
+  // 먼 정거장: 회전하는 고리와 기둥
+  g.globalAlpha = 0.85;
+  for (const [w, c] of [[9, '#6f7bc4'], [4, '#c3ccf6']]) {
+    g.strokeStyle = c;
+    g.lineWidth = w * u;
+    g.beginPath();
+    g.ellipse(W * 0.46, H * 0.56, 74 * u, 20 * u, 0.12, 0, TAU);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = grad(H * 0.48, H * 0.66, '#e9edff', '#7f8cd0');
+  g.beginPath();
+  g.roundRect(W * 0.46 - 11 * u, H * 0.49, 22 * u, H * 0.14, 11 * u);
+  g.fill();
+  disc(W * 0.46, H * 0.535, 4.5 * u, '#ffe08a');
+  // 온실 돔: 안에서 과일나무가 자란다
+  for (const [x, r] of [[0.19, 62], [0.85, 74]]) {
+    const X = W * x,
+      q = r * u;
+    halo(X, fy - q * 0.4, q * 1.5, '#9fe8ff', '40');
+    g.save();
+    g.beginPath();
+    g.arc(X, fy, q, Math.PI, TAU);
+    g.closePath();
+    g.fillStyle = grad(fy - q, fy, '#bff0ff55', '#dff8c866');
+    g.fill();
+    g.clip();
+    disc(X, fy + q * 0.1, q, '#7fc98a', q * 0.24);
+    tree(X - q * 0.34, fy, 0.72 * u);
+    tree(X + q * 0.36, fy + 2, 0.86 * u);
+    g.restore();
+    g.strokeStyle = '#e8fbff';
+    g.lineWidth = 3.5 * u;
+    g.beginPath();
+    g.arc(X, fy, q, Math.PI, TAU);
+    g.stroke();
+    g.lineWidth = 1.6 * u;
+    g.strokeStyle = '#e8fbff90';
+    for (const k of [0.42, 0.8]) g.beginPath(), g.ellipse(X, fy, q * k, q, 0, Math.PI, TAU), g.stroke();
+    g.fillStyle = '#ffffff70';
+    g.beginPath();
+    g.ellipse(X - q * 0.5, fy - q * 0.58, q * 0.2, q * 0.08, -0.8, 0, TAU);
+    g.fill();
+  }
+  // 바닥: 둥근 지평선과 불빛
+  disc(W * 0.5, fy + H * 0.52, W * 1.05, '#8d98d8', H * 0.53);
+  disc(W * 0.5, fy + H * 0.53, W * 1.05, '#5a63ac', H * 0.53);
+  g.strokeStyle = '#ffffff2c';
+  g.lineWidth = 2;
+  for (const k of [0.06, 0.12]) g.beginPath(), g.ellipse(W * 0.5, fy + H * (0.53 + k), W * 1.05, H * 0.53, 0, Math.PI, TAU), g.stroke();
+  for (let i = 0; i < 9; i++) {
+    const x = W * ((i + 0.5) / 9),
+      y = fy + H * 0.035 + Math.abs(i - 4) * 2.4;
+    halo(x, y, 15 * u, i % 2 ? '#ffd86a' : '#7fe6ff', '90');
+    disc(x, y, 3.6 * u, '#ffffff');
+  }
+}
+
 /* ---------- 화면 전체 배경 ---------- */
 let sceneKey = '',
   sceneBase = null, // 움직이는 것을 뺀 풍경
@@ -365,15 +488,28 @@ function drawScene() {
   const K = landKit(g, W, H, P),
     { R, disc, grad, halo, ball, wave, land, tree } = K,
     hz = H * 0.54,
-    sun = [W * 0.17, H * 0.1, 24, H * 0.6];
+    sun = [W * 0.17, H * 0.1, 24, H * 0.6],
+    finish = () => {
+      buildAmbient(W, H, q, th, P, dark);
+      skyDot ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      skyDot.drawImage(B, B.width >> 1, 0, 1, 1, 0, 0, 1, 1);
+      tintEdge();
+    };
+  if (P.room) {
+    P.room === 'space' ? paintStation(K, W, H) : paintLab(g, W, H, dark);
+    return finish();
+  }
   paintFar(K, W, H, P, hz, dark, dark ? null : sun);
+  if (P.puffy) paintSkyGarden(K, W, H, hz, Math.min(1.5, W / 390));
   // 언덕 셋과 그 사이의 과수원
   const h1 = wave(H * (P.sea ? 0.635 : 0.6), H * 0.014, 5, 0.4),
     h2 = wave(H * 0.685, H * 0.018, 4.2, 2.4),
     h3 = wave(H * 0.79, H * 0.012, 3.4, 5);
   land(h1, grad(H * 0.58, H * 0.72, P.hill[0], P.hill[1]), '#ffffff70', 3);
-  K.orchard(h1, H * 0.675, 0.24, 0.4, 3);
+  if (P.puffy) puffRow(K, h1, W, W * 0.055);
+  else K.orchard(h1, H * 0.675, 0.24, 0.4, 3);
   land(h2, grad(H * 0.66, H * 0.84, P.hill[1], P.hill[2]), '#ffffff70', 4);
+  if (P.puffy) puffRow(K, h2, W, W * 0.085);
   K.path(h2(W * 0.5) + 2, H * 0.9, 2, W * 0.075, P.snow ? '#e6edf8' : '#fdeccb', P.snow ? '#c6d5ea' : '#e2c795');
   // 농장 집
   const bx = Math.min(W * 0.8, W * 0.5 + 210),
@@ -411,11 +547,12 @@ function drawScene() {
   for (const [x, z] of [[0.24, 0.62], [0.37, 0.5], [0.66, 0.52]]) tree(W * x, h2(W * x) + 12, z);
   tree(W * 0.95, h2(W * 0.95) + 30, 0.95);
   land(h3, grad(H * 0.77, H * 0.9, P.hill[2], P.grass[0]), '#ffffff60', 4);
+  if (P.puffy) puffRow(K, h3, W, W * 0.11);
   tree(W * 0.05, h3(W * 0.05) + 16, 1.25);
   tree(W * 0.17, h3(W * 0.17) + 6, 0.85);
   // 울타리: 끝이 둥근 흰 나무
   const fy = wave(H * 0.862, 5, 3, 1);
-  for (const [col, o] of [['#5f7f5a40', 2.5], ['#fffaf0', 0]]) {
+  if (!P.puffy) for (const [col, o] of [['#5f7f5a40', 2.5], ['#fffaf0', 0]]) {
     g.strokeStyle = g.fillStyle = col;
     g.lineWidth = 4.5;
     for (const d of [-16, -6]) {
@@ -435,6 +572,7 @@ function drawScene() {
   }
   // 앞 풀밭: 앞으로 올수록 진해지고, 풀과 꽃이 커진다
   land(fy, grad(H * 0.855, H, P.grass[0], P.grass[1]), '#ffffff80', 4);
+  if (P.puffy) puffRow(K, fy, W, W * 0.13);
   const front = [];
   for (let i = 0; i < Math.round(W / 6); i++) front.push([R() * W, R() ** 0.8]);
   front.sort((a, b) => a[1] - b[1]);
@@ -495,10 +633,7 @@ function drawScene() {
     halo(bx, by - 43, 20, '#ffd76a', '60');
     if (P.festa) paintLanterns(K, W, H * 0.2, 1), paintLanterns(K, W, H * 0.66, 0.62);
   } else paintHour(K, W, H, part);
-  buildAmbient(W, H, q, th, P, dark);
-  skyDot ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  skyDot.drawImage(B, B.width >> 1, 0, 1, 1, 0, 0, 1, 1);
-  tintEdge();
+  finish();
 }
 /**
  * 화면 맨 위의 색. 아이폰은 홈 화면 앱 맨 위에 색이 있는 띠가 없으면 위쪽 글자를 뿌옇게 흐린다.
@@ -604,15 +739,13 @@ function buildAmbient(W, H, q, th, P, dark) {
         cloud: 1,
       });
     };
-  cloud(0.55, 0.085, 0.62, 2.2, 0.8);
-  cloud(0.12, 0.3, 0.55, 1.8, 0.7);
-  cloud(0.86, 0.16, 1, 4.4, 0.95);
-  cloud(0.95, 0.4, 0.8, 3.2, 0.85);
-  if (W > 700) cloud(0.36, 0.2, 1.1, 4, 0.9), cloud(0.68, 0.32, 0.7, 2.6, 0.8);
+  if (!P.room) cloud(0.55, 0.085, 0.62, 2.2, 0.8);
+  if (!P.room) cloud(0.12, 0.3, 0.55, 1.8, 0.7), cloud(0.86, 0.16, 1, 4.4, 0.95), cloud(0.95, 0.4, 0.8, 3.2, 0.85);
+  if (W > 700 && !P.room) cloud(0.36, 0.2, 1.1, 4, 0.9), cloud(0.68, 0.32, 0.7, 2.6, 0.8);
   // 오른쪽 위에서 드리운 가까운 가지: 바람에 살짝 흔들린다
   const z = Math.max(0.9, Math.min(1.6, W / 420));
   // 겨울의 마른 가지는 단추 뒤에서 지저분해 보여 뺀다
-  if (!P.snow) list.push({
+  if (!P.snow && !P.room) list.push({
     ...piece(190 * z, 150 * z, q, (g) => {
       g.scale(z, z);
       g.lineCap = 'round';
@@ -779,14 +912,24 @@ function paintBoardLand(g, W, H, th, dark, sun) {
     { wave, land, grad } = K,
     hz = H * 0.62;
   dark = dark || !!P.night;
+  if (P.room) {
+    // 판 안은 과일이 또렷해야 하므로 옅은 막을 한 겹 덮는다
+    P.room === 'space' ? paintStation(K, W, H) : paintLab(g, W, H, dark);
+    g.fillStyle = P.room === 'space' ? '#1d1a4e6e' : dark ? '#23214a40' : '#ffffff40';
+    g.fillRect(0, 0, W, H);
+    return sideShade(K, W, H, dark || P.room === 'space');
+  }
   paintFar(K, W, H, P, hz, dark, dark ? null : sun ? [W * 0.13, H * 0.18, 26, H * 0.95] : [-W * 0.04, -H * 0.03, 10, H * 0.95]);
   const h1 = wave(H * (P.sea ? 0.72 : 0.69), H * 0.016, 5, 0.6),
     h2 = wave(H * 0.79, H * 0.02, 4, 2.6),
     h3 = wave(H * 0.91, H * 0.012, 3, 4.4);
+  if (P.puffy) paintSkyGarden(K, W, H, hz, 0.8);
   land(h1, grad(H * 0.66, H * 0.82, P.hill[0], P.hill[1]), '#ffffff80', 3);
-  K.orchard(h1, H * 0.775, 0.26, 0.42, 3);
+  if (P.puffy) puffRow(K, h1, W, W * 0.06);
+  else K.orchard(h1, H * 0.775, 0.26, 0.42, 3);
   land(h2, grad(H * 0.77, H * 0.94, P.hill[1], P.hill[2]), '#ffffff80', 4);
-  K.path(h2(W * 0.5) + 2, H * 1.02, 2, W * 0.09, P.snow ? '#e6edf8' : '#fdeccb', P.snow ? '#c6d5ea' : '#e2c795');
+  if (P.puffy) puffRow(K, h2, W, W * 0.09);
+  else K.path(h2(W * 0.5) + 2, H * 1.02, 2, W * 0.09, P.snow ? '#e6edf8' : '#fdeccb', P.snow ? '#c6d5ea' : '#e2c795');
   for (const [x, z] of [[0.1, 0.95], [0.26, 0.7], [0.73, 0.68], [0.92, 1]]) K.tree(W * x, h2(W * x) + 14 * z, z);
   land(h3, grad(H * 0.9, H, P.hill[2], P.grass[0]), '#ffffff80', 4);
   if (dark) {
@@ -815,7 +958,11 @@ function paintBoardLand(g, W, H, th, dark, sun) {
     g.fillStyle = P.snow ? grad(0, H, '#eaf6ff48', '#f3f9ff66', '#ffffff80') : grad(0, H, '#f3fbff50', '#fffaf078', '#fffaf08c'); // 눈밭에 크림색을 덮으면 회색이 된다
     g.fillRect(0, 0, W, H);
   }
-  // 안쪽 벽 그늘: 상자 속에 담긴 듯한 깊이
+  sideShade(K, W, H, dark);
+}
+/** 안쪽 벽 그늘: 상자 속에 담긴 듯한 깊이 */
+function sideShade(K, W, H, dark) {
+  const { g, grad } = K;
   for (const [x0, x1] of [[0, 26], [W, W - 26]]) {
     const f = g.createLinearGradient(x0, 0, x1, 0);
     f.addColorStop(0, dark ? '#0a082a55' : '#3a4a7030');

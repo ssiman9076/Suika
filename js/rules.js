@@ -11,11 +11,33 @@ const RULES = {
   chaos: { name: '카오스', sub: '빙판, 태풍, 화산이 번갈아 와요', env: true },
   lab: { name: '연구소', sub: '두 과일을 조합해 새 과일 발견', lab: true, keepMelon: true },
   coop: { name: '협동', sub: '한 팀이 되어 미션을 깨요', keepMelon: true },
+  quirk: { name: '별난 과일', sub: '과일마다 튀고 구르는 게 달라요', traits: true },
 };
 
 /* ---------- 말랑 물리: 팡팡 규칙에서만 ---------- */
 // bounce 튀는 정도, heavy 무게 배율, soak 부딪힌 상대의 속도를 줄이는 비율(복숭아의 충격 흡수)
 const SOFT = { 0: { bounce: 0.62 }, 6: { heavy: 1.9 }, 7: { bounce: 0, soak: 0.55 } };
+
+/* ---------- 별난 과일: 과일마다 다른 물리(혼자 하는 특별한 놀이에서만) ---------- */
+/*
+ * bounce 탄성, heavy 무게 배율, grip 마찰, calm 잘 안 구르는 정도(닿아 있을 때 한 단계마다 도는 힘을 이만큼 뺀다). 적지 않은 것은 클래식과 같다.
+ * 마찰만 높이면 미끄러지지 않는 대신 더 굴러가서 calm을 따로 두었다.
+ * 처음에는 이것만 넣는다. 끌어당기기(체리)·충격파(수박)·진동 줄이기(멜론)는 어디로 굴러갈지 알기 어려워지므로 아직 넣지 않았다(docs/BALANCE_REPORT.md)
+ * 클래식·팡팡·카오스·협동의 물리는 이 표를 보지 않는다
+ */
+const TRAIT = {
+  0: { bounce: 0.6, say: '통통 튀어요' },
+  1: { bounce: 0.24, grip: 0.3, say: '매끈해서 잘 미끄러져요' },
+  2: { bounce: 0.06, grip: 1.1, calm: 0.16, say: '까끌까끌해서 잘 안 굴러요' },
+  3: { grip: 0.75, heavy: 1.15, calm: 0.03, say: '얌전히 굴러가요' },
+  4: { bounce: 0.42, say: '부딪히면 튕겨요' },
+  5: { bounce: 0, grip: 0.7, calm: 0.06, say: '말랑해서 안 튀어요' },
+  6: { bounce: 0.08, heavy: 1.9, say: '무거워서 밀어내요' },
+  7: { bounce: 0, heavy: 0.8, calm: 0.04, say: '폭신하고 가벼워요' },
+  8: { bounce: 0.04, grip: 1.1, heavy: 1.3, calm: 0.12, say: '듬직하게 자리를 지켜요' },
+  9: { bounce: 0.02, grip: 0.9, heavy: 1.15, calm: 0.08, say: '느릿느릿 움직여요' },
+  10: { bounce: 0.05, heavy: 1.3, say: '아무도 못 밀어요' },
+};
 
 /* ---------- 스킬(아이템 10~14) ---------- */
 /*
@@ -41,6 +63,7 @@ Object.assign(Board.prototype, {
     const R = RULES[this.rule] || RULES.classic;
     this.skills = !!R.skills;
     this.soft = !!R.soft;
+    this.traits = !!R.traits;
     this.keepMelon = !!R.keepMelon;
     this.spRate = R.spRate || BALANCE.spRate; // 필살 게이지가 차는 빠르기(과일 친구마다)
     this.isLab = !!R.lab;
@@ -71,16 +94,27 @@ Object.assign(Board.prototype, {
   /** 과일 한 개의 재질. 클래식은 늘 같고, 규칙과 환경에 따라 달라진다 */
   bodyOf(l) {
     const slip = this.event === 'slip',
-      s = this.soft ? SOFT[l] : null,
+      s = this.soft ? SOFT[l] : this.traits ? TRAIT[l] : null,
       ice = this.env?.on && this.env.k === 'ice';
     return {
       restitution: this.bounce ?? s?.bounce ?? (l === SEED ? 0.3 : 0.16),
-      friction: ice ? 0.004 : slip ? 0.01 : FRUIT.friction,
-      frictionStatic: ice ? 0.01 : slip ? 0.05 : FRUIT.frictionStatic,
+      friction: ice ? 0.004 : slip ? 0.01 : (s?.grip ?? FRUIT.friction),
+      frictionStatic: ice ? 0.01 : slip ? 0.05 : s?.grip ? s.grip * 1.7 : FRUIT.frictionStatic,
       frictionAir: 0.012,
       slop: 0.03,
       ...(s?.heavy ? { density: 0.001 * s.heavy } : {}),
     };
+  },
+
+  /** 별난 과일: 잘 안 구르는 과일은 닿아 있는 동안 도는 힘과 옆으로 미는 힘이 빨리 빠진다 */
+  stepTraits() {
+    for (const f of this.fs) {
+      const k = TRAIT[f.l]?.calm;
+      if (!k || !f.wasHit || f.body.isStatic) continue;
+      const v = f.body.velocity;
+      Body.setAngularVelocity(f.body, f.body.angularVelocity * (1 - k));
+      Body.setVelocity(f.body, { x: v.x * (1 - k * 0.5), y: v.y });
+    }
   },
 
   /* ---------- 고르기 ---------- */

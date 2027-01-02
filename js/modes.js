@@ -26,6 +26,13 @@ const MODES = {
     how: ['가로, 세로, 대각선으로 <b>다섯 개 이상</b> 먼저 이으면 이겨요. 금지된 수는 없어요.', '자리를 누르고 <b>여기에 두기</b>를 눌러요. 댄 채 움직이면 돋보기로 보여요.'],
   },
 };
+/** 방에서 고르지 않고 혼자만 하는 놀이 */
+const SOLO_MODES = {
+  quirk: {
+    name: '별난 과일', short: '별난 과일', f: 0, rule: 'quirk', max: 1, sub: '과일마다 튀고 구르는 게 달라요',
+    how: ['블루베리는 <b>통통 튀고</b>, 딸기는 잘 안 구르고, 사과는 <b>묵직하게</b> 밀어내요.', '과일마다 다른 버릇을 알아 두면 어디로 굴러갈지 보여요.', '점수는 따로 기록해요. 다른 놀이는 예전 그대로예요.'],
+  },
+};
 const GONE = { run: '과일 달리기', tower: '과일탑 쌓기' }; // 없앤 게임. 옛 버전 방장이 고른 방에 들어왔을 때 알려 준다
 const PROTO = 25; // 새 놀이를 할 수 있는 버전이라는 표시. 방에 들어올 때 서로 알린다
 
@@ -46,7 +53,7 @@ let modeAt = 'omok';
 const modeRow = (m, f, t, s, main) => `<button data-m="${m}"${main ? ' class="main"' : ''}><canvas data-f="${f}"></canvas><span><b>${t}</b><span class="sub">${s}</span></span></button>`;
 function openMode(kind) {
   modeAt = kind;
-  const M = MODES[kind],
+  const M = MODES[kind] || SOLO_MODES[kind],
     co = kind === 'coop' || kind === 'help',
     best = getBest(kind);
   showScreen('mhome');
@@ -71,7 +78,9 @@ function openMode(kind) {
       ? modeRow('online', 6, '온라인으로 친구와', '2명부터 4명까지', 1) + modeRow('local', 7, '한 폰으로 둘이', '번갈아 놓아요') + omokLevels(rec) + omokExtras()
       : co
         ? modeRow('online', 7, '온라인으로 친구와', '각자 폰으로 함께', 1) + modeRow('local', 3, '한 폰으로 둘이', kind === 'coop' ? '번갈아 떨어뜨려요' : '마주 앉아 주고받아요') + modeRow('ai', 4, '컴퓨터 친구와', '혼자서도 연습할 수 있어요')
-        : modeRow('online', 7, '온라인으로 친구와', M.max > 2 ? '2명부터 4명까지' : '둘이서 겨뤄요', 1) + modeRow('solo', 9, '혼자 하기', best ? `최고 ${best}점` : kind === 'lab' ? '새 과일을 발견해요' : '기록에 도전해요') + modeRow('ai', 4, '컴퓨터와 대결', '난이도를 골라요') + modeRow('local', 3, '한 폰으로 둘이', '마주 앉아 겨뤄요');
+        : kind === 'quirk'
+          ? modeRow('solo', 0, '혼자 하기', best ? `최고 ${best}점` : '기록에 도전해요', 1) + `<div class="traits">${Object.entries(TRAIT).map(([l, t]) => `<div><canvas data-f="${l}"></canvas><b>${FRUITS[l][0]}</b><small>${t.say}</small></div>`).join('')}</div>`
+        : modeRow('online', 7, '온라인으로 친구와', M.max > 2 ? '2명부터 4명까지' : '둘이서 겨뤄요', 1) + modeRow('solo', 9, '혼자 하기', best ? `최고 ${best}점` : kind === 'lab' ? '새 과일을 발견해요' : '기록에 도전해요') + modeRow('ai', 4, '컴퓨터와 대결', '난이도를 골라요') + modeRow('local', 3, '한 폰으로 둘이', '마주 앉아 겨뤄요') + (kind === 'chaos' ? modeRow('quirk', 0, '별난 과일', '과일마다 튀고 구르는 게 달라요 · 혼자') : '');
   for (const c of $('mhM').querySelectorAll('canvas')) drawIcon(c, +c.dataset.f);
   if ($('mhM').querySelector('.olg')) drawModeIcon($('mhM').querySelector('.olg canvas'), 'omok');
 }
@@ -83,6 +92,7 @@ $('mhM').onclick = (e) => {
   const m = e.target.closest('[data-m]')?.dataset.m,
     kind = modeAt;
   if (!m) return;
+  if (m === 'quirk') return openMode('quirk');
   if (m === 'online') {
     match.gm = kind;
     showScreen('lobby');
@@ -97,11 +107,11 @@ $('mhM').onclick = (e) => {
     return;
   }
   if (kind === 'coop' || kind === 'help') return startCoop(kind, m, { mission: coopMission, level: coopLevel });
-  if (m === 'solo') return startGame('solo', { names: ['나', '최고 기록'], sub: kind, rule: MODES[kind].rule });
+  if (m === 'solo') return startGame('solo', { names: ['나', '최고 기록'], sub: kind, rule: (MODES[kind] || SOLO_MODES[kind]).rule });
   if (m === 'local') return startLocal(MODES[kind].rule, 'mhome');
   openLevels(MODES[kind].rule, 'mhome');
 };
-$('mhBack').onclick = () => showScreen('home');
+$('mhBack').onclick = () => (modeAt === 'quirk' ? openMode('chaos') : showScreen('home'));
 $('newMenu').onclick = (e) => {
   const k = e.target.closest('[data-k]')?.dataset.k;
   if (k) openMode(k);

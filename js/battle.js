@@ -635,7 +635,7 @@ function drawGains() {
     const give = () => ($('end').hidden ? 0 : document.querySelector('.found') ? setTimeout(give, 300) : showGift(gifts));
     setTimeout(give, $('eStars').hidden ? 1500 : 2500);
   }
-  $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && game.o?.sub !== 'league' && !['chaos', 'lab'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
+  $('leave').textContent = game && game.mode !== 'online' && game.net !== 'online' && !game.kind && game.o?.sub !== 'league' && !['chaos', 'lab', 'quirk'].includes(game.o?.rule) ? '다른 놀이 고르기' : '나가기';
 }
 
 /* ---------- 캐릭터 탭 ---------- */

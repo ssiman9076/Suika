@@ -802,7 +802,7 @@ const quitGame = () => {
   forfeit();
   saveSolo(true); // 혼자 하던 판은 나가도 남는다
   const m = game?.mode,
-    kind = game?.kind || (['chaos', 'lab'].includes(game?.o.rule) ? game.o.rule : null);
+    kind = game?.kind || (['chaos', 'lab', 'quirk'].includes(game?.o.rule) ? game.o.rule : null);
   if (m === 'online' || game?.net === 'online') leaveRoom();
   else if (kind) openMode(kind);
   else if (game?.o.sub === 'fest') openFest();

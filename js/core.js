@@ -34,10 +34,37 @@ const saveOpt = () => store.set('suika-opt', OPT);
 const perf = { low: OPT.eco, avg: 16 };
 const VIB = [0, 0.6, 1, 1.6];
 /** 진동. ms는 길이나 [울림, 쉼, 울림…]. 못 쓰는 기기에서는 아무 일도 없다 */
+/*
+ * 아이폰의 웹은 진동을 직접 못 쓴다. 대신 켜고 끄는 단추(switch)가 눌릴 때 톡 하는 느낌이 나는 버전이 있어, 보이지 않는 단추를 눌러 본다.
+ * 세기와 길이는 고를 수 없고, 안 되는 버전에서는 아무 일도 없다(실물 아이폰에서 확인하지 못했다: docs/DEVICE_TEST.md)
+ */
+let knocker = null,
+  knockAt = 0;
+const canKnock = () => !navigator.vibrate && typeof HTMLInputElement === 'function' && 'switch' in HTMLInputElement.prototype;
+const knock = () => {
+  const now = Date.now();
+  if (now - knockAt < 70) return;
+  knockAt = now;
+  if (!knocker) {
+    knocker = document.createElement('label');
+    knocker.setAttribute('aria-hidden', 'true');
+    knocker.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+    knocker.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    document.body.append(knocker);
+  }
+  knocker.click();
+};
 const buzz = (ms) => {
   const k = VIB[OPT.vib] || 0;
   if (!k) return;
   try {
+    if (canKnock()) {
+      // 긴 진동은 두 번, 짧은 것은 한 번 톡. 아주 작은 것은 넘긴다
+      const top = Array.isArray(ms) ? Math.max(...ms.filter((_, i) => i % 2 === 0)) : ms;
+      if (top >= 10) setTimeout(knock, Array.isArray(ms) && !ms[0] ? ms[1] : 0);
+      if (top >= 40) setTimeout(knock, 130 + (Array.isArray(ms) && !ms[0] ? ms[1] : 0));
+      return;
+    }
     navigator.vibrate?.(Array.isArray(ms) ? ms.map((v, i) => (i % 2 ? v : Math.round(v * k))) : Math.max(5, Math.round(ms * k)));
   } catch {}
 };

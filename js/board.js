@@ -680,7 +680,8 @@ class Board {
     }
     if (this.snd) {
       mergeSound(L, this.combo);
-      if (L > 5) buzz(L > 9 ? [40, 40, 90] : 18);
+      // 작은 합체는 아주 짧게 톡, 큰 과일은 묵직하게, 멜론과 수박은 저마다의 박자로
+      buzz(L > 9 ? [40, 40, 90] : L === 9 ? [30, 35, 50] : L > 5 ? 14 + (L - 5) * 5 : L > 2 ? 7 : 5);
     }
   }
   /** 수박을 만들었을 때: 혼자 할 때도 크게 축하한다 */
@@ -821,6 +822,7 @@ class Board {
     if (this.fest && !this.frozen) this.stepFest(dt);
     if (this.skills || this.incoming.length || this.out.size || this.coolOf.help > 0) this.stepSkills(dt);
     if (this.isLab) this.stepLab(dt);
+    if (this.traits) this.stepTraits();
     // 수박 쿵: 가까운 같은 과일끼리 서로 끌어당긴다
     if (this.magnet > 0 || (this.env?.on && this.env.k === 'magnet'))
       for (let i = 0; i < this.fs.length; i++)
@@ -877,7 +879,7 @@ class Board {
         if (m > 260 && f.wasHit !== f.hit && f.joy <= 0) f.ouch = 0.35;
         if (m > 330 && this.snd && this.thud < 0) {
           this.thud = 0.09;
-          sfx('thud', { vol: Math.min(0.9, m / 900), rate: 1.5 - f.r / 140 });
+          hitSound(f.l, Math.min(0.9, m / 900), 1.5 - f.r / 140);
         }
       }
       f.sv += (-f.sq * 560 - f.sv * 13) * dt;
