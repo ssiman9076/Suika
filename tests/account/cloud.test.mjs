@@ -555,6 +555,26 @@ test('기록 옮기기: 글자로 만들어 다른 기기에서 합치고, 여�
   assert.equal(b.get('suika-prog').games, 4);
   assert.ok(code.length < 4000, '글자 길이 ' + code.length);
 });
+test('기록 옮기기: 아직 한 판도 안 한 곳에서는 닉네임과 설정도 가져오고, 하던 곳에서는 그대로 둔다', async () => {
+  const a = phone(null, { on: false, signedIn: false });
+  a.w.localStorage.setItem('suika-nick', '율떵이');
+  a.w.localStorage.setItem('suika-ch', '3');
+  play.game(a, { win: true, merges: 20 });
+  const code = await mover(a).pack();
+  for (const fresh of [true, false]) {
+    const b = phone(null, { on: false, signedIn: false });
+    b.w.localStorage.setItem('suika-nick', '졸린 자두');
+    b.w.localStorage.setItem('suika-ch', '5');
+    b.C.collect();
+    if (!fresh) b.w.localStorage.setItem('suika-nick', '우리집'), b.w.localStorage.setItem('suika-ch', '0'), b.C.collect(); // 스스로 고른 것
+    const got = await mover(b).open(code);
+    assert.equal(b.C.apply(got.save, fresh).ok, true);
+    assert.deepEqual([b.w.localStorage.getItem('suika-nick'), b.get('suika-ch'), b.get('suika-prog').games], fresh ? ['율떵이', 3, 1] : ['우리집', 0, 1]);
+    // 다시 모아도 그대로다
+    b.C.collect();
+    assert.equal(b.w.localStorage.getItem('suika-nick'), fresh ? '율떵이' : '우리집');
+  }
+});
 test('기록 옮기기: 잘리거나 다른 글자는 까닭을 알려 주고 아무것도 바꾸지 않는다', async () => {
   const a = phone(null, { on: false, signedIn: false }),
     m = mover(a);

@@ -1408,8 +1408,10 @@ if (goTo && !q) {
   try {
     history.replaceState(history.state, '', location.pathname);
   } catch {}
-  if (!resuming) goTo === 'online' ? $('mOnline').click() : goTo === 'fest' && openFest();
+  if (!resuming) goTo === 'online' ? $('mOnline').click() : goTo === 'fest' ? openFest() : goTo === 'rec' && openProfile();
 }
+// 다른 앱 안에서 열었던 화면에서 넘어왔으면 하던 기록을 가져올지 먼저 묻는다
+addEventListener('DOMContentLoaded', () => askCarry(goTo === 'add' ? () => canAdd() && addHome() : null), { once: true });
 if (q && !resuming) {
   try {
     history.replaceState(history.state, '', location.pathname);

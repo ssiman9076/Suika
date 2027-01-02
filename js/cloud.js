@@ -409,10 +409,11 @@ window.CLOUD = (() => {
       return false;
     }
   };
-  const apply = (save) => {
+  /** fresh: 아직 한 판도 안 한 곳이면 저절로 지은 닉네임과 처음 설정 대신 가져온 것을 쓴다 */
+  const apply = (save, fresh) => {
     try {
       const mine = collect();
-      return good({ changed: put(merge(null, mine, save)) });
+      return good({ changed: put(merge(null, fresh ? { ...mine, lww: {} } : mine, save)) });
     } catch {
       return fail('storage', STORAGE);
     }

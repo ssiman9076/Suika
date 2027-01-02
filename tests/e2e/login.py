@@ -52,7 +52,7 @@ with Env() as E:
     n=phone(E);n.goto(HOME+'?error=access_denied&error_code=x');n.wait_for_timeout(800);ck('구글에서 취소해도 게임은 열림',n.is_visible('#mOnline'))
     w=phone(E);w.goto(HOME+'?code=zzz');w.wait_for_timeout(300)
     r=phone(E);r.goto(HOME);r.click('#chip');r.wait_for_selector('[data-a=google]');r.click('[data-a=google]');r.wait_for_url(SB+'/**');r.goto(HOME+'?code=second');r.wait_for_function("me_&&prog.games===12",timeout=15000);ck('새 휴대폰에서 로그인하면 기록을 가져옴',r.evaluate('prog.wins')==8 and r.evaluate('myNick()')=='나나',r.evaluate('myNick()'))
-    k=phone(E,ua='Mozilla/5.0 (iPhone) KAKAOTALK 10');k.goto(HOME);k.click('#chip');k.wait_for_selector('#acIn:visible');ck('카카오톡 안에서는 다른 브라우저로 열라고 안내',k.locator('[data-a=google]').count()==0 and '사파리' in k.inner_text('#acIn'))
+    k=phone(E,ua='Mozilla/5.0 (iPhone) KAKAOTALK 10');k.goto(HOME);k.click('#chip');k.wait_for_selector('#acIn:visible');ck('카카오톡 안에서는 로그인 대신 사파리로 열기',k.locator('[data-a=google]').count()==0 and k.inner_text('[data-a=ext]')=='사파리로 열기');k.evaluate("window.outGo=(u)=>{window.__went=u};0");k.click('[data-a=ext]');k.wait_for_function('window.__went');k.goto(HOME+'?go=rec');k.wait_for_selector('#acIn:visible');ck('열고 나면 기록 화면이 바로 나옴',k.evaluate("view")=='profile')
     l=E.page(h=844);l.goto('http://localhost:8123/');ck('다른 주소에서는 계정 기능이 꺼짐',l.evaluate('ACCOUNT.ready')==False)
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])
 sys.exit(bad>0)

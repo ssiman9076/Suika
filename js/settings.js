@@ -299,7 +299,7 @@ $('stUp').onclick = async () => {
 const onHome = matchMedia('(display-mode:standalone)').matches || navigator.standalone === true,
   isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let addEvt = null;
-const canAdd = () => !onHome && (!!addEvt || isIOS);
+const canAdd = () => !onHome && (!!addEvt || isIOS || !!outWay);
 const drawAdd = () => (($('stAdd').hidden = !canAdd()), drawNews());
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault(); // 브라우저가 아무 때나 띄우지 않게 하고, 단추를 누르면 연다
@@ -320,11 +320,11 @@ async function addHome() {
   await e.userChoice?.catch(() => {});
   drawAdd();
 }
-/** 아이폰: 사파리의 공유 단추에서만 추가할 수 있어 순서를 알려 준다 */
+/** 아이폰: 사파리의 공유 단추에서만 추가할 수 있어 순서를 알려 준다. 다른 앱 안의 화면이면 먼저 사파리나 크롬으로 연다 */
 function addHelp() {
   const e = document.createElement('div'),
     steps = IN_APP
-      ? ['지금은 다른 앱 안에서 열린 화면이라 추가할 수 없어요', '메뉴에서 ‘다른 브라우저로 열기’를 눌러 사파리로 열어요', '사파리에서 이 단추를 다시 눌러요']
+      ? ['지금은 다른 앱 안에서 열린 화면이라 추가할 수 없어요', outWay ? `아래 단추를 누르면 ${OUT_TO} 열려요. 하던 기록도 함께 가져가요` : '공유 단추나 메뉴에서 사파리로 열어요', outWay ? '거기서 바로 추가할 수 있어요' : '사파리에서 이 단추를 다시 눌러요']
       : ['사파리의 공유 단추(네모에서 화살표가 나가는 그림)를 눌러요', '‘홈 화면에 추가’를 골라요', '홈 화면에 생긴 수박을 눌러 열어요'];
   document.querySelector('.notice')?.remove();
   e.className = 'notice addhow';
@@ -334,8 +334,10 @@ function addHelp() {
   e.querySelector('p').textContent = IN_APP ? '' : me_ ? '새로 생긴 앱에서 구글 로그인을 한 번 더 하면 기록이 그대로 이어져요.' : '아이폰은 사파리와 앱의 기록을 따로 둬요. 기록 탭의 ‘기록 옮기기’로 가져갈 수 있어요.';
   document.body.append(e);
   drawIcon(e.querySelector('canvas'), 10, { m: 1 });
-  e.querySelector('button').onclick = () => e.remove();
-  e.querySelector('button').focus();
+  const b = e.querySelector('button');
+  if (outWay) b.textContent = `${OUT_TO} 열기`;
+  b.onclick = () => (e.remove(), outWay && goOut('add'));
+  b.focus();
 }
 $('stAdd').onclick = () => {
   closeSettings();

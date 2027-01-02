@@ -149,10 +149,37 @@ async function syncNow(show) {
   else if (show || !['network', 'busy', 'login'].includes(r.data?.code)) say_(r.error);
   return r;
 }
-/** 구글은 다른 앱 안에 열린 화면에서의 로그인을 막는다 */
-const IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps/i.test(navigator.userAgent);
+/** 다른 앱(카카오톡 등) 안에서 열린 화면인지. 구글은 이런 화면에서의 로그인을 막고, 홈 화면에 추가할 수도 없다 */
+const UA_ = navigator.userAgent,
+  IN_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps/i.test(UA_),
+  OUT_TO = /Android/.test(UA_) ? '크롬으로' : '사파리로';
+/** 사파리나 크롬으로 다시 여는 주소를 만든다. 카카오톡과 라인은 정해진 방법이 있고, 안드로이드는 크롬을 바로 부른다. 방법이 없는 앱은 null */
+const outWay = !IN_APP
+  ? null
+  : /KAKAOTALK/i.test(UA_)
+    ? (u) => 'kakaotalk://web/openExternal?url=' + encodeURIComponent(u)
+    : /Line\//i.test(UA_)
+      ? (u) => (u.searchParams.set('openExternalBrowser', 1), u.href)
+      : /Android/.test(UA_)
+        ? (u) => 'intent://' + u.href.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end'
+        : null;
+function outGo(u) {
+  location.href = u;
+}
+/**
+ * 다른 앱 안의 화면에서 나가 사파리나 크롬으로 연다. go: 열고 나서 할 것(js/game.js의 ?go=).
+ * 저쪽은 저장 공간이 달라서, 하던 기록이 있으면 주소의 # 뒤에 붙여 보낸다. # 뒤는 서버로 가지 않는다. 받는 쪽은 js/keep.js의 askCarry
+ */
+async function goOut(go) {
+  const u = new URL(location.origin + location.pathname),
+    t = prog.games > 0 ? await MOVE.pack().catch(() => '') : '';
+  u.searchParams.set('go', go);
+  if (t && t.length < 12000) u.hash = 'save=' + t;
+  outGo(outWay(u));
+  setTimeout(() => !document.hidden && notice(`${OUT_TO} 열리지 않았나요?`, /Android/.test(UA_) ? '오른쪽 위 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요.' : '화면에 있는 공유 단추를 누르고 사파리를 골라 주세요.'), 2500);
+}
 const ACC_HTML = `<h2>계정</h2>
-  <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack">${IN_APP ? '<div class="ask"><b>지금 화면에서는 구글 로그인을 할 수 없어요</b><p class="sub">카카오톡 같은 앱 안에서 열린 화면이에요. 메뉴에서 ‘다른 브라우저로 열기’를 눌러 사파리나 크롬에서 열어 주세요.</p></div>' : '<button class="go" data-a="google">Google로 계속하기</button>' + (window.FP_SUPABASE?.providers?.includes('apple') ? '<button class="alt" data-a="apple">Apple로 계속하기</button>' : '')}</div><p class="sub">로그인하면 이메일과 게임 기록이 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p></div>
+  <div id="acIn"><p class="sub">로그인하면 휴대폰을 바꿔도 기록을 가져올 수 있고, 친구를 찾을 수 있어요. 지금까지의 기록은 그대로 옮겨져요.</p><div class="stack">${IN_APP ? '<div class="ask"><b>지금 화면에서는 구글 로그인을 할 수 없어요</b><p class="sub">카카오톡 같은 앱 안에서 열린 화면이에요. ' + (outWay ? `${OUT_TO} 열면 할 수 있어요. 여기서 한 기록도 함께 가져가요.</p></div><button class="go" data-a="ext">${OUT_TO} 열기</button>` : '공유 단추나 메뉴에서 사파리로 열어 주세요.</p></div>') : '<button class="go" data-a="google">Google로 계속하기</button>' + (window.FP_SUPABASE?.providers?.includes('apple') ? '<button class="alt" data-a="apple">Apple로 계속하기</button>' : '')}</div><p class="sub">로그인하면 이메일과 게임 기록이 서버에 저장돼요. <a href="privacy.html" target="_blank" rel="noopener">개인정보 안내</a></p></div>
   <div id="acOff" hidden><div class="ask"><b>지금은 계정을 확인하지 못했어요</b><p class="sub">로그인은 그대로 남아 있어요. 인터넷에 연결되면 저절로 이어지고, 그동안의 기록은 이 휴대폰에 저장돼요.</p><button class="alt" data-a="again">다시 확인하기</button></div></div>
   <div id="acOn" hidden>
     <div class="ask" id="acAsk" hidden><b>이 휴대폰에 다른 계정의 기록이 있어요</b><p class="sub">합치면 두 기록 가운데 좋은 쪽이 모두 남아요. 계정 기록만 쓰면 이 휴대폰의 기록은 사본으로 남겨 둬요.</p><div class="row2"><button class="alt" data-a="merge">합치기</button><button class="alt" data-a="replace">계정 기록만 쓰기</button></div></div>
@@ -183,6 +210,7 @@ async function drawAccount() {
   $('acSync').textContent = a.text + (a.at ? ` · ${dateText(a.at)} ${new Date(a.at).toTimeString().slice(0, 5)}` : '');
 }
 const ACC_DO = {
+  ext: () => goOut('rec'),
   again: () => drawAccount().then(() => ({ ok: true })),
   google: () => ACCOUNT.signIn('google'),
   apple: () => ACCOUNT.signIn('apple'),

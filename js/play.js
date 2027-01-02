@@ -15,6 +15,24 @@ function notice(title, text) {
   e.querySelector('button').onclick = () => e.remove();
   e.querySelector('button').focus();
 }
+/** 두 단추로 묻는 알림. go: 눌렀을 때, off: 그만뒀을 때 */
+function askCard(title, text, yes, go, off) {
+  notice(title, text);
+  const e = document.querySelector('.notice'),
+    b = e.querySelector('.go'),
+    r = document.createElement('div'),
+    no = document.createElement('button');
+  r.className = 'row2';
+  no.className = 'alt';
+  no.textContent = '괜찮아요';
+  b.textContent = yes;
+  b.replaceWith(r);
+  r.append(no, b);
+  drawIcon(e.querySelector('canvas'), 10, { m: 1 });
+  no.onclick = () => (e.remove(), off?.());
+  b.onclick = () => (e.remove(), go());
+  b.focus();
+}
 
 /* ---------- 상대 판 크게 보기 ---------- */
 /** 지금 볼 수 있는 상대 판 {fs, W, H, line, n} */

@@ -779,10 +779,15 @@ const hostRoom = (old, gen = 0, round = 0) => {
   peerLink.host(typeof old === 'string' ? old : '');
 };
 $('mk').onclick = () => hostRoom();
+/** 온라인 화면 맨 위의 안내. 작은 화면에서 아래로 내려 봐서 안 보이면 알림으로도 띄운다 */
+const lobbySay = (a, b = '') => {
+  $('lState').textContent = b ? `${a}. ${b}` : a;
+  if ($('lState').getBoundingClientRect().bottom < 8) toast(a, b, 2);
+};
 const enter = (c, who, rec) => {
   c = c.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length !== 6) {
-    $('lState').textContent = '방 코드 6자리를 입력해 주세요';
+    lobbySay('방 코드 6자리를 입력해 주세요');
     $('code').focus();
     return;
   }
@@ -813,6 +818,24 @@ const enter = (c, who, rec) => {
   peerLink.join(c);
 };
 $('jn').onclick = () => enter($('code').value);
+/** 초대 글이나 링크에서 방 코드를 찾는다. 코드만 있어도 된다 */
+const codeIn = (t) => (/[?&]room=([a-z0-9]{6})(?![a-z0-9])/i.exec(t) || /코드\s*:?\s*([a-z0-9]{6})(?![a-z0-9])/i.exec(t) || /^\s*([a-z0-9]{6})\s*$/i.exec(t))?.[1].toUpperCase() || '';
+$('code').onpaste = (e) => {
+  const c = codeIn(e.clipboardData?.getData('text') || '');
+  if (c) e.preventDefault(), ($('code').value = c);
+};
+// 아이폰은 링크를 누르면 홈 화면 앱이 아니라 사파리로 열린다. 앱에서는 받은 초대를 복사해 와서 이 단추로 들어간다
+$('pst').onclick = async () => {
+  let t;
+  try {
+    t = await navigator.clipboard.readText();
+  } catch {
+    return lobbySay('붙여넣지 못했어요', '코드 칸을 길게 눌러 붙여 넣어 주세요');
+  }
+  const c = codeIn(t);
+  if (c) ($('code').value = c), enter(c);
+  else lobbySay('복사한 글에 방 코드가 없어요', '받은 초대를 길게 눌러 복사한 다음 다시 눌러 주세요');
+};
 $('cpy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(peerLink.code);
@@ -836,7 +859,7 @@ $('inv').onclick = async () => {
     if (u && navigator.share)
       return await navigator.share({
         title: '후르츠팡팡',
-        text: myNick() + '님이 후르츠팡팡에 초대했어요',
+        text: `${myNick()}님이 후르츠팡팡에 초대했어요 (방 코드 ${peerLink.code})`,
         url: u,
       });
     await navigator.clipboard.writeText(t);

@@ -201,7 +201,7 @@ const KEEP_DO = {
     if (!m) return;
     moving = null;
     await KEEP.save(true).catch(() => {});
-    const r = CLOUD.apply(m.save);
+    const r = CLOUD.apply(m.save, !prog.games);
     keepPanel('');
     if (!r.ok) return keepSay(r.error);
     CLOUD.touch();
@@ -234,6 +234,18 @@ $('pfKeep').onclick = (e) => {
   const b = e.target.closest('[data-k]');
   if (b && !b.disabled) KEEP_DO[b.dataset.k]?.(b);
 };
+/** 다른 앱 안에서 하던 기록을 주소에 들고 왔으면(js/profile.js의 goOut) 합칠지 묻는다. 여러 번 합쳐도 두 번 세지 않는다. then: 그다음에 할 것 */
+let carry = /^#save=(FPSAVE1\.[\w.-]+)$/.exec(location.hash)?.[1] || '';
+if (carry)
+  try {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  } catch {}
+async function askCarry(then) {
+  const r = carry ? await MOVE.open(carry) : null;
+  carry = '';
+  if (!r || r.error || !r.look.games) return then?.();
+  askCard('하던 기록을 가져올까요?', `${r.nick ? r.nick + '님의 기록 ' : ''}${lookText(r.look)}. 합치면 두 기록 가운데 좋은 쪽이 모두 남아요.`, '가져오기', () => ((moving = r), KEEP_DO.yes().then(then)), then);
+}
 /** 아이폰은 사파리와 홈 화면 앱의 기록이 따로다. 앱을 처음 열었으면 한 번 알려 준다 */
 const moveHint = () => onHome && isIOS && prog.games === 0 && !store.get('fp-move-off', 0);
 setTimeout(() => keepCheck().catch(() => {}), 1500);

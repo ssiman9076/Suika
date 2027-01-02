@@ -357,6 +357,7 @@ button:disabled {
 #code {
   text-transform: uppercase;
 }
+.codein{display:grid;grid-template-columns:1fr auto;gap:8px}.codein .mini{min-height:100%;padding:0 16px}
 .stack input {
   text-align: center;
 }
@@ -1458,7 +1459,7 @@ body.typing .page{padding-bottom:calc(var(--kb,0px) + 40px)}
 .dare .card small{display:inline-block;background:#ffc04a;color:#5a3700;border-radius:99px;padding:3px 16px;font:400 17px Jua,Pretendard,sans-serif}
 .dare .card canvas{display:block;width:124px;height:124px;margin:4px auto 0;animation:bob 1.6s ease-in-out infinite}
 .dare .card b{font-size:23px}.dare .card strong{display:block;font:400 44px/1.15 Jua,Pretendard,sans-serif;color:var(--coral2);margin-top:2px}
-.dare .card p{margin:4px 0 16px;word-break:keep-all;text-wrap:balance}.dare .row2{grid-template-columns:1fr 1.5fr}.dare .row2 button{padding:0}
+.dare .card p{margin:4px 0 16px;word-break:keep-all;text-wrap:balance}.notice .row2{grid-template-columns:1fr 1.5fr}.notice .row2 button{padding:0}
 #game.solo #rope .end{display:none}
 @media(prefers-reduced-motion:reduce){.dare .card canvas{animation:none}}
 
