@@ -146,7 +146,6 @@ function rescued(i, won) {
   rescueScene(i, best);
   react(0, 1, 1500);
   react(1, 1, 1500);
-  window.onMoment?.('rescue', { mine: !i, best });
   if (g.net === 'online') {
     const p = findPeer(match.host ? match.guest : match.to)?.presence;
     if (p) editRec(whoOf(p), (e) => ((e.co ||= { m: 0, l: 0, w: 0 }), (e.co[i ? 's' : 'g'] = (e.co[i ? 's' : 'g'] || 0) + 1)));
@@ -226,7 +225,6 @@ function fused(id, n) {
   fuseScene(F, r.first);
   react(0, 1, 1500);
   react(1, 1, 1500);
-  window.onMoment?.('fuse', { id });
 }
 /** 두 과일이 양쪽에서 날아와 하나가 된다 */
 function fuseScene(F, first) {

@@ -586,6 +586,7 @@ function finishSolo(score, oldBest, newBest) {
   const g = game;
   popAway(g.me, () => {
     $('end').hidden = false;
+    REPLAY.show();
     rollUp($('es0'), score);
     if (good || newBest) confetti();
     if (sub !== 'fest') drawIcon($('eC'), good ? 10 : 4, { m: good ? 1 : 3 });
@@ -749,6 +750,7 @@ function finishMatch(kind, why, newBest = false) {
     () => {
       if (game !== g || !g.done) return;
       $('end').hidden = false;
+      REPLAY.show(w);
       rollUp($('es0'), game.me.score);
       rollUp($('es1'), game.op ? game.op.score : game.rs);
       if ((!w && !walkover) || (m === 'local' && w < 2)) confetti();
@@ -1320,10 +1322,11 @@ function drawFrame(now) {
   else if (mini) miniFrame(dt);
   else if (game?.co) {
     tickCoop(dt);
-    if (game?.co) drawCoop(dt), drawPickBar();
+    if (game?.co) REPLAY.see(game, dt), drawCoop(dt), drawPickBar();
   } else if (game) {
     tickGame(dt);
     if (!game) return;
+    REPLAY.see(game, dt); // 명장면으로 다시 보여 줄 판의 모습을 담는다
     const { me, op, mode } = game,
       untimed = !isFinite(game.limit),
       left = untimed ? 999 : game.limit - Math.max(0, game.t);
