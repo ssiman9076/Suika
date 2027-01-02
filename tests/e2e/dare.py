@@ -15,6 +15,8 @@ def play(q,n,xs):
 def end(q,score=None):
     if score is not None:q.evaluate("s=>{game.me.score=s}",score);q.wait_for_timeout(120)
     q.evaluate("game.me.dead=true;0");q.wait_for_selector('#end:not([hidden])',timeout=15000);q.wait_for_timeout(300)
+    try:q.wait_for_function("document.getElementById('es0').textContent===String(game.me.score)",timeout=5000) # 점수가 올라가는 연출이 끝날 때까지
+    except Exception:pass
 with Env() as E:
     A=phone(E,'율떵이');A.goto(U);A.click('#mSolo');live(A);play(A,24,[60,120,180,240,300]);orderA=A.evaluate("game.me.drops");end(A)
     p=A.evaluate("game.me.score");ck('혼자 한 뒤 도전장 단추',A.is_visible('#share') and A.inner_text('#share')=='친구에게 도전장 보내기',p);shot(A,'d1-solo-end')

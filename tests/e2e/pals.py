@@ -34,6 +34,9 @@ try:
         B.wait_for_timeout(400);B.evaluate("peerLink.mine.rdy||$('wRdy').click()");A.wait_for_selector('#wGo:enabled',timeout=9000);A.click('[data-g=suika]');A.click('#wGo')
         for q,k in((A,ka),(B,kb)):q.wait_for_function("game&&game.live&&!game.done",timeout=25000);q.evaluate("series.wins=[1,1];series.n=3;0");q.evaluate(BUSY%(k,ms))
         for q in(A,B):q.wait_for_function("game&&game.done&&!$('end').hidden",timeout=60000)
+        for q in(A,B): # 점수가 올라가는 연출이 끝날 때까지
+            try:q.wait_for_function("document.getElementById('es0').textContent===String(game.me.score)&&document.getElementById('es1').textContent===String(game.op?game.op.score:game.rs)",timeout=6000)
+            except Exception:pass
         A.wait_for_timeout(700);a=[A.inner_text('#es0'),A.inner_text('#es1')];z=[B.inner_text('#es1'),B.inner_text('#es0')];win=A if ka>kb else B;lose=B if ka>kb else A
         ck(f'끝난 점수가 두 휴대폰에서 같음 {n+1}',a==z and a[0]!=a[1],[a,z]);ck('까닭도 자기 쪽에서 본 말',('끌어왔어요' in win.inner_text('#eS')) and ('끌려갔어요' in lose.inner_text('#eS')))
     st=A.evaluate("i=>ACCOUNT.friendStats(i)",B.evaluate('me_.publicId'))['data'];ck('서버의 친구 기록에 세 판이 모두 남음',st['plays']==3 and st['versus']['wins']==1 and st['versus']['losses']==2,st['versus'])
