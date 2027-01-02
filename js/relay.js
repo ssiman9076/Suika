@@ -12,6 +12,7 @@ class OwnRelay {
     this.fn = {};
     this.subs = new Set();
     this.held = new Map(); // 주소마다 보낼 차례를 기다리는 판 모양
+    this.timers = new Map();
     this.sentAt = new Map();
     this.ref = 0;
     this.tries = 0;
@@ -77,23 +78,27 @@ class OwnRelay {
   }
   /** soon: 바로 보내야 하는 것(나가기, 쪽지). 판 모양은 주소마다 0.2초에 한 번, 가장 새것만 */
   publish(t, bytes, soon = true) {
-    const now = Date.now(),
-      wait = (this.sentAt.get(t) || 0) + OWN_GAP - now;
+    const wait = (this.sentAt.get(t) || 0) + OWN_GAP - Date.now(),
+      old = this.held.get(t);
     if (!soon && wait > 0) {
-      if (!this.held.has(t))
-        setTimeout(() => {
-          const b = this.held.get(t);
-          this.held.delete(t);
-          if (b && this.connected) this.put(t, b);
-        }, wait);
       this.held.set(t, bytes);
+      if (!this.timers.has(t))
+        this.timers.set(t, setTimeout(() => {
+          const b = this.held.get(t);
+          this.drop(t);
+          if (b && this.connected) this.put(t, b);
+        }, wait));
       return;
     }
-    // 차례를 기다리던 소식이 있으면 지우지 말고 먼저 내보낸다(나가기 바로 앞의 '잠깐 자리 비움'이 사라지지 않게)
-    const b = this.held.get(t);
-    this.held.delete(t);
-    if (b) this.put(t, b);
+    this.drop(t); // 예약해 둔 것을 지우지 않으면 예약이 둘이 되어 두 배로 보낸다
+    // 급한 것은 기다리던 소식 뒤에 나가야 한다(나가기 바로 앞의 '잠깐 자리 비움'이 사라지지 않게). 판 모양은 새것만 보내면 된다
+    if (soon && old) this.put(t, old);
     this.put(t, bytes);
+  }
+  drop(t) {
+    clearTimeout(this.timers.get(t));
+    this.timers.delete(t);
+    this.held.delete(t);
   }
   put(t, bytes) {
     let s = '';
@@ -105,6 +110,7 @@ class OwnRelay {
   end() {
     this.dead = true;
     this.connected = false;
+    for (const t of [...this.timers.keys()]) this.drop(t);
     clearTimeout(this.again);
     clearInterval(this.beat);
     this.ws?.close();

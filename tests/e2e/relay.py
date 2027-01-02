@@ -5,15 +5,18 @@ bad=0
 def ck(name,ok,d=''):
     global bad;bad+=not ok;print('통과' if ok else '실패','|',name,'|',d if d!='' else '',flush=True)
 OWN="window.OWN_RELAY={url:'http://127.0.0.1:8885',anonKey:'sb_publishable_t'};";NO_MQ="Object.defineProperty(window,'RELAY_URL',{get:()=>'ws://127.0.0.1:1',set(){}});";NO_OWN="window.OWN_RELAY={url:'http://127.0.0.1:1',anonKey:'sb_publishable_t'};"
-count=lambda:int(urllib.request.urlopen('http://127.0.0.1:8885/count').read());U='http://localhost:8123/'
+# 보내는 쪽에서 센다. 받는 서버에서 세면 느린 컴퓨터에서 밀린 것까지 한꺼번에 세게 된다
+out=lambda P:P.evaluate("[performance.now(),(peerLink.ways().find(w=>w.own)||{sent:0}).sent]")
+per=lambda a,b:sum((y[1]-x[1])*1000/(y[0]-x[0]) for x,y in zip(a,b))
+U='http://localhost:8123/'
 def live(P):P.wait_for_function("game&&game.live&&!game.done",timeout=25000)
 def play(E,name,a,b,rtc=False,secs=6):
     A=E.page(h=797,block_rtc=not rtc,init=a);B=E.page(h=797,block_rtc=not rtc,init=b);A.goto(U);B.goto(U);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);A.wait_for_timeout(900);t=time.time();B.evaluate("c=>{enter(c)}",A.evaluate("peerLink.code"))
     try:A.wait_for_function("match.guests.length>0",timeout=30000);B.wait_for_function("match.in",timeout=20000)
     except Exception:ck(name+': 들어감',False,B.inner_text('#nst'));return A,B,None
-    d=time.time()-t;via=B.evaluate("peerLink.status(match.to)");A.click('[data-g=suika]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=12000);A.click('#wGo');live(A);live(B);n0=count();t=time.time()
+    d=time.time()-t;via=B.evaluate("peerLink.status(match.to)");A.click('[data-g=suika]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=12000);A.click('#wGo');live(A);live(B);n0=[out(P) for P in(A,B)]
     for P in(A,B):P.evaluate("window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done||!game.live)return;m.aim(aiChooseX(m,40));m.drop()},500);0")
-    A.wait_for_timeout(secs*1000);rate=(count()-n0)/(time.time()-t)
+    A.wait_for_timeout(secs*1000);rate=per(n0,[out(P) for P in(A,B)])
     for P in(A,B):P.evaluate("clearInterval(window.__t);game.me.step=()=>{};0")
     A.wait_for_timeout(1500);s=[P.evaluate("[game.me.score,game.rs]") for P in(A,B)];ck(f'{name}: 들어가서 한 판',s[0]==s[1][::-1] and s[0][0]+s[0][1]>0,f'{d:.1f}초, {via}, 점수 {s}, 우리 서버 1초에 {rate:.1f}개');return A,B,rate
 with Env() as E:
@@ -51,7 +54,7 @@ with Env() as E:
     A.click('[data-g=suika]');A.wait_for_function("document.querySelector('#wGo').textContent.includes('4명')&&!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
     for P in Ps:live(P)
     for P in Ps:P.evaluate("window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done||!game.live)return;m.aim(aiChooseX(m,40));m.drop()},600);0")
-    n0=count();t=time.time();A.wait_for_timeout(7000);rate=(count()-n0)/(time.time()-t)
+    n0=[out(P) for P in Ps];A.wait_for_timeout(7000);rate=per(n0,[out(P) for P in Ps])
     for P in Ps:P.evaluate("clearInterval(window.__t);0")
     for _ in range(25):
         A.wait_for_timeout(200);sc=[[P.evaluate("game.me.score")]+P.evaluate("game.party.map(o=>o.s)") for P in Ps];s=[x[0] for x in sc];same=all(sc[i]==s[i:]+s[:i] for i in range(4))

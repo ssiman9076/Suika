@@ -29,5 +29,6 @@ with Env() as E:
     many('기록 속 값이 이상할 때',[((k,v),{'suika-prog':{**REAL['suika-prog'],k:v}}) for k,l in PROG.items() for v in l])
     many('저장 열쇠마다 이상한 값',[((k,v),{k:v}) for k in KEYS for v in JUNK],True)
     # 아직 레벨이 안 되는 스킨은 벗겨져야 한다
-    boot({'suika-prog':{'skin':9,'theme':'candy'}});ck('레벨이 모자라면 기본으로',q.evaluate('[prog.skin,prog.theme]')==[0,'auto'],q.evaluate('[prog.skin,prog.theme]'))
+    # 나머지 칸이 비어 있으면 기록이 깨진 것으로 보고 오늘 사본에서 되살리므로(keep.js) 온전한 기록으로 본다
+    boot({'suika-prog':{**REAL['suika-prog'],'skin':9,'theme':'candy'}});ck('레벨이 모자라면 기본으로',q.evaluate('[prog.skin,prog.theme]')==[0,'auto'],q.evaluate('[prog.skin,prog.theme]'))
 sys.exit(bad>0)

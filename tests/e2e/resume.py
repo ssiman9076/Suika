@@ -7,13 +7,14 @@ U='http://localhost:8123/';ONLY=sys.argv[1] if len(sys.argv)>1 else ''
 LIVE="(game?.live&&!game.done&&!match.gone&&!(game.holdTo>Date.now()))"
 def ok(P,t=45):
     s=time.time();P.wait_for_function(LIVE,timeout=t*1000);return time.time()-s
-def room(E,gm,n=1,**k):
+def room(E,gm,n=1,wait=True,**k):
     A=E.page(h=844,**k);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');link=A.inner_text('#link');G=[]
     A.click(f'#wGs [data-g={gm}]')
     for i in range(n):
         P=E.page(h=844,**k);P.goto(link);G.append(P);P.wait_for_selector('#wRdy:visible',timeout=25000);P.click('#wRdy')
     A.wait_for_function(f"document.querySelector('#wGo').textContent.includes('{'시작' if n==1 else str(n+1)+'명'}')&&!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
-    for P in [A]+G:ok(P)
+    if wait:
+        for P in [A]+G:ok(P)
     return A,G
 def fill(P,k=70):P.evaluate(f"for(const[l,x]of[[6,60],[4,170],[7,250]])game.me.add(l,x,300);game.me.score+={k};0")
 S="JSON.stringify([match.round,game.me.fs.length,game.me.score])"
@@ -112,6 +113,30 @@ def four(E):
             try:t=ok(P,25);good=P.evaluate(S)==a and A.evaluate("game.party.length==3&&!game.left.size&&!game.done")
             except Exception:t=25;good=False
             ck(f'경기 네 명({w}): {how}',good,f"{t:.1f}초 {P.inner_text('#lState')}")
+@test
+def early(E):
+    # 시작하는 중(셋을 세는 동안)과 라운드 사이에는 담아 둔 판이 없다. 그때 새로고침해도 한 사람만 판에 남으면 안 된다
+    ON="(()=>{const g=game||mini;return !!g&&!g.done&&(g.live||!!mini)&&!match.gone&&!(g.holdTo>Date.now())})()";WAIT="view=='wait'&&(match.host?match.guests.length>0&&!Object.keys(match.lostAt).length:match.in&&!match.gone)"
+    def both(A,B,js,t=30):
+        s=time.time()
+        try:
+            for P in(A,B):P.wait_for_function(js,timeout=t*1000)
+            return time.time()-s
+        except Exception:return None
+    look=lambda A,B:[P.evaluate("[view,match.host,match.round,playKind(),!!(game||mini)?.done].join()") for P in(A,B)]
+    def again(A,B):
+        # 대기실로 돌아온 뒤 다시 시작할 수 있는지
+        B.click('#wRdy');A.wait_for_selector('#wGo:enabled',timeout=9000);A.click('#wGo');return both(A,B,ON) is not None and A.evaluate("match.round")==B.evaluate("match.round")
+    for gm in('suika','pang','coop','help','lab','omok'):
+        A,(B,)=room(E,gm,wait=False);B.wait_for_function("view!='wait'",timeout=9000);B.reload();t=both(A,B,ON);ck(f'{gm}: 시작하는 중에 친구가 새로고침',t is not None and A.evaluate("match.round")==B.evaluate("match.round"),f'{t} {look(A,B)}');A.context.close();B.context.close()
+    for gm in('suika','coop','omok'):
+        A,(B,)=room(E,gm,wait=False);A.wait_for_function("view!='wait'",timeout=9000);A.reload();t=both(A,B,f"({WAIT})||{ON}");same=A.evaluate("view=='wait'")==B.evaluate("view=='wait'");ck(f'{gm}: 시작하는 중에 방장이 새로고침하면 둘이 같은 곳에',t is not None and same,f'{t} {look(A,B)} {B.inner_text("#wSub") if same else ""}')
+        if A.evaluate("view=='wait'"):ck(f'{gm}: 그 뒤 다시 시작할 수 있음',again(A,B),look(A,B))
+        A.context.close();B.context.close()
+    # 라운드 사이
+    A,(B,)=room(E,'suika');B.evaluate("game.me.dead=true;0");B.wait_for_function("game.done",timeout=9000);B.wait_for_timeout(600);B.reload();A.wait_for_function("match.round==2&&game.live",timeout=40000);t=both(A,B,ON+"&&match.round==2");ck('라운드 사이에 친구가 새로고침해도 다음 라운드로',t is not None and A.evaluate("series.wins.join()")=='1,0' and B.evaluate("series.wins.join()")=='0,1',[look(A,B),A.evaluate("series.wins.join()"),B.evaluate("series.wins.join()")])
+    B.evaluate("game.me.dead=true;0");[P.wait_for_selector('#end',state='visible',timeout=30000) for P in(A,B)];ck('그 경기가 2 대 0으로 끝남','2 : 0' in A.inner_text('#eS') and '0 : 2' in B.inner_text('#eS'),[A.inner_text('#eS'),B.inner_text('#eS')]);A.context.close();B.context.close()
+    A,(B,)=room(E,'suika');B.evaluate("game.me.dead=true;0");A.wait_for_function("game.done",timeout=9000);A.wait_for_timeout(600);A.reload();t=both(A,B,WAIT);ck('라운드 사이에 방장이 새로고침하면 둘 다 대기실로',t is not None,f'{t} {look(A,B)}');ck('그 뒤 다시 시작할 수 있음',t is not None and again(A,B),look(A,B))
 @test
 def tabs(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
