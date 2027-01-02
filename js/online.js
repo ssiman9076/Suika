@@ -217,7 +217,8 @@ const peerLink = {
           connectTimeout: 8000,
         }),
       ),
-      links = new Map();
+      links = new Map(),
+      left = new Map(); // 방금 나간 사람: 더 느린 길로 뒤늦게 온 옛 소식이 그 사람을 되살리지 않게 잠깐 기억한다
     let seq = Date.now();
     // 네 번째 길: 우리 서버. 방장은 처음부터 듣고, 친구는 직접 연결이 안 될 때만 연다(아래 knock)
     const own = window.OWN_RELAY || window.FP_SUPABASE,
@@ -250,9 +251,8 @@ const peerLink = {
             this.dirty = true;
           },
           bye() {
-            m.publish(to, {
-              bye: 1,
-            });
+            // 새로고침처럼 잠깐 나가는 것이면 그것도 함께 적는다. 앞서 보낸 상태보다 먼저 닿을 수 있다
+            m.publish(to, { bye: 1, aw: peerLink.mine.aw ? 1 : undefined });
           },
           put() {
             this.dirty = false;
@@ -290,12 +290,13 @@ const peerLink = {
           if (!x.own) c.pub = Date.now();
           if (!(o.n > (c.n || 0))) return;
           c.n = o.n;
-        }
+        } else if (Date.now() - (left.get(id)?.at || 0) < 1500 && !(o.n > left.get(id).n)) return;
         if (o.bye) {
           if (c) {
             links.delete(id);
+            left.set(id, { n: o.n, at: Date.now() });
             // 잠깐 나간 사람(aw)은 나간 것으로 치지 않고 기다린다
-            if (this.conns.has(c) && !this.P.get(id)?.presence.aw) this.got(id, {});
+            if (this.conns.has(c) && !o.aw && !this.P.get(id)?.presence.aw) this.got(id, {});
             this.drop(c);
           }
           return;

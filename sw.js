@@ -2,8 +2,8 @@
  * 화면(index.html)은 늘 새것을 먼저 물어보고, 2초 안에 답이 없거나 서버가 오류로 답하면 받아 둔 것을 연다.
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
-const VERSION = 'suika-v29';
-const STAMP = 'e838593ccd';
+const VERSION = 'suika-v30';
+const STAMP = 'bd3f5a5461';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=dfa6c7bcc8',
@@ -13,7 +13,7 @@ const CODE = [
   'vendor/mqtt.min.js?h=b088a7f904',
   'vendor/nacl.min.js?h=3ec535c004',
   'vendor/qrcode.js?h=79ec86f828',
-  'js/core.js?h=a9ccd3c34f',
+  'js/core.js?h=34c17accd3',
   'js/fruits.js?h=cabf595125',
   'js/audio.js?h=264c584469',
   'js/board.js?h=68e9f5955b',
@@ -26,8 +26,8 @@ const CODE = [
   'js/records.js?h=4aafa094f4',
   'js/session.js?h=d29e2ad8a1',
   'js/seal.js?h=7c14aeabe1',
-  'js/relay.js?h=9f8e58cd4d',
-  'js/online.js?h=a859dd2314',
+  'js/relay.js?h=7f53aded69',
+  'js/online.js?h=55185d9ac4',
   'js/quick.js?h=49f182428d',
   'js/net.js?h=31d26feb42',
   'js/battle.js?h=5906563765',

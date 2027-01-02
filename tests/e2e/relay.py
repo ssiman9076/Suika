@@ -26,6 +26,24 @@ with Env() as E:
     A,B,r=play(E,'둘 다 될 때',OWN,OWN);ck('공개 중계가 되면 우리 서버는 거의 쓰지 않음',r is not None and r<.4,r);A.context.close();B.context.close()
     A,B,r=play(E,'직접 연결이 될 때',OWN,OWN,rtc=True);ck('직접 연결이면 우리 서버를 쓰지 않음',r is not None and r<.4 and B.evaluate("peerLink.status(match.to)")=='direct',r);A.context.close();B.context.close()
     A,B,r=play(E,'우리 서버가 꺼져 있을 때',NO_OWN,NO_OWN);A.context.close();B.context.close()
+    # 하던 판에서 새로고침하면 '나갔다'가 아니라 '잠깐 자리를 비웠다'로 알고 기다린다. 나가기 단추는 바로 끝난다
+    for name,a,b in(('우리 서버만',OWN+NO_MQ,OWN+NO_MQ),('공개 중계와 우리 서버가 다 될 때',OWN,OWN)):
+        A,B,r=play(E,name+'(새로고침)',a,b)
+        for who,P,Q in(('방장이',A,B),('친구가',B,A)):
+            P.reload();P.wait_for_function('window.gameReady');ok=True
+            try:
+                for q in(P,Q):q.wait_for_function("game&&game.live&&!game.done&&!match.gone",timeout=15000)
+                t0=[q.evaluate('game.t') for q in(P,Q)];P.wait_for_timeout(2500);ok=all(q.evaluate('game.t')>t for q,t in zip((P,Q),t0))
+            except Exception:ok=False
+            ck(f'{name}: {who} 새로고침해도 이어짐',ok and Q.evaluate("localStorage.getItem('suika-rec')") is None,Q.evaluate("[game?.done,document.getElementById('eS').textContent,localStorage.getItem('suika-rec')].join(' | ')"))
+        leave(B);t=time.time()
+        try:A.wait_for_function("game.done",timeout=6000)
+        except Exception:pass
+        ck(name+': 나가기 단추는 바로 끝남',A.evaluate("game.done") and '나갔어요' in A.inner_text('#eS'),f"{time.time()-t:.1f}초 {A.inner_text('#eS')}");A.context.close();B.context.close()
+    # 더 느린 길로 같은 소식이 0.3초 늦게 또 와도(길이 둘이면 흔하다) 나간 사람이 되살아나지 않는다
+    LATE="{const W=window.WebSocket;window.WebSocket=class extends W{get onmessage(){return super.onmessage}set onmessage(f){super.onmessage=e=>{f(e);if(this.url.includes(':8885'))setTimeout(()=>f(e),300)}}}};"
+    A,B,r=play(E,'같은 소식이 늦게 또 올 때',OWN+NO_MQ+LATE,OWN+NO_MQ+LATE,secs=3);A.evaluate("(()=>{window.__back=0;const f=peerLink.fire;peerLink.fire=function(){if(!this.P.size)window.__gone=1;else if(window.__gone)window.__back++;return f.apply(this,arguments)}})()")
+    leave(B);A.wait_for_function("game.done",timeout=6000);A.wait_for_timeout(1500);ck('나간 사람이 되살아나지 않음',A.evaluate("window.__gone===1&&window.__back===0&&!peerLink.P.size"),A.evaluate("[window.__gone,window.__back,peerLink.P.size]"));A.context.close();B.context.close()
     # 점검용 주소: 길 하나만 골라 쓰기
     for net,want in(('own','own'),('mqtt','mqtt'),('direct','direct')):
         A=E.page(h=797,init=OWN);B=E.page(h=797,init=OWN);A.goto(U+'?net='+net);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);B.goto(U+'?net='+net+'&room='+A.evaluate("peerLink.code"))

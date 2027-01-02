@@ -89,7 +89,10 @@ class OwnRelay {
       this.held.set(t, bytes);
       return;
     }
+    // 차례를 기다리던 소식이 있으면 지우지 말고 먼저 내보낸다(나가기 바로 앞의 '잠깐 자리 비움'이 사라지지 않게)
+    const b = this.held.get(t);
     this.held.delete(t);
+    if (b) this.put(t, b);
     this.put(t, bytes);
   }
   put(t, bytes) {
