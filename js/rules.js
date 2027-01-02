@@ -7,9 +7,9 @@
  */
 const RULES = {
   classic: { name: '클래식', sub: '처음부터 있던 규칙 그대로' },
-  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true, spRate: [0.82, 1.2, 1.02, 0.88, 0.8, 1.16, 1.85, 0.41] },
-  chaos: { name: '카오스', sub: '빙판, 태풍, 화산이 번갈아 와요', env: true },
-  lab: { name: '연구소', sub: '두 과일을 조합해 새 과일 발견', lab: true, keepMelon: true },
+  pang: { name: '팡팡', sub: '과일을 배달하고 낚고 바꿔요', skills: true, soft: true, parry: true, spRate: [0.82, 1.2, 1.02, 0.88, 0.8, 1.16, 1.85, 0.41] },
+  chaos: { name: '카오스', sub: '빙판, 태풍, 화산이 번갈아 와요', env: true, parry: true },
+  lab: { name: '연구소', sub: '두 과일을 조합해 새 과일 발견', lab: true, keepMelon: true, parry: true },
   coop: { name: '협동', sub: '한 팀이 되어 미션을 깨요', keepMelon: true },
   quirk: { name: '별난 과일', sub: '과일마다 튀고 구르는 게 달라요', traits: true },
 };
@@ -64,6 +64,7 @@ Object.assign(Board.prototype, {
     this.skills = !!R.skills;
     this.soft = !!R.soft;
     this.traits = !!R.traits;
+    this.parry = !!R.parry; // 놓은 과일이 합쳐질 틈을 준다: 씨앗이 떨어지기 직전에 맞춰 합치면 반격이 된다
     this.keepMelon = !!R.keepMelon;
     this.spRate = R.spRate || BALANCE.spRate; // 필살 게이지가 차는 빠르기(과일 친구마다)
     this.isLab = !!R.lab;

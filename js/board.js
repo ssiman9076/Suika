@@ -30,6 +30,7 @@ const BALANCE = {
   comboWindow: 0.9, // 이 시간 안에 또 합치면 콤보
   seedRipe: 20, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
   counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
+  rainDelay: 0.6, // 과일을 놓은 뒤 씨앗이 쏟아지기까지(초). 이 사이에 합치면 막거나 반격한다. 클래식은 예전처럼 놓자마자 쏟아진다(rules.js의 parry)
   puff: 1.25, // 뻥튀기 마법: 반지름 배율
   // 캐릭터마다 필살 게이지가 차는 속도(자동 대전 승률을 보고 맞춤). CHARS 순서
   spRate: [0.78, 1.35, 0.97, 0.76, 0.65, 1.55, 1.9, 0.355],
@@ -111,6 +112,7 @@ class Board {
         maxCombo: 0,
         melons: 0, // 만든 수박 수
         merges: 0,
+        rainT: 0, // 과일을 놓은 뒤 씨앗이 쏟아지기까지 남은 시간(0이면 아직 놓지 않음)
         held: 0, // 지금 과일을 들고 있은 시간
         tidy: 0, // 공격으로 쌓인 정리 점수
         carry: 0, // 아직 안 보낸 수박씨의 소수점
@@ -241,7 +243,7 @@ class Board {
     this.cur = this.next;
     this.next = this.pick();
     this.cool = this.cd = this.ice > 0 ? 1.25 : 0.5;
-    if (this.pend && this.pt > 1) this.rain();
+    if (this.pend && this.pt > 1) this.parry ? (this.rainT ||= BALANCE.rainDelay) : this.rain();
     this.snd && sfx('drop', { vol: 0.7, rate: 1.15 - RADIUS[f.l] / 300 });
     this.snd && buzz(8);
     return true;
@@ -517,7 +519,7 @@ class Board {
   rain() {
     const n = Math.min(6, this.pend);
     this.pend -= n;
-    this.pt = 0;
+    this.pt = this.rainT = 0;
     const w = this.W / n;
     for (let i = 0; i < n; i++) {
       const x = Math.max(12, Math.min(this.W - 12, w * (i + 0.2 + 0.6 * Math.random())));
@@ -742,8 +744,9 @@ class Board {
     this.shake -= dt;
     if (this.pend) {
       this.pt += dt;
-      if (this.pt > 4 && !this.frozen) this.rain();
-    }
+      if (this.rainT > 0) this.rainT -= dt;
+      if ((this.pt > 4 || (this.rainT !== 0 && this.rainT <= 0)) && !this.frozen) this.rain();
+    } else this.rainT = 0;
     this.flash -= dt;
     this.thud -= dt;
     this.shield -= dt;
