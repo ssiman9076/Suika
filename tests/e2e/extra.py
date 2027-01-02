@@ -51,7 +51,7 @@ with Env() as E:
         A.wait_for_timeout(500);B.evaluate("game.me.dead=true");A.wait_for_timeout(1300)
         if A.is_visible('#end'):break
         A.wait_for_timeout(3600)
-    end(A);end(B);co=[P.evaluate(f"JSON.stringify(store.get('suika-rec',{{}})['{n}'].co)") for P,n in((A,'바다'),(B,'하늘'))];ck('함께 미션: 두 사람 기록이 같음',co[0]==co[1] and '"l":4' in co[0],co)
+    end(A);end(B);co=[P.evaluate(f"JSON.stringify(Object.values(store.get('suika-rec',{{}})).find(r=>r.n==='{n}')?.co||null)") for P,n in((A,'바다'),(B,'하늘'))];ck('함께 미션: 두 사람 기록이 같음',co[0]==co[1] and '"l":4' in co[0],co)
     ck('진 쪽은 복수전 신청',B.inner_text('#again')=='복수전 하기');shot(B,'x_lose');B.click('#toRoom');A.click('#toRoom');A.wait_for_timeout(900);rv='복수전 신청!' in A.inner_text('#duo');B.click('#wRdy');A.wait_for_timeout(900);shot(A,'x_wait');ck('복수전 신청이 상대에게 보이고, 준비하면 시작 가능',rv and A.is_enabled('#wGo'))
     A.click('#wGo');live(A);live(B);A.click('.emo');shot(A,'x_emo');A.click('[data-e="6"]');B.wait_for_timeout(600);ck('새 이모티콘이 상대에게 보임','좋아해' in B.inner_text('#bub1'))
     ck('자바스크립트 오류 없음',not E.errs,E.errs[:3])

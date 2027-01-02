@@ -37,7 +37,10 @@ with Env() as E:
     k=P.evaluate("DARE.pack({s:12345,m:'solo',p:400,c:2,n:'친구',step:1,line:[10,40,90,160,260,400]})");starts.append(('도전장',f"startDare('{k}')"))
     no=[]
     for name,js in starts:
-        boot(P);P.evaluate("store.set('fp-solo',[]);0");P.evaluate(js+";0");P.wait_for_function(LIVE,timeout=9000);P.evaluate(PLAY);P.wait_for_timeout(3600);P.evaluate("clearInterval(window.__t);0");P.wait_for_timeout(900);P.evaluate("saveSolo(true);0");a=P.evaluate(LOOK);lim=P.evaluate("game.limit");pair=P.evaluate("game.me.pair??null");rs=P.evaluate("[game.rs,game.dare?.p??0].join()");boot(P)
+        boot(P);P.evaluate("store.set('fp-solo',[]);0");P.evaluate(js+";0");P.wait_for_function(LIVE,timeout=9000);P.evaluate(PLAY);P.wait_for_timeout(3600);P.evaluate("clearInterval(window.__t);0");P.wait_for_timeout(900)
+        try:P.wait_for_function("game.me.fs.every(f=>f.hit&&Math.hypot(f.vx,f.vy)<12)&&game.me.ct<=0",timeout=6000) # 구르던 과일이 읽은 뒤에 합쳐지면 견줄 수 없다
+        except Exception:pass
+        P.evaluate("saveSolo(true);0");a=P.evaluate(LOOK);lim=P.evaluate("game.limit");pair=P.evaluate("game.me.pair??null");rs=P.evaluate("[game.rs,game.dare?.p??0].join()");boot(P)
         if not P.is_visible('#soloBack'):no.append((name,'단추 없음'));continue
         t=P.inner_text('#soloBack');a['fs']=P.evaluate(SAVED);P.click('#soloBack');P.wait_for_timeout(300);b=P.evaluate(LOOK);ok=same(a,b) and near(a,b) and P.evaluate("game.limit")==lim and P.evaluate("game.me.pair??null")==pair and P.evaluate("[DARE_AT(),game.dare?.p??0].join()".replace('DARE_AT()','game.dare?DARE.at(game.dare,game.me.drops):game.rs'))==rs
         P.wait_for_function(LIVE,timeout=9000);P.evaluate(PLAY);P.wait_for_timeout(700)

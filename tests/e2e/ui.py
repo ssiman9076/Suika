@@ -128,7 +128,7 @@ if __name__=='__main__':
     q.evaluate("game.op.step=()=>{};game.op.fs=[];for(let y=480;y>150;y-=70)for(const x of[60,180,300]){const f=game.op.add(6,x,y);f.age=5}0");q.wait_for_timeout(500);ck('상대 위험 표시',q.inner_text('#opDg')=='위험!',q.evaluate('dangerOf(game.op)'));m=q.locator('#mini').bounding_box();ck('상대 판이 예전(32x44)보다 큼',m['width']>=56 and m['height']>=80,m)
     # 결과: 실제로 한 일의 수, 경험치
     q.evaluate("$('end').hidden=true;showScreen('home');newSeries([3,1]);startGame('ai',{names:['나','컴'],lv:LEVELS[0],rule:'pang'});game.t=-.05;game.ai=1e9;0");q.wait_for_function('game.live')
-    q.evaluate("game.me.onAtk(4);game.me.onAtk(2);game.me.onCounter(1);game.me.sp=100;game.me.useSpecial();window.__x=mark.lv.xp;finishGame(0,'상대가 나갔어요',true)");q.wait_for_selector('#end',state='visible');s=q.inner_text('#stats')
+    q.evaluate("game.me.onAtk(4);game.me.onAtk(2);game.me.onCounter(1);game.me.sp=100;game.me.useSpecial();window.__x=mark.lv.xp;game.t=36;game.me.score+=40;game.me.merges+=5;finishGame(0,'상대가 나갔어요',true)");q.wait_for_selector('#end',state='visible');s=q.inner_text('#stats')
     ck('결과: 공격·반격·필살기 수',re.search(r'2\s*성공한 공격',s) and re.search(r'1\s*반격',s) and re.search(r'1\s*필살기',s),s.replace('\n',' '));ck('결과: 상대가 나간 승리는 따로 표시',q.inner_text('#eT')=='상대가 나가서 끝났어요' ,q.inner_text('#eT'))
     ck('결과: 얻은 경험치가 실제 차이와 같음',q.inner_text('#xpG').startswith('+%d EXP'%q.evaluate('levelNow().xp-__x')),q.inner_text('#xpG'));q.click('#leave')
     # 소리: 곡은 하나만, 겹침 제한, 앱 전환 뒤 되살아남
