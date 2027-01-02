@@ -229,7 +229,7 @@ function resumeHost(code) {
     waiting = (p.keep.guests || []).filter((id) => !others.includes(id));
   Object.assign(match, {
     host: true, code, to: null, gen: p.gen, who: p.who, marks: p.marks, seats: p.seats, seat: p.seat, rosterKey: '',
-    guests: [...others, ...waiting], lostAt: Object.fromEntries([...others, ...waiting].map((id) => [id, now])),
+    guests: [...others, ...waiting], lostAt: Object.fromEntries([...others, ...waiting].map((id) => [id, now])), whos: {},
     guest: p.kind === 'party' || p.kind === 'omok' ? null : others[0], gone: now, regroup: now + 25000, keep: p.keep, hp: null,
   });
   sendState({ ...p.keep, gen: p.gen });
@@ -300,7 +300,7 @@ function takeOver(quit) {
     host: true, to: null, in: false, gone: 0, hostLeft: 0, hp: null, gen, code, took: now, rosterKey: '',
     round: Math.max(match.round, +p.round || 0),
     guests: inGame ? [...others, ghost] : others,
-    lostAt: Object.fromEntries(others.map((id) => [id, now])),
+    lostAt: Object.fromEntries(others.map((id) => [id, now])), whos: {},
     guest: kind === 'coop' || kind === 'battle' ? ghost : null, guestWho: null, regroup: now + 12000,
   });
   if (inGame) match.lostAt[ghost] = kind === 'party' || kind === 'omok' ? now : since;
@@ -337,14 +337,18 @@ function stepDown() {
   rememberRoom(code, false);
   enter(code, who, rec);
 }
-/** 방장: 하던 사람이 새 주소로 다시 들어오면 표의 지문을 보고 같은 자리로 받아 준다 */
+/**
+ * 방장: 있던 사람이 새 주소로 다시 들어오면 같은 자리로 받아 준다. 하던 판의 자리는 표의 지문으로, 대기실의 자리는 표로 찾는다.
+ * 대기실에서 이것을 하지 않으면 한 사람이 둘로 보이고, 네 명이 꽉 찬 방에서는 돌아올 수 없다
+ */
 function welcomeBack(ps, myId) {
-  if (!match.marks?.length || !match.seats) return;
   for (const o of ps) {
-    if (o.sameTab || o.presence.m !== 'join' || o.presence.to !== myId || !o.presence.who || seatOf(o.peer) >= 0) continue;
-    const k = match.marks.indexOf(ticketMark(o.presence.who)),
-      old = match.seats[k]?.id;
-    if (k < 0 || !old || old === myId) continue;
+    const who = o.presence.who;
+    if (o.sameTab || o.presence.m !== 'join' || o.presence.to !== myId || !who) continue;
+    match.whos[o.peer] = who;
+    const k = seatOf(o.peer) >= 0 || !match.seats ? -1 : (match.marks || []).indexOf(ticketMark(who)),
+      old = k >= 0 ? match.seats[k]?.id : match.guests.find((id) => id !== o.peer && match.whos[id] === who);
+    if (!old || old === myId) continue;
     if (findPeer(old) && !match.lostAt[old] && !o.presence.rj) continue; // 그 사람이 아직 연결되어 있다(같은 표로 탭을 또 연 경우)
     for (const c of [...peerLink.conns])
       if (c.peer === old) {
@@ -357,7 +361,8 @@ function welcomeBack(ps, myId) {
     peerLink.lastQ.delete(old);
     roomPeers = roomPeers.filter((q) => q.peer !== old);
     delete match.lostAt[old];
-    match.guests = [...match.guests.filter((id) => id !== old && id !== o.peer), o.peer];
+    delete match.whos[old];
+    match.guests = match.guests.includes(o.peer) ? match.guests.filter((id) => id !== old) : match.guests.includes(old) ? match.guests.map((id) => (id === old ? o.peer : id)) : [...match.guests, o.peer];
     swapId(old, o.peer);
     if (game?.left?.delete(o.peer)) game.out = game.out.filter((id) => id !== o.peer);
     if (match.guest === o.peer) match.gone = 0;

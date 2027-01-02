@@ -85,6 +85,34 @@ def lobby(E):
     while time.time()-t<20 and not(B.evaluate("match.host") or C.evaluate("match.host")):B.wait_for_timeout(200)
     H,G=(C,B) if C.evaluate("match.host") else (B,C);G.wait_for_function("match.in&&!match.gone&&!match.host&&findPeer(match.to)?.presence.gen==1",timeout=25000);G.click('#wRdy');H.wait_for_selector('#wGo:enabled',timeout=9000);H.click('#wGo');ok(H);ok(G);ck('대기실: 방장이 나가면 친구가 방장이 되어 시작할 수 있음',True)
 @test
+def four(E):
+    # 네 명이 꽉 찬 방에서도 나갔다 온 사람은 '꽉 찼어요'가 아니라 자기 자리로 돌아온다. 처음 온 다섯 번째는 바로 못 들어온다
+    KILL="peerLink.peer=null;0" # 앱이 갑자기 꺼지면 '잠깐 나간다'는 말을 못 남긴다(온라인이 아닌 것처럼 보여 pagehide가 그냥 지나간다)
+    IN="match.in&&view=='wait'&&!document.getElementById('wRdy').hidden";SEATS="[match.guests.length,new Set(match.guests).size,Object.keys(match.lostAt).length].join()"
+    A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');l=A.inner_text('#link');G=[]
+    for i in range(3):
+        P=E.page(h=844,block_rtc=i==1);P.goto(l);P.wait_for_selector('#wRdy:visible',timeout=25000);G.append(P)
+        if not i:P.reload();P.wait_for_function(IN,timeout=20000);A.wait_for_timeout(300);ck('대기실: 새로고침한 친구가 둘로 보이지 않음',A.evaluate(SEATS)=='1,1,0',A.evaluate(SEATS))
+    B,C,D=G;A.wait_for_function("match.guests.length==3",timeout=9000);X=E.page(h=844);X.goto(l);t=time.time();X.wait_for_function("document.querySelector('#lState').textContent.includes('꽉')",timeout=20000);ck('다섯 번째는 기다리지 않고 바로 앎',time.time()-t<4,f'{time.time()-t:.1f}초');X.context.close()
+    for w,P in(('직접 연결',B),('중계',C)):
+        for how in('새로고침','갑자기 꺼졌다 켬'):
+            if how!='새로고침':P.evaluate(KILL)
+            P.reload();t=time.time()
+            try:P.wait_for_function(IN,timeout=20000);A.wait_for_timeout(300);good=A.evaluate(SEATS)=='3,3,0'
+            except Exception:good=False
+            ck(f'대기실 네 명({w}): {how}',good,f"{time.time()-t:.1f}초 {A.evaluate(SEATS)} {P.inner_text('#lState')}")
+    for P in G:P.click('#wRdy')
+    A.click('#wGs [data-g=suika]');A.wait_for_function("document.querySelector('#wGo').textContent.includes('4명')&&!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
+    for P in[A]+G:ok(P)
+    for w,P,k in(('직접 연결',B,30),('중계',C,20)):
+        fill(P,k);P.wait_for_timeout(1200);a=P.evaluate(S)
+        for how in('새로고침','갑자기 꺼졌다 켬'):
+            if how!='새로고침':P.evaluate(KILL)
+            P.reload()
+            try:t=ok(P,25);good=P.evaluate(S)==a and A.evaluate("game.party.length==3&&!game.left.size&&!game.done")
+            except Exception:t=25;good=False
+            ck(f'경기 네 명({w}): {how}',good,f"{t:.1f}초 {P.inner_text('#lState')}")
+@test
 def tabs(E):
     A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');B=A.context.new_page();B.goto(A.inner_text('#link'));B.wait_for_selector('#wRdy:visible',timeout=25000);A.click('#wGs [data-g=coop]');B.click('#wRdy');A.wait_for_selector('#wGo:enabled');A.click('#wGo');ok(A);ok(B);n=[P.evaluate('myNick()') for P in(A,B)]
     A.evaluate("coopDrop(0,1,100);0");A.wait_for_timeout(1200);B.reload();ok(B);A.reload();ok(A);ok(B);ck('같은 브라우저 탭 두 개: 둘 다 새로고침해도 역할과 이름이 섞이지 않음',A.evaluate("match.host") and not B.evaluate("match.host") and n==[P.evaluate('myNick()') for P in(A,B)] and n[0]!=n[1],n)

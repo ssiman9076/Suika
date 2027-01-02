@@ -11,6 +11,7 @@ const match = {
   host: false,
   guests: [], // 방장: 방에 들어온 친구들(최대 3명)
   lostAt: {}, // 방장: 말없이 끊긴 친구와 그 시각
+  whos: {}, // 방장: 친구마다 들고 온 표. 새 주소로 돌아온 사람을 알아본다
   guest: null, // 방장: 1대1 게임의 상대
   to: null,
   round: 0,
@@ -229,6 +230,10 @@ const peerLink = {
     const m = (this.mq = {
       end(f) {
         ms.forEach((x) => x.end(f));
+      },
+      /** 창이 닫히는 순간: 중계 도구(mqtt)는 모아 두었다가 다음 차례에 보내므로, 그 자리에서 내보내지 않으면 사라진다 */
+      flush() {
+        for (const { stream: s } of ms) for (let i = s?.writableCorked || 0; i > 0; i--) s.uncork();
       },
       get connected() {
         return ms.some((x) => x.connected);
@@ -467,6 +472,7 @@ addEventListener('pagehide', () => {
     c.put(); // 중계는 원래 0.14초마다 모아 보내므로, 닫히기 전에 바로 보낸다
     c.bye();
   }
+  peerLink.mq?.flush();
 });
 // 직접 연결이 말없이 멈춘 것을 찾는다. 1초마다 상태를 다시 보내고, 7초 동안 아무것도 안 오면 끊긴 것으로 본다
 setInterval(() => {
@@ -511,14 +517,20 @@ function graceCheck(now) {
       if (now - match.lostAt[id] > (playKind() ? 30000 : GRACE) && !(game && !game.done && id === match.guest)) removeGuest(id);
     return;
   }
+  if (view === 'wait' && match.full && !match.in && now - match.askAt > 25000) return fullRoom();
   if (view !== 'wait' || !match.gone || now - match.gone < 45000) return; // 그 전에 누군가 방장을 이어받는다
   leaveRoom();
   $('lState').textContent = '방장과 연결이 끊겼어요. 방 코드로 다시 들어가 보세요.';
+}
+function fullRoom() {
+  leaveRoom();
+  $('lState').textContent = '방이 꽉 찼어요. 최대 4명까지 들어갈 수 있어요';
 }
 /** 방장: 나간 친구를 방에서 뺀다. 게임 중이면 1대1은 승리로 끝나고, 여럿이면 탈락 처리한다 */
 function removeGuest(id) {
   match.guests = match.guests.filter((x) => x !== id);
   delete match.lostAt[id];
+  delete match.whos[id];
   if (game?.party && !game.done) game.left.add(id);
   if (mini) mini.left.add(id);
   if (match.guest === id) {
@@ -707,6 +719,7 @@ const hostRoom = (old, gen = 0, round = 0) => {
     host: true,
     guests: [],
     lostAt: {},
+    whos: {},
     rosterKey: '',
     gone: 0,
     guest: null,
@@ -744,10 +757,14 @@ const enter = (c, who, rec) => {
     seats: null,
     gen: 0,
     wasHost: !!rec,
+    askAt: Date.now(),
+    full: false,
   });
   const p = rec || lastPlay(c),
-    same = lastRoom();
-  match.who = who || (p && p.who) || (same?.code === c && same.who) || newTicket();
+    same = lastRoom(),
+    mine = who || (p && p.who) || (same?.code === c && same.who);
+  match.known = !!mine; // 이 방에 있던 사람이다
+  match.who = mine || newTicket();
   if (p && !p.lobby) match.back = { ...p, host: false };
   showScreen('wait');
   waitDraw(match.back ? '하던 게임으로 돌아가고 있어요' : undefined);
@@ -1100,11 +1117,12 @@ function onPeers(ps) {
       if (gs.includes(myId)) {
         if (!match.in) rememberRoom(match.to.slice(6), false);
         match.in = true;
-      }
-      else if (gs.length >= PARTY_MAX - 1 && view === 'wait' && !match.in) {
-        leaveRoom();
-        $('lState').textContent = '방이 꽉 찼어요. 최대 4명까지 들어갈 수 있어요';
-        return;
+        match.full = false;
+      } else if (gs.length >= PARTY_MAX - 1 && view === 'wait' && !match.in) {
+        // 있던 사람이면 꽉 찬 것은 내 옛 자리 때문이다. 방장이 그 자리를 넘겨줄 때까지 기다린다
+        if (!match.known) return fullRoom();
+        match.full = true;
+        return waitDraw('내 자리로 돌아가고 있어요');
       }
       const r = +p.round || 0,
         seats = Array.isArray(p.seats) ? p.seats.slice(0, PARTY_MAX) : [];

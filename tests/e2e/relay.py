@@ -44,6 +44,29 @@ with Env() as E:
     LATE="{const W=window.WebSocket;window.WebSocket=class extends W{get onmessage(){return super.onmessage}set onmessage(f){super.onmessage=e=>{f(e);if(this.url.includes(':8885'))setTimeout(()=>f(e),300)}}}};"
     A,B,r=play(E,'같은 소식이 늦게 또 올 때',OWN+NO_MQ+LATE,OWN+NO_MQ+LATE);A.evaluate("(()=>{const g=match.guests[0],f=peerLink.fire;window.__back=0;window.__in=()=>peerLink.P.has(g);peerLink.fire=function(){if(!this.P.has(g))window.__gone=1;else if(window.__gone)window.__back++;return f.apply(this,arguments)}})()")
     leave(B);A.wait_for_function("game.done",timeout=6000);A.wait_for_timeout(1500);ck('나간 사람이 되살아나지 않음',A.evaluate("window.__gone===1&&window.__back===0&&!window.__in()"),A.evaluate("[window.__gone,window.__back,window.__in()]"));A.context.close();B.context.close()
+    # 네 명이 모두 우리 서버로만 이어졌을 때: 점수, 보내는 수, 새로고침, 방장 나가기
+    Ps=[E.page(h=797,block_rtc=True,init=OWN+NO_MQ+f"try{{localStorage.setItem('suika-nick','{n}')}}catch{{}};") for n in('방장','하나','둘','셋')];A,B,C,D=Ps;A.goto(U);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);A.wait_for_timeout(900);code=A.evaluate("peerLink.code")
+    for P in(B,C,D):P.goto(U);P.evaluate("c=>{enter(c)}",code)
+    for P in(B,C,D):P.wait_for_function("match.in",timeout=40000);P.click('#wRdy')
+    A.click('[data-g=suika]');A.wait_for_function("document.querySelector('#wGo').textContent.includes('4명')&&!document.querySelector('#wGo').disabled",timeout=15000);A.click('#wGo')
+    for P in Ps:live(P)
+    for P in Ps:P.evaluate("window.__t=setInterval(()=>{const m=game?.me;if(!m||game.done||!game.live)return;m.aim(aiChooseX(m,40));m.drop()},600);0")
+    n0=count();t=time.time();A.wait_for_timeout(7000);rate=(count()-n0)/(time.time()-t)
+    for P in Ps:P.evaluate("clearInterval(window.__t);0")
+    for _ in range(25):
+        A.wait_for_timeout(200);sc=[[P.evaluate("game.me.score")]+P.evaluate("game.party.map(o=>o.s)") for P in Ps];s=[x[0] for x in sc];same=all(sc[i]==s[i:]+s[:i] for i in range(4))
+        if same:break
+    ck('네 명이 우리 서버로만: 네 화면의 점수가 같음',same and sum(s)>0,f'{s}, 우리 서버 1초에 {rate:.1f}개');ck('네 명이어도 1초에 48개까지',rate<=48,f'{rate:.1f}')
+    C.reload()
+    try:C.wait_for_function("game&&game.live&&!game.done&&game.party?.length===3",timeout=20000);good=all(P.evaluate("game.live&&!game.done&&!game.left.size") for P in(A,B,D))
+    except Exception:good=False
+    ck('네 명이 우리 서버로만: 새로고침해도 돌아옴',good,C.inner_text('#lState'));leave(A)
+    try:
+        for P in(B,C,D):P.wait_for_function("game&&game.live&&!game.done&&!match.gone&&(match.host||peerLink.status(match.to)==='relay')",timeout=25000)
+        good=sum(P.evaluate("match.host") for P in(B,C,D))==1
+    except Exception:good=False
+    ck('네 명이 우리 서버로만: 방장이 나가도 셋이 계속',good)
+    for P in Ps:P.context.close()
     # 점검용 주소: 길 하나만 골라 쓰기
     for net,want in(('own','own'),('mqtt','mqtt'),('direct','direct')):
         A=E.page(h=797,init=OWN);B=E.page(h=797,init=OWN);A.goto(U+'?net='+net);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);B.goto(U+'?net='+net+'&room='+A.evaluate("peerLink.code"))
