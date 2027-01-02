@@ -118,6 +118,17 @@ def four(E):
             except Exception:t=25;good=False
             ck(f'경기 네 명({w}): {how}',good,f"{t:.1f}초 {P.inner_text('#lState')}")
 @test
+def four_wait(E):
+    # 둘이 겨루고 둘이 기다리는 꽉 찬 방: 기다리던 친구와 방장이 같이 새로고침해도 둘 다 돌아온다
+    A=E.page(h=844);A.goto(U);A.click('#mOnline');A.click('#mk');A.wait_for_selector('#inv:enabled');l=A.inner_text('#link');G=[]
+    for i in range(3):P=E.page(h=844,block_rtc=i==2);P.goto(l);P.wait_for_selector('#wRdy:visible',timeout=25000);G.append(P)
+    B,C,D=G;B.click('#wRdy');A.click('#wGs [data-g=suika]');A.wait_for_selector('#wGo:enabled',timeout=15000);A.click('#wGo');ok(A);ok(B);A.wait_for_timeout(1500)
+    for w,P in(('직접 연결',C),('중계',D)):
+        P.evaluate("peerLink.peer=null;0");P.reload();A.reload();t=time.time()
+        try:P.wait_for_function("match.in&&view=='wait'",timeout=20000);ok(A,25);ok(B,25);good=True
+        except Exception:good=False
+        ck(f'기다리던 친구({w})와 방장이 같이 새로고침',good and A.evaluate("match.guests.length===3&&new Set(match.guests).size===3&&match.round===1"),f"{time.time()-t:.1f}초 {A.evaluate('match.guests.length')} {P.inner_text('#lState')}")
+@test
 def early(E):
     # 시작하는 중(셋을 세는 동안)과 라운드 사이에는 담아 둔 판이 없다. 그때 새로고침해도 한 사람만 판에 남으면 안 된다
     ON="(()=>{const g=game||mini;return !!g&&!g.done&&(g.live||!!mini)&&!match.gone&&!(g.holdTo>Date.now())})()";WAIT="view=='wait'&&(match.host?match.guests.length>0&&!Object.keys(match.lostAt).length:match.in&&!match.gone)"

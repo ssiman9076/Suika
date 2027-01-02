@@ -522,7 +522,7 @@ function graceCheck(now) {
       if (now - match.lostAt[id] > (playKind() ? 30000 : GRACE) && !(game && !game.done && id === match.guest)) removeGuest(id);
     return;
   }
-  if (view === 'wait' && match.full && !match.in && now - match.askAt > 25000) return fullRoom();
+  if (view === 'wait' && match.full && !match.in && now - match.askAt > 35000) return fullRoom(); // 방장은 끊긴 사람의 자리를 30초까지 비워 둔다
   if (view !== 'wait' || !match.gone || now - match.gone < 45000) return; // 그 전에 누군가 방장을 이어받는다
   leaveRoom();
   $('lState').textContent = '방장과 연결이 끊겼어요. 방 코드로 다시 들어가 보세요.';

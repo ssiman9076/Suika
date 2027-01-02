@@ -90,6 +90,7 @@ function snapshot() {
   if (!k) return null;
   const g = game,
     rec = { v: 2, kind: k, code: match.host ? peerLink.code || match.code : match.to.slice(6), host: match.host, gen: match.gen || 0, round: match.round, who: match.who, gm: match.gm, at: Date.now(), seats: match.seats || [], seat: match.seat || 0, marks: match.marks || [], series, wins, keep: null };
+  if (match.host) rec.whos = match.whos; // 방장이 새로고침한 사이에 대기하던 친구도 새로고침하면 이것으로 알아본다
   if (match.host) rec.keep = Object.fromEntries(Object.entries(peerLink.mine).filter(([q]) => !VOLATILE.includes(q)));
   if (k === 'omok') return Object.assign(rec, { data: omokSave() });
   rec.t = g.t;
@@ -234,7 +235,7 @@ function resumeHost(code) {
     waiting = (p.keep.guests || []).filter((id) => !others.includes(id));
   Object.assign(match, {
     host: true, code, to: null, gen: p.gen, who: p.who, marks: p.marks, seats: p.seats, seat: p.seat, rosterKey: '',
-    guests: [...others, ...waiting], lostAt: Object.fromEntries([...others, ...waiting].map((id) => [id, now])), whos: {},
+    guests: [...others, ...waiting], lostAt: Object.fromEntries([...others, ...waiting].map((id) => [id, now])), whos: p.whos || {},
     guest: p.kind === 'party' || p.kind === 'omok' ? null : others[0], gone: now, regroup: now + 25000, keep: p.keep, hp: null,
   });
   sendState({ ...p.keep, gen: p.gen });
