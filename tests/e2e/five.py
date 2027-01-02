@@ -42,7 +42,7 @@ with Env() as E:
     # 옛 버전 친구(하이파이브를 모름)에게는 단추가 없다
     A,(B,)=room(E,'coop');A.click('#wGo');live(A);live(B);B.evaluate("(()=>{const o=peerLink.presence;peerLink.presence=function(p){p={...p};if('fv' in p)p.fv=null;return o.call(this,p)}})();0");A.wait_for_timeout(500);A.evaluate(OPEN);A.wait_for_timeout(1000);ck('옛 버전 친구와는 하이파이브가 나오지 않음',not A.is_visible('#fv1') and A.evaluate("game.co.five.ph")==0)
     # 끝: 마지막 하이파이브, 둘이 나란히, 가장 많이 남긴 시간. 새로운 발견 카드와 선물 상자가 겹치지 않는다
-    P=E.page(h=797,scale=2);P.goto('http://localhost:8123/');P.wait_for_function('window.gameReady')
+    P=E.page(h=797,scale=2,init='/*gift*/');P.goto('http://localhost:8123/');P.wait_for_function('window.gameReady')
     def win(left):
         P.evaluate("document.querySelectorAll('.gift,.found').forEach(e=>e.remove());startCoop('coop','ai',{mission:'melon'});0");P.wait_for_function('game?.live&&!game.done',timeout=15000);P.evaluate(f"game.co.time={left};game.me.add(9,90,300);game.me.add(9,290,300);game.me.cool=1e9;0")
     win(61);P.wait_for_selector('.clap.last',state='attached',timeout=9000);P.wait_for_timeout(300);ck('이루면 마지막 하이파이브',P.inner_text('.clap b')=='우리가 해냈어요!');P.wait_for_selector('#end',state='visible',timeout=9000);P.wait_for_timeout(500);ck('결과에 두 과일 친구가 나란히',P.evaluate("[...document.querySelectorAll('#cer>*')].filter(e=>e.className==='win'&&e.offsetWidth>50).length")==2 and not P.is_visible('#eC'))

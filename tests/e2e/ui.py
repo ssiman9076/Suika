@@ -41,7 +41,7 @@ def sw_test():
     try:
         with sync_playwright() as p:
             c=p.chromium.launch_persistent_context(d+'/user',executable_path=os.environ.get('CHROME') or None,headless=True,viewport={'width':390,'height':844},service_workers='allow')
-            c.add_init_script(NODAY+"try{localStorage.setItem('suika-tut','true')}catch{};window.__born??=Math.random()");c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
+            c.add_init_script(NODAY+"try{localStorage.setItem('suika-tut','true')}catch{};window.__born??=Math.random()");c.route('**cdn.jsdelivr.net/**',lambda r:r.abort());c.route('**fonts.g*/**',lambda r:r.abort()) # 글꼴까지 받은 진짜와 같은 때는 swap.py가 본다
             q=c.new_page();q.goto('http://localhost:8129/');cur=q.evaluate('BUILD');q.evaluate("localStorage.setItem('suika-best','{\"solo\":4321}')")
             q.wait_for_function("navigator.serviceWorker.ready.then(r=>r.active?.state==='activated')",timeout=60000);q.reload();q.wait_for_function("window.gameReady&&!!navigator.serviceWorker.controller")
             ck('앱: 저장 목록이 모두 받아짐',q.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.startsWith(BUILD)))).then(c=>c.keys()).then(k=>k.length)")>=70)

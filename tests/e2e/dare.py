@@ -23,7 +23,7 @@ with Env() as E:
     B=phone(E,'귤대장',w=360,h=640);B.goto(url);B.wait_for_selector('.dare .card');ck('도전장을 열면 이름과 점수',B.inner_text('.dare b')=='율떵이님의 도전장' and B.inner_text('.dare strong')==f'{p:,}점' and 'dare' not in B.url,B.inner_text('.dare p'));shot(B,'d2-open')
     B.click('.dare .alt');B.wait_for_timeout(200);B.evaluate("showScreen('home')");B.wait_for_timeout(200);ck('나중에를 누르면 첫 화면 알림으로 남음',B.is_visible('#news') and B.inner_text('#newsT')=='율떵이님의 도전장',B.inner_text('#newsS'));shot(B,'d3-news')
     B.click('#newsGo');live(B);ck('같은 씨앗으로 시작',B.evaluate("game.seed")==A.evaluate("game.seed"));ck('밧줄과 상대 친구가 보임',B.evaluate("!$('rope').hidden&&!$('pe1').hidden&&$('gn1').textContent")=='율떵이',B.inner_text('#ropeTxt'))
-    a=A.evaluate("DARE.parse(new URL(__sent.url).searchParams.get('dare')).line");play(B,12,[300,200,100]);B.wait_for_timeout(300);g=B.evaluate("[game.rs,DARE.at(game.dare,game.me.drops)]");ck('친구의 그때 점수가 따라 올라감',g[0]==g[1]==(a[11] if B.evaluate("game.dare.step")==1 else g[1]) and g[0]>0,[g,a[:14]]);shot(B,'d4-play')
+    a=A.evaluate("DARE.parse(new URL(__sent.url).searchParams.get('dare')).line");n=max(12,next((i+1 for i,v in enumerate(a) if v>0),12));play(B,n,[300,200,100]);B.wait_for_timeout(300);g=B.evaluate("[game.rs,DARE.at(game.dare,game.me.drops)]");ck('친구의 그때 점수가 따라 올라감',g[0]==g[1]==(a[n-1] if B.evaluate("game.dare.step")==1 else g[1]) and g[0]>0,[g,a[:14]]);shot(B,'d4-play')
     # 같은 과일 순서: 두 사람이 받은 과일을 견준다
     seq="(s)=>{const b=new Board(360,520,s,{solo:true,fair:true,ch:-1}),o=[];for(let i=0;i<40;i++)o.push(b.cur),b.cur=b.next,b.next=b.pick();return o.join()}"
     ck('과일 순서가 같음',A.evaluate(seq,A.evaluate("game.seed"))==B.evaluate(seq,B.evaluate("game.seed")))

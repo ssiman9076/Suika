@@ -247,6 +247,7 @@ addEventListener('orientationchange', () => setTimeout(() => (layout(), drawScen
 let swReg = null,
   swNew = false,
   swGo = false,
+  swCut = false, // 이미 새로 여는 중
   swTimer = 0;
 const canSwap = () => view === 'home' && !game && !mini && !peerLink.code && sheet.hidden && $('tut').hidden && !document.querySelector('.notice') && !typing(document.activeElement);
 function trySwap() {
@@ -259,8 +260,17 @@ function trySwap() {
 function applySwap() {
   swGo = true;
   $('upNote').lastChild.textContent = '새 버전으로 바꾸는 중';
-  if (swReg?.waiting) swReg.waiting.postMessage('apply');
-  else location.reload();
+  if (!swReg?.waiting) return location.reload();
+  swReg.waiting.postMessage('apply');
+  // 옛 서비스 워커가 글꼴 같은 것을 받는 중이면 다 받을 때까지 바뀌지 않는다. 4초가 지나면 새로 열어 받던 것을 끊는다(한 번 켠 동안 한 번만)
+  clearTimeout(swTimer);
+  swTimer = setTimeout(() => {
+    if (!canSwap()) return void (swGo = false); // 그사이 놀이를 시작했다: 첫 화면으로 돌아오면 다시 바꾼다
+    if (tab.get('fp-swap')) return;
+    tab.set('fp-swap', '1');
+    swCut = true;
+    location.reload();
+  }, 4000);
 }
 $('upNote').onclick = () => canSwap() && applySwap();
 function newReady() {
@@ -350,7 +360,9 @@ if ('serviceWorker' in navigator && isSecureContext) {
     else newReady();
   };
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
-    if (swGo) return location.reload();
+    if (swCut) return;
+    if (swGo && canSwap()) return location.reload();
+    if (swGo) return void (swGo = false); // 늦게 바뀌었는데 이미 놀이 중이다. 새로고침은 첫 화면으로 돌아왔을 때
     if (quiet || !had) return;
     if (!(await sameAsPage(navigator.serviceWorker.controller))) newReady(); // 다른 탭이 바꿨다: 이 탭은 첫 화면에 있을 때 따라 바꾼다
   });

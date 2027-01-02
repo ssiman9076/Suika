@@ -33,8 +33,9 @@ def lib(r):
     for k,v in LIBS.items():
         if k in u and u.endswith('.js'):return r.fulfill(body=open(v).read(),content_type='text/javascript')
     r.abort()
-# 기념일에 시험을 돌려도 선물 창이 단추를 가리지 않게 한다. 선물 시험(fest.py)은 init을 /*day*/로 시작한다
+# 기념일 선물과 새로 열린 꾸미기의 선물 상자가 시험이 누를 단추를 가리지 않게 한다. 그것을 보는 시험은 init에 /*day*/나 /*gift*/를 적는다
 NODAY="addEventListener('DOMContentLoaded',()=>{window.offerDay=()=>{}});"
+NOGIFT="addEventListener('DOMContentLoaded',()=>{window.showGift=()=>{}});"
 class Env:
     def __enter__(s):
         import fcntl;s.lk=open('/tmp/fp-e2e.lock','w');os.environ.get('FP_NS') or fcntl.flock(s.lk,fcntl.LOCK_EX) # 포트를 같이 쓰므로 한 번에 하나만
@@ -44,7 +45,7 @@ class Env:
         time.sleep(2.5);s.p=sync_playwright().start();s.b=s.p.chromium.launch(executable_path=os.environ.get('CHROME') or None);s.errs=[];return s
     def page(s,w=390,h=675,block_rtc=False,dark=False,init='',video=None,scale=1):
         c=s.b.new_context(viewport={'width':w,'height':h},device_scale_factor=scale,record_video_dir=video,record_video_size={'width':w,'height':h} if video else None,color_scheme='dark' if dark else 'light',service_workers='block')
-        c.add_init_script(("" if init.startswith('/*day*/') else NODAY)+("" if init.startswith('/*tut*/') else "try{localStorage.setItem('suika-tut','true');localStorage.setItem('fp-rule','\"classic\"')}catch{};")+"window.RELAY_URL='ws://127.0.0.1:8884';window.PEER_OPTIONS={host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}};"+init)
+        c.add_init_script(("" if init.startswith('/*day*/') else NODAY)+("" if '/*day*/' in init or '/*gift*/' in init else NOGIFT)+("" if init.startswith('/*tut*/') else "try{localStorage.setItem('suika-tut','true');localStorage.setItem('fp-rule','\"classic\"')}catch{};")+"window.RELAY_URL='ws://127.0.0.1:8884';window.PEER_OPTIONS={host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}};"+init)
         if block_rtc:c.add_init_script("RTCPeerConnection.prototype.setRemoteDescription=()=>new Promise(()=>{})")
         c.route('**cdn.jsdelivr.net/**',lib);c.route('**fonts.g*/**',font)
         q=c.new_page();q.on('pageerror',lambda e:s.errs.append(str(e)));q.on('console',lambda m:m.type=='error' and 'net::' not in m.text and 'Failed to load' not in m.text and 'navigator.vibrate' not in m.text and s.errs.append(m.text));return q

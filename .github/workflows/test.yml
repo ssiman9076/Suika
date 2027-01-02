@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         set:
-          - boot upgrade keep rescue install
+          - boot upgrade swap keep rescue install
           - relay quick league net login friends
           - ui sizes axe
           - pang party lab
