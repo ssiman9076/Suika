@@ -170,9 +170,7 @@ function applyVolume() {
 function setVolume(k, v) {
   VOL[k] = Math.max(0, Math.min(100, Math.round(v)));
   applyVolume();
-  try {
-    localStorage.setItem('fp-vol', JSON.stringify(VOL));
-  } catch {}
+  store.set('fp-vol', VOL);
 }
 const decode = (ab) => new Promise((ok, no) => audioCtx.decodeAudioData(ab, ok, no)); // 옛 사파리도 되게 콜백 방식
 async function loadSound(name) {
@@ -443,10 +441,8 @@ setInterval(() => {
 function setMute(kind, off) {
   if (kind === 'bgm') musicOff = off;
   else muted = off;
-  try {
-    localStorage.setItem('suika-bgm', musicOff ? '0' : '1');
-    localStorage.setItem('suika-sfx', muted ? '0' : '1');
-  } catch {}
+  store.text('suika-bgm', musicOff ? '0' : '1');
+  store.text('suika-sfx', muted ? '0' : '1');
   $('snd').classList.toggle('off', muted && musicOff);
 }
 $('snd').classList.toggle('off', muted && musicOff);

@@ -1,18 +1,4 @@
-/* ---------- 기록: 내 기기(localStorage)에만 저장 ---------- */
-const store = {
-  get(key, fallback) {
-    try {
-      return JSON.parse(localStorage.getItem(key)) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {}
-  },
-};
+/* ---------- 기록: 내 기기에만 저장(js/store.js) ---------- */
 /** 읽을 수 없게 깨진 저장값. 아래에서 고쳐 쓰기 전에 적어 두었다가 사본에서 되살린다(js/keep.js) */
 const HURT = ['suika-best', 'suika-rec', 'suika-prog', 'fp-dex', 'fp-coop', 'fp-omok'].filter((k) => {
   try {

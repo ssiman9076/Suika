@@ -319,9 +319,13 @@ window.CLOUD = (() => {
   }
 
   /* ---------- 이 기기의 저장소 ---------- */
-  const keysNow = () => Object.keys(localStorage).filter((k) => DATA_KEYS.includes(k) || isSetting(k));
-  const readRaw = () => Object.fromEntries(keysNow().map((k) => [k, localStorage.getItem(k)]));
+  // 아직 못 남긴 값(js/store.js)이 있으면 그쪽이 새것이다
+  const box = typeof store === 'object' && store?.force ? store : null,
+    rawOf = (k) => (box ? box.raw(k) : localStorage.getItem(k));
+  const keysNow = () => (box ? box.keys() : Object.keys(localStorage)).filter((k) => DATA_KEYS.includes(k) || isSetting(k));
+  const readRaw = () => Object.fromEntries(keysNow().map((k) => [k, rawOf(k)]).filter(([, v]) => v !== null));
   const write = (k, v) => {
+    if (box) return box.force(k, v);
     if (v === null || v === undefined) localStorage.removeItem(k);
     else localStorage.setItem(k, v);
     if (localStorage.getItem(k) !== (v ?? null)) throw new Error('storage');
@@ -337,12 +341,12 @@ window.CLOUD = (() => {
   const refreshGame = () => {
     try {
       if (typeof prog === 'object' && prog) {
-        const p = obj(parse(localStorage.getItem('suika-prog')));
+        const p = obj(parse(rawOf('suika-prog')));
         for (const k of Object.keys(prog)) if (!(k in p) && /^ai\d$/.test(k)) delete prog[k];
         Object.assign(prog, p);
       }
-      if (typeof readOpt === 'function') readOpt(localStorage.getItem('suika-opt'));
-      if (typeof VOL === 'object' && VOL) Object.assign(VOL, obj(parse(localStorage.getItem('fp-vol'))));
+      if (typeof readOpt === 'function') readOpt(rawOf('suika-opt'));
+      if (typeof VOL === 'object' && VOL) Object.assign(VOL, obj(parse(rawOf('fp-vol'))));
     } catch {}
   };
   /** 이 기기 기록이 raw일 때의 기준점 */
@@ -574,5 +578,10 @@ window.CLOUD = (() => {
       return fail('storage', STORAGE);
     }
   };
+  // 적용하다 꺼졌으면, 옛 기록과 새 기록이 섞인 채로 놀기 전에 되돌린다
+  try {
+    const m = readMeta();
+    if (m.applying) restoreRaw(m);
+  } catch {}
   return { raw: readRaw, refresh: refreshGame, peek, rewind, collect, merge, apply, restore, sync, touch, status, resolveAccount, restoreServer, forget, /** 적용으로 바뀐 저장 열쇠 목록을 받는 함수를 넣는다 */ onapply: null };
 })();

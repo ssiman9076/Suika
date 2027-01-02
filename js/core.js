@@ -29,11 +29,7 @@ function readOpt(raw) {
 try {
   if (!globalThis.safeBoot) readOpt(localStorage.getItem('suika-opt')); // 지난번에 켜지다 멈췄으면 설정은 기본으로(index.html의 안전장치)
 } catch {}
-const saveOpt = () => {
-  try {
-    localStorage.setItem('suika-opt', JSON.stringify(OPT));
-  } catch {}
-};
+const saveOpt = () => store.set('suika-opt', OPT);
 /** 기기가 버거워하면 low가 켜져 해상도와 효과를 줄인다 */
 const perf = { low: OPT.eco, avg: 16 };
 const VIB = [0, 0.6, 1, 1.6];

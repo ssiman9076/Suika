@@ -53,28 +53,85 @@ const KEEP = (() => {
       for (const q of all.slice(today ? KEEP_DAYS : KEEP_DAYS - 1)) s.delete(q.day);
       return s.put({ day, at: Date.now(), raw });
     });
-    try {
-      localStorage.setItem('fp-keep', String(Date.now())); // 이 표시가 없는데 사본이 있으면 저장이 통째로 사라진 것
-    } catch {}
+    store.text('fp-keep', String(Date.now())); // 이 표시가 없는데 사본이 있으면 저장이 통째로 사라진 것
     return true;
   }
   return Object.freeze({ list, save, size, progOf });
 })();
+/* ---------- 못 남긴 값을 둘 다른 자리 ---------- */
+// 이 기기의 저장소(localStorage)가 꽉 찼거나 막혔을 때 새 값을 여기 둔다. 다음에 켤 때 옮겨 담는다
+const LATE = (() => {
+  let chain = Promise.resolve();
+  const run = (mode, f) =>
+    new Promise((ok, no) => {
+      const r = indexedDB.open('fp-late', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('v');
+      r.onerror = r.onblocked = () => no(r.error || new Error('blocked'));
+      r.onsuccess = () => {
+        const db = r.result,
+          t = db.transaction('v', mode),
+          q = f(t.objectStore('v'));
+        t.oncomplete = () => (db.close(), ok(q?.result));
+        t.onerror = t.onabort = () => (db.close(), no(t.error));
+      };
+    });
+  const next = (f) => (chain = chain.then(f, f)); // 적은 차례대로 남긴다
+  return {
+    put: (k, s) => next(() => run('readwrite', (v) => v.put({ k, s, at: Date.now() }, k))),
+    del: (k) => next(() => run('readwrite', (v) => v.delete(k))),
+    all: () => next(() => run('readonly', (v) => v.getAll())),
+  };
+})();
+store.late = (k, s) => void (s === undefined ? LATE.del(k) : LATE.put(k, s)).catch(() => {});
+/** 켤 때: 지난번에 이 기기에 못 남긴 값이 있으면 옮겨 담는다 */
+async function lateIn() {
+  const list = ((await LATE.all().catch(() => [])) || []).filter((q) => q && typeof q.k === 'string' && (q.s === null || wholeText(q.k, q.s)));
+  if (!list.length) return;
+  // 그사이에 더 한 기록이 있으면(다른 창) 그쪽을 남긴다
+  const now = CLOUD.raw(),
+    less = (q) => q.k === 'suika-prog' && KEEP.size({ 'suika-prog': q.s }) < KEEP.size(now),
+    take = list.filter((q) => !less(q));
+  if (take.length && !store.many(Object.fromEntries(take.map((q) => [q.k, q.s])))) return;
+  for (const q of list) LATE.del(q.k).catch(() => {});
+  if (!take.length) return;
+  CLOUD.refresh();
+  CLOUD.onapply?.(take.map((q) => q.k));
+  toast('밀린 기록을 저장했어요', '지난번에 저장하지 못한 것을 옮겨 담았어요', 10);
+}
+/** 저장이 안 되기 시작하거나 다시 될 때 한 번씩 알린다 */
+store.watch((bad) => {
+  drawKeep().catch(() => {});
+  if (!bad) return toast('이제 저장돼요', '밀린 기록까지 모두 저장했어요', 10);
+  toast('기록을 저장하지 못하고 있어요', bad.why === 'full' ? '휴대폰 저장 공간이 모자라요. 비우면 저절로 저장돼요' : bad.why === 'blocked' ? '이 창에서는 기록이 남지 않아요. 보통 창에서 열어 주세요' : '잠시 뒤 다시 해 볼게요. 지금 창은 닫지 말아 주세요', 4);
+});
+
 let keepTimer = 0;
 /** 기록이 바뀔 때마다 부른다. 4초 모았다가 한 번 남긴다 */
 function keepSoon() {
   clearTimeout(keepTimer);
   keepTimer = setTimeout(() => KEEP.save().catch(() => {}), 4000);
 }
-/** 켤 때: 깨진 저장값(HURT)이나 통째로 사라진 기록을 마지막 사본으로 되살린다 */
+/** 사본에서 꺼내 쓸 수 있는 값인지: 기록은 읽을 수 있는 JSON이어야 한다. 닉네임처럼 글자 그대로인 것은 그대로 쓴다 */
+const wholeText = (k, v) => {
+  if (typeof v !== 'string') return false;
+  if (!/^(suika-(best|rec|prog)|fp-(dex|coop|omok))$/.test(k)) return true;
+  try {
+    const o = JSON.parse(v);
+    return !!o && typeof o === 'object' && !Array.isArray(o);
+  } catch {
+    return false;
+  }
+};
+/** 켤 때: 깨진 저장값(HURT)이나 통째로 사라진 기록을 마지막 사본으로 되살린다. 모두 되살리거나, 안 되면 하나도 바꾸지 않는다 */
 async function keepCheck() {
+  await lateIn();
   const all = await KEEP.list(),
     last = all.find((q) => KEEP.size(q.raw));
   if (last) {
     const lost = !KEPT && !KEEP.size(CLOUD.raw()),
-      keys = lost ? Object.keys(last.raw) : HURT.filter((k) => last.raw[k]);
+      keys = (lost ? Object.keys(last.raw) : HURT).filter((k) => wholeText(k, last.raw[k]));
     if (keys.length) {
-      for (const k of keys) localStorage.setItem(k, last.raw[k]);
+      if (!store.many(Object.fromEntries(keys.map((k) => [k, last.raw[k]])))) return toast('기록을 되살리지 못했어요', '저장할 자리가 모자라요. 사본은 그대로 있으니 자리를 비우고 다시 열어 주세요', 4); // 사본을 새 사본으로 덮지 않는다
       CLOUD.refresh();
       CLOUD.onapply?.(keys);
       toast('기록을 되살렸어요', `${dateText(last.at)}에 남긴 사본에서 가져왔어요`, 10);
@@ -133,7 +190,11 @@ const keepSay = (t) => ($('kpMsg').textContent = t || '');
 const lookText = (l) => `${l.games.toLocaleString()}판 · ${l.wins.toLocaleString()}승 · 수박 ${l.melons.toLocaleString()}개`;
 async function drawKeep() {
   const last = (await KEEP.list().catch(() => []))[0];
-  $('kpT').textContent = last ? `날마다 사본을 한 벌씩 남겨요. 마지막 사본 ${dateText(last.at)} ${new Date(last.at).toTimeString().slice(0, 5)}` : '한 판 하고 나면 날마다 사본을 한 벌씩 남겨요';
+  const S = store.status(),
+    at = (t) => `${dateText(t)} ${new Date(t).toTimeString().slice(0, 5)}`;
+  $('kpT').textContent = S.bad
+    ? `지금 기록을 저장하지 못하고 있어요(${S.bad.why === 'full' ? '저장 공간 부족' : S.bad.why === 'blocked' ? '저장이 막힌 창' : '알 수 없는 까닭'}). 마지막으로 저장한 때 ${S.okAt ? at(S.okAt) : '없음'}`
+    : (S.okAt ? `마지막 저장 ${at(S.okAt)}. ` : '') + (last ? `날마다 사본도 한 벌씩 남겨요. 마지막 사본 ${at(last.at)}` : '한 판 하고 나면 날마다 사본을 한 벌씩 남겨요');
 }
 function keepPanel(html) {
   $('kpBox').innerHTML = html;

@@ -621,9 +621,7 @@ if (!nick) {
     r(['달콤한', '상큼한', '신나는', '졸린', '빠른']) +
     ' ' +
     r(['자두', '귤', '감', '복숭아', '멜론', '딸기']);
-  try {
-    localStorage.setItem('suika-nick', nick);
-  } catch {}
+  store.text('suika-nick', nick);
 }
 tab.set('fp-nick', nick);
 $('nick').value = nick;
@@ -631,9 +629,7 @@ $('nick').value = nick;
 const myNick = () => match.quick || $('nick').value.trim().slice(0, 10) || '나';
 $('nick').oninput = () => {
   tab.set('fp-nick', $('nick').value);
-  try {
-    localStorage.setItem('suika-nick', $('nick').value);
-  } catch {}
+  store.text('suika-nick', $('nick').value);
 };
 const clean = {
   m: null,
