@@ -740,7 +740,7 @@ $('again').onclick = () => {
   if (!game) return;
   const g = game;
   if (g.co) return g.net === 'online' ? askRematch() : startCoop(g.kind, g.net, { mission: g.co.mission.id, level: g.co.level });
-  if (g.mode === 'online') return askRematch();
+  if (g.mode === 'online') return $('again').dataset.next ? nextFoe() : askRematch();
   if (g.o.sub === 'league') return rivalAgain();
   if (g.mode === 'ai' && randCh) newSeries([(myChar = rollChar()), series.chars[1]]);
   else if (g.mode !== 'solo') newSeries(series.chars);

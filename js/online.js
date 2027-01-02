@@ -1079,7 +1079,7 @@ function onPeers(ps) {
         if (view === 'wait') {
           leaveRoom();
           $('lState').textContent = '방장의 연결이 끊겼어요. 방장이 돌아오면 아래 버튼으로 다시 들어갈 수 있어요';
-        } else if (game || mini) {
+        } else if ((game || mini) && !match.quick) {
           $('again').disabled = true;
           $('again').textContent = '방장이 나갔어요';
         }
@@ -1375,6 +1375,7 @@ function drawRematch(mode) {
   if (!g?.done) return;
   const on = (mode || g.net_ || g.mode) === 'online',
     b = $('again');
+  delete b.dataset.next;
   $('toRoom').hidden = !on;
   $('toRoom').textContent = match.quick ? '다른 상대 찾기' : '과일이나 놀이 바꾸기';
   if (!on) {
@@ -1384,14 +1385,24 @@ function drawRematch(mode) {
   }
   const here = match.host ? match.guests.filter((id) => findPeer(id)) : [],
     ready = here.filter((id) => findPeer(id).presence.rdy),
-    alive = match.host ? !!peerLink.code : findPeer(match.to)?.presence.m === 'host';
+    alive = match.host ? !!peerLink.code : findPeer(match.to)?.presence.m === 'host',
+    foe = match.quick ? '상대' : '친구';
+  // 모르는 사이라서 상대가 나가면 기다릴 까닭이 없다: 큰 단추가 바로 다음 상대를 찾는다
+  if (match.quick && (!alive || (match.host && !here.length))) {
+    $('toRoom').hidden = true;
+    b.disabled = false;
+    b.textContent = '다른 상대 찾기';
+    b.dataset.next = 1;
+    return;
+  }
   $('toRoom').disabled = !alive;
   b.disabled = !alive || match.again || (match.host && !here.length);
-  b.textContent = !alive ? '방장이 나갔어요' : match.host && !here.length ? '친구가 나갔어요' : match.again ? (match.host && here.length > 1 ? `친구를 기다려요 (${ready.length}/${here.length})` : '친구를 기다려요…') : match.host && ready.length ? '친구가 한 판 더 하재요!' : g.lost ? '복수전 하기' : '한 판 더';
+  b.textContent = !alive ? '방장이 나갔어요' : match.host && !here.length ? '친구가 나갔어요' : match.again ? (match.host && here.length > 1 ? `친구를 기다려요 (${ready.length}/${here.length})` : foe + '를 기다려요…') : match.host && ready.length ? foe + '가 한 판 더 하재요!' : g.lost ? '복수전 하기' : '한 판 더';
   if (match.host && match.again && here.length && ready.length === here.length && !$('end').hidden) hostStart(true);
 }
+const nextFoe = () => (leaveRoom(), startQuick());
 $('toRoom').onclick = () => {
-  if (match.quick) return leaveRoom(), startQuick();
+  if (match.quick) return nextFoe();
   if (match.again && !match.host) sendState({ rdy: false });
   match.again = false;
   sendState({ rv: game?.lost ? 1 : null });
