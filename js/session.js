@@ -180,7 +180,7 @@ function syncSeats(seats) {
  * 셋까지 하루 동안. 새로 시작해도 하던 판을 덮어쓰지 않아서, 새 판이 끝나면 전에 하던 판이 다시 나온다. 끝난 판은 지우므로 한 판의 보상은 한 번만 받는다
  */
 const SOLO_AGE = 864e5,
-  SOLO_NAME = { time: '타임어택', daily: '오늘의 도전', dare: '도전장', chaos: '카오스', lab: '연구소', fest: '축제' };
+  SOLO_NAME = { time: '타임어택', daily: '오늘의 도전', dare: '도전장', chaos: '카오스', lab: '연구소', quirk: '별난 과일', fest: '축제' };
 /** 같은 판인지 가르는 값. 혼자 하는 판은 씨앗이 판마다 다르고, 컴퓨터와 하는 경기는 라운드마다 씨앗이 바뀌므로 상대로 가른다 */
 const soloKey = (o, seed) => [o.sub || (o.lv ? 'ai' : 'solo'), o.day || o.fest || (o.lg ?? ''), o.dare?.k || '', o.lv ? '' : seed].join('|');
 /** 이어 할 수 있는 판들. 새것부터 */
@@ -410,7 +410,12 @@ function takeOver(quit) {
   match.gm = peerLink.mine.gm;
   if (kind === 'coop' && game?.co?.turn && !coopState) finishCoop('void', '방장이 나갔어요');
   if (kind === 'coop' && coopState) coopRestore({ ...coopState, seat: match.seat }, true);
-  if (kind === 'coop' && game?.co) game.co.my = match.seat;
+  if (kind === 'coop' && game?.co) {
+    const c = game.co;
+    c.my = match.seat;
+    c.five ||= new HighFive({ k: c.fv.k, base: (c.sum || 0) - Math.round((c.fv.fill || 0) * FIVE.need) }); // 모으던 마음과 번호를 이어 간다
+    c.fz ||= new FusionWatch({ n: c.fuN });
+  }
   rememberRoom(code, true);
   peerLink.host(code, 0, true);
   if (game?.mid) showScreen('wait');

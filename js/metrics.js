@@ -19,7 +19,10 @@ const STAT = (() => {
     save = () => {
       clearTimeout(wait);
       wait = 0;
-      store.set(KEY, S);
+      // 자리가 모자랄 때 store.set은 이어 할 판을 비워 자리를 만든다. 통계는 그만한 값이 없으므로 안 되면 그냥 둔다
+      try {
+        localStorage.setItem(KEY, JSON.stringify(S));
+      } catch {}
     },
     later = () => (wait ||= setTimeout(save, 1500));
   const day = (t = Date.now()) => dayKey(new Date(t));
@@ -31,8 +34,10 @@ const STAT = (() => {
     later();
   }
   let open = null; // 지금 하는 놀이
-  function start(kind) {
+  /** again이면 이어 하는 판이라 새로 세지 않고 시간만 잰다 */
+  function start(kind, again) {
     const s = load();
+    if (again) return void (open = { kind, at: Date.now() });
     if (s.ft === null) s.ft = Math.round((Date.now() - s.t0) / 1000);
     open = { kind, at: Date.now() };
     add('start|' + kind);
@@ -94,7 +99,7 @@ function openStat() {
   e.setAttribute('aria-label', '놀이 통계');
   e.innerHTML =
     `<div class="card"><h3>놀이 통계</h3><p class="sub">이 기기에서만 세고 어디로도 보내지 않아요.</p><div class="cells">${cell(`${r.starts}판`, '시작한 판')}${cell(r.secs ? spanText(r.secs) : '-', '논 시간')}${cell(r.avg ? Math.round(r.avg) + '초' : '-', '한 판 평균')}${cell(r.perDay ? r.perDay.toFixed(1) + '판' : '-', '하루에')}${cell(r.first === null ? '-' : r.first + '초', '첫 판까지')}${cell(pct(r.quit), '하다가 나간 판')}${cell(pct(r.again), '다시 하기')}${cell(pct(r.coop), '협동 성공')}${cell(pct(r.invite), '초대에 친구가 옴')}${cell(learn ? (learn.done || learn.ok ? '끝냄' : '하는 중') : '-', '처음 연습')}${cell(yes(r.d1), '다음 날')}${cell(`${yes(r.d7)} · ${yes(r.d30)}`, '7일 뒤 · 30일 뒤')}</div>` +
-    `<h3>많이 한 놀이</h3><div class="bars2">${r.modes.slice(0, 8).map(([k, v]) => `<div><span>${STAT_NAME[k] || k}</span><u><s style="width:${(v / r.modes[0][1]) * 100}%"></s></u><b>${v}</b></div>`).join('') || '<p class="sub">아직 없어요</p>'}</div><div class="row2"><button class="alt" data-a="wipe">통계 지우기</button><button class="go" data-a="close">닫기</button></div></div>`;
+    `<h3>많이 한 놀이</h3><div class="bars2">${r.modes.slice(0, 8).map(([k, v]) => `<div><span>${STAT_NAME[k] || esc(k)}</span><u><s style="width:${(v / r.modes[0][1]) * 100}%"></s></u><b>${v}</b></div>`).join('') || '<p class="sub">아직 없어요</p>'}</div><div class="row2"><button class="alt" data-a="wipe">통계 지우기</button><button class="go" data-a="close">닫기</button></div></div>`;
   document.body.append(e);
   e.onclick = (ev) => {
     const a = ev.target.closest('button')?.dataset.a;
@@ -102,6 +107,7 @@ function openStat() {
     else if (a === 'close' || ev.target === e) e.remove();
   };
   e.querySelector('[data-a=close]').focus({ preventScroll: true });
+  keepBack();
 }
 /* 1초에 한 번 지금 무엇을 하는지만 본다. 놀이 코드에는 세는 줄을 넣지 않는다 */
 {
@@ -109,6 +115,10 @@ function openStat() {
     done = false,
     room = null,
     full = false;
+  const ROOM = 'fp-stat-room'; // 새로고침해도 같은 방을 두 번 세지 않는다(탭마다)
+  try {
+    room = sessionStorage.getItem(ROOM);
+  } catch {}
   const kindOf = (g) => (mini ? 'omok' : g.co ? g.kind : g.dare ? 'dare' : g.party ? 'party' : ['time', 'daily', 'chaos', 'lab', 'quirk', 'fest', 'league'].includes(g.o?.sub) ? g.o.sub : g.mode);
   setInterval(() => {
     if (!window.gameReady || document.hidden) return;
@@ -119,7 +129,7 @@ function openStat() {
       if (cur && !done) STAT.stop(true);
       cur = id;
       done = false;
-      if (g && !over) STAT.start(kindOf(g));
+      if (g && !over) STAT.start(kindOf(g), !!(g.resumed || g.holdTo) || (mini ? mini.log?.length > 3 : g.t > 4)); // 처음 봤는데 이미 한참 지났으면 이어 하는 판이다
       else done = true;
     }
     if (cur && !done && over) {
@@ -128,9 +138,16 @@ function openStat() {
       if (g.co) STAT.add(g.me.won ? 'coopwin' : 'cooplose');
     }
     const code = match.host ? peerLink.code : match.in ? match.to : null;
-    if (code && code !== room) (room = code), (full = false), STAT.add(match.host ? 'room' : 'join');
+    if (code && code !== room) {
+      room = code;
+      full = false;
+      STAT.add(match.host ? 'room' : 'join');
+      try {
+        sessionStorage.setItem(ROOM, code);
+      } catch {}
+    }
     if (code && match.host && !full && match.guests?.length) (full = true), STAT.add('guest');
-    if (!code) room = null;
+    if (!code && !match.back && view === 'home') room = null;
   }, 1000);
   document.addEventListener('click', (e) => e.target.closest?.('#again') && STAT.add('again'), true);
   addEventListener('load', () => STAT.visit());

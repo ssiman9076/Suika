@@ -168,6 +168,8 @@ const open_ = (id) => !$(id).hidden;
 function closeTop() {
   const n = document.querySelector('.notice, .found:not(.brief)');
   if (n) return n.querySelector('button')?.click(), true;
+  const box = [...document.querySelectorAll('.palbox')].pop(); // 친구 기록, 과일 하나, 놀이 통계
+  if (box) return box.querySelector('[data-a=close]').click(), true;
   if (open_('ask')) return ($('ask').hidden = true);
   if (open_('sndBox')) return closeSettings(), true;
   if (open_('netBox')) return ($('netBox').hidden = true);
@@ -177,7 +179,7 @@ function closeTop() {
   if (game?.peek) return (game.peek = null), true;
   return false;
 }
-const depth = () => (view === 'home' ? 0 : ['chars', 'game', 'mplay', 'wait'].includes(view) ? 2 : 1) + (open_('sndBox') || open_('tut') ? 1 : 0);
+const depth = () => (view === 'home' ? 0 : ['chars', 'game', 'mplay', 'wait'].includes(view) ? 2 : 1) + (open_('sndBox') || open_('tut') || document.querySelector('.palbox') ? 1 : 0);
 function keepBack() {
   try {
     while (backN < depth()) history.pushState({ fp: ++backN }, '');

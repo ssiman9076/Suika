@@ -13,7 +13,7 @@ window.CLOUD = (() => {
   const META = 'fp-cloud', // 이 기기의 합치기 상태
     BACKUP = 'fp-backup', // 마지막으로 적용하기 직전의 기록 한 벌
     REC_MAX = 90, // 게임은 서른 명을 남긴다(people.js). 한 사람의 기록이 여러 개로 나뉘어 있을 수 있다
-    CO = ['m', 'l', 'w', 'p', 't', 'h', 's', 'g', 'c'], // 함께 한 수: 합체, 멜론, 수박, 판, 초, 하이파이브, 구해 줌, 구해 받음, 협동 성공
+    CO = ['m', 'l', 'w', 'p', 't', 'h', 's', 'g', 'c', 'f'], // 함께 한 수: 합체, 멜론, 수박, 판, 초, 하이파이브, 구해 줌, 구해 받음, 협동 성공, 함께 만든 특별한 과일
     OMOK_MAX = 40,
     DAY_MAX = 60,
     CLAIM_MAX = 1500,
@@ -130,9 +130,28 @@ window.CLOUD = (() => {
     const i = k.indexOf('/');
     return i < 0 ? [k, null] : [k.slice(0, i), k.slice(i + 1)];
   };
+  /**
+   * 친구와의 이야기(js/bond-rules.js): 두 기기에서 따로 논 것을 잃지 않게 칸마다 합친다. 어느 차례로 몇 번 합쳐도 같다
+   * 모르는 칸과 친구의 마지막 캐릭터(ch)는 늦은 쪽의 것
+   */
+  const joinStory = (a, b) => {
+    const [n, o] = later(a, b) === a ? [a, b] : [b, a],
+      p = n[1],
+      q = o[1],
+      s = { ...q, ...p },
+      first = [time(p.d), time(q.d)].filter(Boolean); // 때는 num이 아니라 time으로 읽는다(num은 수를 1조에서 자른다)
+    if (first.length) s.d = Math.min(...first);
+    for (const k of ['bs', 'cb', 'cc']) if (num(p[k]) || num(q[k])) s[k] = Math.max(num(p[k]), num(q[k]));
+    const list = {};
+    for (const v of [p.h, q.h].filter(Array.isArray).flat()) if (Array.isArray(v) && time(v[0])) list[v[0]] = !list[v[0]] || canon(v) > canon(list[v[0]]) ? v : list[v[0]];
+    if (Object.keys(list).length) s.h = Object.values(list).sort((x, y) => x[0] - y[0]).slice(-10);
+    if (isObj(p.fc) || isObj(q.fc)) s.fc = joinMap(obj(p.fc), obj(q.fc), (x, y) => [0, 1].map((i) => Math.max(num(x?.[i]), num(y?.[i]))));
+    if (Array.isArray(p.wk) && Array.isArray(q.wk)) s.wk = num(p.wk[0]) !== num(q.wk[0]) ? (num(p.wk[0]) > num(q.wk[0]) ? p.wk : q.wk) : p.wk.map((v, i) => Math.max(num(v), num(q.wk[i])));
+    return [n[0], s];
+  };
   const joinMet = (a, b) => {
     const e = { at: Math.max(a.at, b.at) };
-    for (const k of ['st', 'n', 'to', 'x']) if (a[k] || b[k]) e[k] = a[k] && b[k] ? later(a[k], b[k]) : a[k] || b[k];
+    for (const k of ['st', 'n', 'to', 'x']) if (a[k] || b[k]) e[k] = a[k] && b[k] ? (k === 'x' ? joinStory : later)(a[k], b[k]) : a[k] || b[k];
     for (const k of ['ids', 'no']) if (a[k] || b[k]) e[k] = [...new Set([...(a[k] || []), ...(b[k] || [])])].sort().slice(0, 24);
     return e;
   };
@@ -152,9 +171,14 @@ window.CLOUD = (() => {
       rec: joinMap(a.rec, b.rec, joinMet),
       omok: joinMap(a.omok, b.omok, joinMet),
       dev: joinMap(a.dev, b.dev, (x, y) => joinMap(x, y, max)),
-      etc: joinMap(a.etc, b.etc, joinLoose),
+      etc: tidyEtc(joinMap(a.etc, b.etc, joinLoose)),
     };
   }
+  /** 함께 만든 과일의 기록은 기기에서처럼 줄인다. 그냥 모으기만 하면 끝없이 커져서 저장 한도를 넘는다 */
+  const tidyEtc = (etc) => {
+    const c = etc['fp-coop'];
+    return isObj(c?.fu) && typeof trimFused === 'function' ? { ...etc, 'fp-coop': { ...c, fu: trimFused(c.fu) } } : etc;
+  };
   /** base는 있으면 함께 합친다. 기기별 몫으로 세므로 없어도 결과가 맞다 */
   const merge = (base, local, remote) => [base, local, remote].filter(isObj).map((s) => (s.v === 2 ? normalize(s) : upgrade(s))).reduce(join, normalize({}));
 
@@ -219,12 +243,17 @@ window.CLOUD = (() => {
       if (isObj(v)) for (const f of Object.keys(v)) put(k + '/' + f, v[f]);
       else put(k, text(raw[k]));
     }
-    const met = (list) =>
-      mapOf(list, (e) => {
+    const met = (list, had) =>
+      mapOf(list, (e, n) => {
         const at = time(e?.at) || 1,
-          o = { at };
-        if (e?.st !== undefined) o.st = [at, goodStreak(e.st)];
-        for (const k of ['n', 'to', 'x']) if (e?.[k]) o[k] = [at, e[k]];
+          o = { at },
+          // 한 경기가 전적, 연승, 이야기를 차례로 적는다. 때가 같은데 값이 다르면 나중에 적은 것이 이기게 때를 하나 올린다
+          mark = (k, v) => {
+            const was = obj(had[n])[k];
+            return [was && was[0] === at && canon(was[1]) !== canon(v) ? at + 1 : at, v];
+          };
+        if (e?.st !== undefined) o.st = mark('st', goodStreak(e.st));
+        for (const k of ['n', 'to', 'x']) if (e?.[k]) o[k] = mark(k, e[k]);
         for (const k of ['ids', 'no']) if (e?.[k]) o[k] = e[k];
         return o;
       });
@@ -238,8 +267,8 @@ window.CLOUD = (() => {
       dex: obj(parse(raw['fp-dex'])).lab,
       coop: { claimed, at: c.at },
       lww,
-      rec: met(parse(raw['suika-rec'])),
-      omok: met(obj(parse(raw['fp-omok'])).r),
+      rec: met(parse(raw['suika-rec']), state.rec),
+      omok: met(obj(parse(raw['fp-omok'])).r, state.omok),
       dev: { [device]: own },
       etc: { 'suika-prog': rest(p, PROG_KNOWN), 'fp-coop': c.etc },
     });
@@ -331,7 +360,7 @@ window.CLOUD = (() => {
     const ids = Object.keys(state.coop.claimed),
       stars = (t['coop|x'] || 0) + ids.reduce((a, id) => a + state.coop.claimed[id], 0),
       mine = coopOf(keep).ids.filter((id) => ids.includes(id));
-    put('fp-coop', { ...state.etc['fp-coop'], v: 1, stars, claimed: [...ids.filter((id) => !mine.includes(id)).sort(), ...mine].slice(-CLAIM_MAX), at: { ...state.coop.at } }, !stars);
+    put('fp-coop', { ...state.etc['fp-coop'], v: 1, stars, claimed: [...ids.filter((id) => !mine.includes(id)).sort(), ...mine].slice(-CLAIM_MAX), at: { ...state.coop.at } }, !stars && !Object.keys(state.etc['fp-coop'] || {}).length); // 별이 없어도 함께 만든 과일은 있을 수 있다
 
     for (const k of Object.keys(state.lww)) {
       const [key, field] = split(k);

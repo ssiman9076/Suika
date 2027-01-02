@@ -11,7 +11,7 @@ const make = (saved) => {
     constructor(...a) { super(...(a.length ? a : [now])); }
     static now() { return now; }
   };
-  const ctx = vm.createContext({ Date: D, Math, JSON, Object, Number, setTimeout: (f) => (f(), 0), clearTimeout() {}, store: { get: (k, d) => box[k] ?? d, set: (k, v) => ((box[k] = JSON.parse(JSON.stringify(v))), true) }, dayKey: (d) => d.toISOString().slice(0, 10) });
+  const ctx = vm.createContext({ Date: D, Math, JSON, Object, Number, setTimeout: (f) => (f(), 0), clearTimeout() {}, localStorage: { setItem: (k, v) => void (box[k] = JSON.parse(v)) }, store: { get: (k, d) => box[k] ?? d, set: (k, v) => ((box[k] = JSON.parse(JSON.stringify(v))), true) }, dayKey: (d) => d.toISOString().slice(0, 10) });
   vm.runInContext(src.slice(0, src.indexOf('const STAT_NAME')), ctx);
   return { STAT: vm.runInContext('STAT', ctx), box, go: (s) => (now += s * 1000), ctx };
 };
@@ -48,6 +48,16 @@ test('망가진 저장값, 지우기, 이름과 날짜가 끝없이 늘지 않�
   assert.ok(Object.keys(STAT.data.d).length <= 121);
   STAT.wipe();
   assert.equal(STAT.report().starts, 0);
+});
+test('이어 하는 판은 새로 시작한 판으로 세지 않고 시간만 잰다', () => {
+  const { STAT, go } = make();
+  STAT.start('help'), go(40); // 여기서 앱이 꺼졌다 켜졌다
+  STAT.start('help', true), go(20), STAT.stop(false);
+  const r = STAT.report();
+  assert.deepEqual([r.starts, r.ends, r.secs], [1, 1, 20]);
+});
+test('저장할 자리가 모자라면 이어 할 판을 비우지 않고 통계를 포기한다', () => {
+  assert.ok(!/store\.(set|text)\(/.test(src.slice(0, src.indexOf('const STAT_NAME'))));
 });
 test('어디로도 보내지 않는다', () => {
   assert.ok(!/fetch\(|XMLHttp|sendBeacon|ACCOUNT\.|sendState|supabase/i.test(src));

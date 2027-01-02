@@ -115,7 +115,7 @@ function layout() {
   // 상대가 한 명이고 판이 따로 있을 때만 위쪽 막대를 두 줄 높이로 써서 상대 판을 크게 보여 준다
   G.toggle('netty', game.mode === 'online' || game.net === 'online');
   G.toggle('duel', !two && game.mode !== 'solo' && !game.party && !game.co?.turn);
-  document.body.classList.toggle('two', two);
+  document.body.classList.toggle('two', two && !game.co); // 마주 앉아 하는 협동은 가로로 들면 판이 손톱만 해져서, 혼자 할 때처럼 세로로 돌려 달라고 한다
   for (const [i, b] of [
     [1, game.me],
     [2, two && game.op],
@@ -1123,6 +1123,7 @@ function tickGame(dt) {
     game.low = Math.min(game.low ?? 0, gap);
     game.high = Math.max(game.high ?? 0, gap);
     if (gap > 0 && game.low <= -80) {
+      series.low = Math.max(series.low || 0, -game.low); // 친구와의 기록에 남길 가장 큰 역전
       game.low = 0;
       game.high = gap;
       me.say('역전!');

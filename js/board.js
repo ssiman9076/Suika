@@ -30,7 +30,7 @@ const BALANCE = {
   comboWindow: 0.9, // 이 시간 안에 또 합치면 콤보
   seedRipe: 20, // 떨어진 수박씨는 이 시간 뒤 블루베리로 익어 합칠 수 있게 된다
   counterFrom: 2.6, // 수박씨가 떨어지기 직전(대기 2.6~4초) 막으면 그만큼 되돌려 보낸다(반격)
-  rainDelay: 0.6, // 과일을 놓은 뒤 씨앗이 쏟아지기까지(초). 이 사이에 합치면 막거나 반격한다. 클래식은 예전처럼 놓자마자 쏟아진다(rules.js의 parry)
+  rainDelay: 0.8, // 과일을 놓은 뒤 씨앗이 쏟아지기까지(초). 이 사이에 합치면 막거나 반격한다. 바닥까지 떨어지는 데 0.67초 걸리므로 그보다 길어야 한다. 클래식은 예전처럼 놓자마자 쏟아진다(rules.js의 parry)
   puff: 1.25, // 뻥튀기 마법: 반지름 배율
   // 캐릭터마다 필살 게이지가 차는 속도(자동 대전 승률을 보고 맞춤). CHARS 순서
   spRate: [0.78, 1.35, 0.97, 0.76, 0.65, 1.55, 1.9, 0.355],
@@ -745,7 +745,8 @@ class Board {
     if (this.pend) {
       this.pt += dt;
       if (this.rainT > 0) this.rainT -= dt;
-      if ((this.pt > 4 || (this.rainT !== 0 && this.rainT <= 0)) && !this.frozen) this.rain();
+      // 떨어지고 있는 과일이 있으면 닿을 때까지 기다려 준다. 기다리는 4초가 다 됐어도 마찬가지다
+      if ((this.rainT < 0 || (!this.rainT && this.pt > 4)) && !this.frozen) this.rain();
     } else this.rainT = 0;
     this.flash -= dt;
     this.thud -= dt;

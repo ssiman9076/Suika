@@ -40,7 +40,7 @@ with Env() as E:
         if name=='pixi':P.add_script_tag(content=pixi.decode())
         P.evaluate(SETUP)
         try:
-            r=P.evaluate(js,60);r['받는 크기 KB']=round(SIZE[name]/1024);r['gpu']=P.evaluate("(()=>{const g=document.createElement('canvas').getContext('webgl');const x=g?.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL).slice(0,60):'없음'})()")
+            r=P.evaluate(js,60);r['받는 크기 KB']=round(SIZE[name]/1024);r['JS 메모리 MB']=P.evaluate('+(performance.memory.usedJSHeapSize/1048576).toFixed(1)');r['gpu']=P.evaluate("(()=>{const g=document.createElement('canvas').getContext('webgl');const x=g?.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL).slice(0,60):'없음'})()")
             print(name,json.dumps(r,ensure_ascii=False));P.screenshot(path=f'{OUT}/cmp-{name}.png')
         except Exception as e:print(name,'실패',str(e)[:300])
         P.context.close()

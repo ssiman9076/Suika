@@ -4,7 +4,7 @@
  */
 const fusedWith = (s) => Object.entries(growth().fu || {}).filter(([, v]) => (v.p && s.keys.concat(s.ids || []).includes(v.p)) || (!v.p && v.n && v.n === s.n));
 /** 이 사람과의 단짝 단계. s는 people.js의 합계(friendOf, friendsList) */
-const bondWith = (s) => bondOf(s ? bondXp(s.r, s.co || {}, fusedWith(s).length) : 0);
+const bondWith = (s) => bondOf(s ? bondXp(s.r, s.co || {}) : 0);
 const bondLvNow = () => (match.pal ? bondWith(friendOf(match.pal)).lv : 1);
 
 /* ---------- 기록하기 ---------- */
@@ -27,7 +27,8 @@ function storyTeam(win) {
     who = p?.nick ? whoOf(p) : match.pal;
   if (!who) return;
   const was = bondWith(friendOf(who)).lv,
-    t = teamCount([boardCount(g.me), (!c.turn && c.his) || {}]),
+    // 함께 만들기의 친구는 그림만 보므로 방장이 알려 준 수를 쓴다
+    t = teamCount([c.turn && !match.host ? c.all || {} : boardCount(g.me), (!c.turn && c.his) || {}]),
     now = editRec(who, (e) => {
       const co = (e.co ||= { m: 0, l: 0, w: 0 }),
         add = (k, n) => n > 0 && (co[k] = (co[k] || 0) + Math.min(5000, Math.trunc(n)));
@@ -63,7 +64,7 @@ const dayText = (t) => new Date(t).toLocaleDateString('ko-KR', { year: 'numeric'
 function pairChars(s) {
   const f = foeFacts(s.x),
     x = cleanStory(s.x);
-  return [myChar, f.main >= 0 ? f.main : x.ch < CHARS.length ? x.ch : 3];
+  return [myChar, CHARS[f.main] ? f.main : CHARS[x.ch] ? x.ch : 3]; // 새 버전에서 생긴 캐릭터의 기록을 옛 버전이 읽을 수도 있다
 }
 function openPal(key, tab = 'bond') {
   const s = friendsList().find((q) => q.key === key);
@@ -99,6 +100,7 @@ function openPal(key, tab = 'bond') {
   };
   show(tab);
   e.querySelector('[data-a=close]').focus({ preventScroll: true });
+  keepBack();
 }
 const cell = (v, k) => `<div><b>${v}</b><span>${k}</span></div>`;
 function drawBond(el, s, b) {

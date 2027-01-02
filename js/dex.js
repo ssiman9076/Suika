@@ -111,4 +111,5 @@ function openFruit(l) {
   };
   for (const q of e.querySelectorAll('.skins button')) q.setAttribute('aria-pressed', +q.dataset.k === prog.skin);
   e.querySelector('[data-a=close]').focus({ preventScroll: true });
+  keepBack();
 }

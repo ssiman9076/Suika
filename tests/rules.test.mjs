@@ -373,3 +373,45 @@ test('자두 방패끼리: 같은 방해가 끝없이 오가지 않고 한 번 �
   for (const t of [3, 6, 9, 10]) a.suffer(t);
   assert.ok(n > 0 && n < 20, String(n));
 });
+
+/* ---------- 반격의 시간 ---------- */
+/** 씨앗 3개가 pt초째 기다리는 판에서, 짝(높이 lift) 바로 위에 과일 l을 놓는다. 2초 안에 먼저 일어난 일을 돌려준다 */
+function parry(rule, l, pt, lift = 0, mate = true) {
+  const b = Object.assign(new Board(360, 520, 5, { rule, side: 'a', round: 1, ch: 0 }), { items: [], cur: l, cool: 0, pend: 3, pt });
+  let back = 0,
+    rained = null;
+  b.onCounter = (n) => (back += n);
+  const rain = b.rain;
+  b.rain = function () { rained = b.pt; return rain.call(this); };
+  const q = put(b, mate ? l : 9, 180, 520 - lift - RADIUS[mate ? l : 9]);
+  G.Matter.Body.setStatic(q.body, true);
+  b.aim(180);
+  assert.ok(b.drop());
+  for (let i = 0; i < 120 && !back && rained === null; i++) b.step(1 / 60);
+  return { back, rained, pend: b.pend };
+}
+test('반격: 짝이 바닥에 있어도 씨앗이 쏟아지기 전에 닿는다(팡팡·카오스·연구소)', () => {
+  // 바닥까지 떨어지는 데 0.67초가 걸리는데 예전에는 0.6초 만에 쏟아져, 안내대로 해도 반격이 되지 않았다
+  for (const rule of ['pang', 'chaos', 'lab'])
+    for (const l of [3, 4, 5, 6])
+      for (const pt of [2.6, 3, 3.5, 3.9])
+        for (const lift of [0, 120, 240]) {
+          const r = parry(rule, l, pt, lift);
+          assert.ok(r.back > 0 && r.rained === null, `${rule} 과일 ${l}, 기다린 지 ${pt}초, 높이 ${lift}: ${JSON.stringify(r)}`);
+        }
+});
+test('반격: 짝이 아닌 곳에 놓으면 0.8초 뒤, 놓지 않으면 4초에 쏟아진다. 클래식은 예전처럼 놓자마자', () => {
+  const miss = parry('pang', 4, 2, 0, false);
+  assert.equal(miss.back, 0);
+  assert.ok(Math.abs(miss.rained - 2 - BALANCE.rainDelay) < 0.05, String(miss.rained));
+  const b = mk();
+  b.pend = 3;
+  let at = null;
+  const rain = b.rain;
+  b.rain = function () { at = b.pt; return rain.call(this); };
+  for (let i = 0; i < 300 && at === null; i++) b.step(1 / 60);
+  assert.ok(Math.abs(at - 4) < 0.05, String(at));
+  const c = Object.assign(new Board(360, 520, 5, { side: 'a', round: 1, ch: 0 }), { items: [], cool: 0, pend: 3, pt: 2 });
+  c.drop();
+  assert.equal(c.pend, 0);
+});

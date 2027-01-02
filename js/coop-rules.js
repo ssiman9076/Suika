@@ -408,9 +408,24 @@ function addFused(all, key, v) {
   const mine = (k) => k.startsWith(id + '|'),
     first = !Object.keys(o).some(mine);
   o[key] = { ...v, c: 1 + Math.max(0, ...Object.keys(o).filter(mine).map((k) => o[k].c | 0)) };
-  const list = Object.keys(o).filter(mine).sort((p, q) => o[p].a - o[q].a);
-  for (const k of list.slice(1, Math.max(1, list.length - FUSE_KEEP))) delete o[k];
-  return { all: o, first, added: true };
+  return { all: trimFused(o), first, added: true };
+}
+/** 과일마다 맨 처음 것, 친구마다의 첫 것, 최근 몇 개만 남긴다. 몇 번을 줄여도 같다. 친구가 많아도 끝없이 늘지 않게 과일마다 40개까지만 */
+function trimFused(all) {
+  const by = {},
+    o = {};
+  for (const [k, v] of Object.entries(all || {})) if (Number.isFinite(v?.a)) (by[k.split('|')[0]] ||= []).push(k);
+  for (const list of Object.values(by)) {
+    list.sort((p, q) => all[p].a - all[q].a || (p < q ? -1 : 1));
+    const met = new Set(),
+      keep = new Set([list[0], ...list.slice(-FUSE_KEEP)]);
+    for (const k of list) {
+      const who = all[k].p || all[k].n || '';
+      if (met.size < 30 && !met.has(who)) met.add(who), keep.add(k);
+    }
+    for (const k of list) if (keep.has(k)) o[k] = all[k];
+  }
+  return o;
 }
 /** 과일 하나의 기록을 모은다. 없으면 null */
 function fusedOf(all, id) {

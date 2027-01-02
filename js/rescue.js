@@ -17,6 +17,7 @@ function rescueState(kind, net, set, seed) {
     aid: [null, null], // 내가(친구가) 보태는 중인 것 {k, base, used}
     power: [0, 0], // 모아 둔 구조 힘
     work: [null, null],
+    sosDone: 0, // 이미 센 친구의 구조 번호. 친구의 앱이 꺼졌다 돌아와 같은 구조를 다시 끝내도 한 번만 센다
     saves: 0, // 내가 구해 준 수
     saved: 0, // 내가 구조받은 수
     fz: net !== 'online' || match.host ? new FusionWatch() : null,
@@ -76,7 +77,7 @@ function tickRescue() {
     c.sos = { k, ph, got, left, hit: [v, h], won, why };
     if (ph === 1 && !(o?.k === k && o.ph >= 1)) joinRescue(0, k);
     if (ph === 2 && o && o.k === k && o.ph === 1) pullNow();
-    if (o?.k === k && (o.ph === 1 || o.ph === 2) && ph === 3) rescued(1, won > 1 ? 'best' : 'win');
+    if (o?.k === k && (o.ph === 1 || o.ph === 2) && ph === 3 && k > c.sosDone) (c.sosDone = k), rescued(1, won > 1 ? 'best' : 'win');
     if (o?.k === k && o.ph === 1 && ph === 4) g.me.label(g.me.W / 2, g.me.line + 60, '조금 늦었어요. 다음엔 꼭!');
   }
   tickStorm(!online || (friendIsNew(p) && !match.gone));
@@ -164,12 +165,22 @@ function rescued(i, won) {
     b = i ? g.op : g.me;
   if (b) b.liftOff(best, !!c.life[i].why);
   i ? c.saves++ : c.saved++;
+  if (g.net === 'online') savePlay(true); // 바로 적어 둔다. 앱이 곧바로 꺼져도 같은 구조를 두 번 세지 않는다
   rescueScene(i, best);
   react(0, 1, 1500);
   react(1, 1, 1500);
   if (g.net === 'online') {
     const p = findPeer(match.host ? match.guest : match.to)?.presence;
-    if (p) editRec(whoOf(p), (e) => ((e.co ||= { m: 0, l: 0, w: 0 }), (e.co[i ? 's' : 'g'] = (e.co[i ? 's' : 'g'] || 0) + 1)));
+    // 어느 경기의 몇 번째 구조까지 셌는지 기록에 함께 적는다. 앱이 꺼졌다 돌아와 같은 구조를 다시 봐도 한 번이다
+    const f = i ? 's' : 'g',
+      key = `${c.id}:${i ? c.sos?.k : c.life[0].k}`;
+    if (p)
+      editRec(whoOf(p), (e) => {
+        if (e.rk?.[f] === key) return;
+        e.rk = { ...e.rk, [f]: key };
+        e.co ||= { m: 0, l: 0, w: 0 };
+        e.co[f] = (e.co[f] || 0) + 1;
+      });
   }
 }
 /** 구조대 장면: 친구의 과일이 풍선을 타고 내려와 작은 과일들을 데리고 올라간다 */
@@ -219,7 +230,7 @@ function tickFusion() {
   }
   const now = (b) => (b && b.ct > 0 ? b.combo : 0);
   ev = F.chain(c.turn ? now(g.me) : now(g.me) + (g.op ? now(g.op) : Math.min(30, c.his?.c | 0)), !!c.turn, g.t) || ev;
-  c.duoSig = F.signal(g.t);
+  c.duoSig = online && !c.turn && !friendIsNew(p) ? null : F.signal(g.t); // 옛 버전 친구는 신호에 답할 수 없다
   if (ev) fused(ev.id, ev.n);
 }
 /** 함께 만든 과일이 태어났다 */
@@ -239,7 +250,10 @@ function fused(id, n) {
       m: c.mission.name,
       ...(p && { p: idsOf(whoOf(p))[0] }), // 누구와 만들었는지(이름은 바뀔 수 있다)
     });
-  if (r.added) store.set('fp-coop', { ...grow, fu: r.all });
+  if (r.added) {
+    store.set('fp-coop', { ...grow, fu: r.all });
+    if (p) editRec(whoOf(p), (e) => ((e.co ||= { m: 0, l: 0, w: 0 }), (e.co.f = (e.co.f || 0) + 1)));
+  }
   // 선물: 둘의 판에서 작은 과일이 조금 자라고 구조 힘이 찬다. 함께 만들기의 친구는 그림만 보므로 방장의 판이 곧 보인다
   for (const b of !c.turn || g.net !== 'online' || match.host ? [g.me, g.op].filter(Boolean) : []) b.growSmallest(2);
   c.power = c.power.map((v) => Math.min(SAVE.power, v + 30));
@@ -301,13 +315,14 @@ function rescueRead(p) {
   const fu = p.co.fu,
     sg = p.co.sg;
   if (Array.isArray(fu) && fu[0] > c.fuN && FUSIONS[fu[1]]) fused(FUSIONS[fu[1]].id, +fu[0]);
-  c.duoSig = Array.isArray(sg) && FUSIONS[sg[0]] ? { id: FUSIONS[sg[0]].id, who: +sg[1], left: +sg[2] || 0 } : null;
+  c.duoSig = Array.isArray(sg) && FUSIONS[sg[0]]?.l ? { id: FUSIONS[sg[0]].id, who: +sg[1], left: +sg[2] || 0 } : null;
 }
-const rescueSave = (c) => ({ life: c.life?.[0].save() || null, stormed: c.stormed, aid: c.aid[0], power: c.power[0], saves: c.saves, saved: c.saved, fz: c.fz?.save() || null, fuN: c.fuN, fused: c.fused, sos: c.sos });
+const rescueSave = (c) => ({ life: c.life?.[0].save() || null, stormed: c.stormed, sosDone: c.sosDone, aid: c.aid[0], power: c.power[0], saves: c.saves, saved: c.saved, fz: c.fz?.save() || null, fuN: c.fuN, fused: c.fused, sos: c.sos });
 function rescueLoad(c, d) {
   if (!d) return;
   if (c.life && d.life) c.life[0] = new Lifeline(c.life[0].max, d.life);
   c.stormed = d.stormed | 0;
+  c.sosDone = d.sosDone | 0;
   c.aid[0] = d.aid || null;
   c.power[0] = Math.max(0, Math.min(SAVE.power, +d.power || 0));
   Object.assign(c, { saves: d.saves | 0, saved: d.saved | 0, fuN: d.fuN | 0, fused: Array.isArray(d.fused) ? d.fused : [], sos: d.sos || null });
@@ -367,9 +382,13 @@ function drawRescue() {
       const B = who ? g.op : g.me,
         r = $('c' + (who + 1)).getBoundingClientRect(),
         q = $('a' + (who + 1)).getBoundingClientRect(),
-        edge = who && !isLandscape() ? q.bottom - r.bottom : r.top - q.top; // 마주 앉은 친구의 판은 거꾸로다
-      e.style.setProperty('--y', Math.round(edge + (r.height * (B.line + 9)) / B.H) + 'px');
-      e.dataset.up = +(Math.min(B.H, ...B.fs.filter((f) => f.l < SEED && f.age > 0.8).map((f) => f.y - f.r)) > B.line + 120);
+        flip = who && !isLandscape(), // 마주 앉은 친구의 판은 거꾸로다
+        small = g.two || r.height < 460,
+        free = Math.min(B.H, ...B.fs.filter((f) => f.l < SEED && f.age > 0.8).map((f) => f.y - f.r)) > B.line + 120,
+        t = $('h' + (who + 1)).getBoundingClientRect();
+      e.dataset.s = +small; // 작은 판에서는 두 줄로 줄이고, 한 폰으로 둘이 할 때는 판 대신 아래 단추 줄 위에 얹는다
+      e.dataset.up = g.two ? 2 : +free;
+      e.style.setProperty('--y', Math.round(g.two ? (flip ? t.top - q.top : q.bottom - t.bottom) : (flip ? q.bottom - r.bottom : r.top - q.top) + (r.height * (B.line + 9)) / B.H) + 'px');
     }
     e.hidden = !v;
     if (v) {
@@ -386,7 +405,7 @@ function drawRescue() {
       e.querySelector('s').style.width = (v.ph === 2 ? 100 : v.got) + '%';
       const t = Math.max(0, Math.ceil(v.left)) + '초',
         small = e.querySelector('small'),
-        say = { help: `합치면 밧줄이 길어져요 · ${t}`, wait: `친구가 밧줄을 만들고 있어요 · ${t}`, pull: `거의 동시에 당기면 더 많이 구해요 · ${t}`, pulled: t }[v.kind];
+        say = e.dataset.s === '1' ? t : { help: `합치면 밧줄이 길어져요 · ${t}`, wait: `친구가 밧줄을 만들고 있어요 · ${t}`, pull: `거의 동시에 당기면 더 많이 구해요 · ${t}`, pulled: t }[v.kind];
       if (small.textContent !== say) small.textContent = say;
       if (!btn.hidden) {
         const n = Math.round(c.power[who]),
@@ -432,7 +451,7 @@ function fusedItems() {
   const fu = growth().fu;
   return FUSIONS.map((f, i) => {
     const r = fusedOf(fu, f.id);
-    return { art: f.art, name: f.name, g: [2, 2, 3, 4, 3][i], on: !!r, from: '둘이서', fz: f.id, sub: r ? f.text : f.how + ' 나타나요', date: r ? `${dateText(r.first.a)} ${r.first.n || '친구'}님과 처음 · ${r.n}번 만듦` : '' };
+    return { art: f.art, name: f.name, g: [2, 2, 3, 4, 3][i], on: !!r, from: '둘이서', fz: f.id, sub: r ? f.text : f.how + ' 나타나요', date: r ? `${dateText(r.first.a)} ${esc(r.first.n || '친구')}님과 처음 · ${r.n}번 만듦` : '' };
   });
 }
 /** 함께 만든 날, 친구, 그때의 기록 */

@@ -32,6 +32,7 @@ jobs:
           - dare fest pals omok extra
           - replay lifeline tutor
           - bond living
+          - guard mixed
     steps:
       - uses: actions/checkout@v4
         with:

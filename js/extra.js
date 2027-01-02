@@ -499,12 +499,14 @@ $('dxBody').onclick = (e) => {
 /* ---------- 둘만의 기록과 함께하는 미션 ---------- */
 // [이름, 목표, 값] 두 사람의 기록을 합쳐서 채운다
 const DUO = [
-  ['같이 5경기 하기', 5, (e) => (e.r[0] + e.r[1] + e.r[2])],
+  ['같이 5경기 하기', 5, (e) => playedWith(e)],
   ['둘이 합쳐 합체 1,000번', 1000, (e) => e.co?.m || 0],
   ['둘이 합쳐 멜론 10개', 10, (e) => e.co?.l || 0],
   ['둘이 합쳐 수박 3개', 3, (e) => e.co?.w || 0],
-  ['같이 30경기 하기', 30, (e) => (e.r[0] + e.r[1] + e.r[2])],
+  ['같이 30경기 하기', 30, (e) => playedWith(e)],
 ];
+/** 함께 한 판 수. 겨룬 판과 협동한 판을 모두 센다 */
+const playedWith = (e) => e.r[0] + e.r[1] + e.r[2] + (e.co?.p | 0);
 /** 라운드가 끝날 때 두 사람의 합체·멜론·수박 수를 더한다. 상대 것은 상대가 보내 준 값(c) */
 function addDuo(who, b, c) {
   const n = (x) => Math.max(0, Math.min(2000, x | 0)),
@@ -532,7 +534,7 @@ function friendCard(el, nick, e) {
   el.tabIndex = 0;
   el.setAttribute('role', 'button');
   el.onclick = el.onkeydown = (ev) => (!ev.key || ev.key === 'Enter') && openPal(e.key);
-  el.children[1].textContent = [recordText(e.r), streakText(e.st)].filter(Boolean).join(' · ');
+  el.children[1].textContent = [e.r[0] + e.r[1] + e.r[2] || !e.co?.p ? recordText(e.r) : `협동 ${e.co.p}판`, streakText(e.st)].filter(Boolean).join(' · ');
   el.children[2].textContent = next ? `함께 미션: ${next[0]} (${v}/${next[1]})` : '함께 미션을 모두 해냈어요!';
   el.querySelector('s').style.width = next ? (v / next[1]) * 100 + '%' : '100%';
 }

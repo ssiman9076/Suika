@@ -57,7 +57,7 @@ function sumOf(all, root) {
   s.n = all[root]?.n || (isNickKey(root) ? root : '친구');
   return s;
 }
-const hasPlayed = (s) => s.r[0] + s.r[1] + s.r[2] > 0 || (s.co?.m || 0) > 0;
+const hasPlayed = (s) => s.r[0] + s.r[1] + s.r[2] > 0 || (s.co?.m || 0) > 0 || (s.co?.p || 0) > 0;
 /** 이 사람과의 기록. 없으면 null */
 function friendOf(w) {
   const all = recAll(),
@@ -86,11 +86,13 @@ function saveRec(all) {
   );
   store.set('suika-rec', Object.fromEntries(Object.entries(all).filter(([k]) => keep.has(k))));
 }
-/** 이 사람의 기록을 고친다. f는 기록 하나를 받아 바꾼다. 고친 뒤의 합계를 돌려준다 */
+/** 이 사람의 기록을 고친다. f는 기록 하나를 받아 바꾼다. 고친 뒤의 합계를 돌려준다. 고칠 때마다 때가 늘어야 기기끼리 맞출 때 나중 것이 남는다 */
 function editRec(w, f) {
   const all = recAll(),
-    k = placeOf(all, w);
+    k = placeOf(all, w),
+    was = +all[k].at || 0;
   f(all[k], all);
+  all[k].at = Math.max(Date.now(), was + 1);
   saveRec(all);
   return sumOf(all, k);
 }

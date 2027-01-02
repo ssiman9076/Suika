@@ -191,7 +191,7 @@ function tickCoop(dt) {
     { me, op } = g,
     now = Date.now(),
     online = g.net === 'online';
-  if (!online && sidewaysPhone.matches && !g.two) return;
+  if (!online && sidewaysPhone.matches) return;
   if (online) {
     if (holdOnline(now)) return netCoop(now);
     if (!g.done) g.t = (now - g.t0) / 1000; // 끝나면 시계도 멈춘다
@@ -351,6 +351,7 @@ function netCoop(now, force) {
         if (c.sent && o.n !== c.sent.n) c.sent = null;
         Object.assign(b, { cur: Math.min(4, o.c | 0), next: Math.min(4, o.x | 0), score: o.s | 0, combo: o.k | 0 });
         if (o.w !== c.my || c.sent) b.x = b.dx = +o.a || b.W / 2;
+        if (Array.isArray(o.al)) c.all = { s: o.al[0], p: o.al[1], w: o.al[2], c: o.al[3], l: o.al[4], m: o.al[5], k: o.al[6] }; // 결과에 남길 수(내 판은 그림이라 세지 못한다)
         if (c.seenN !== o.n) (c.seenN = o.n), (b.cool = b.cd = 0.8);
         b.over = o.o ? 0.5 : 0;
       }
@@ -384,7 +385,7 @@ function netCoop(now, force) {
     const T = c.turn;
     st.co = { p: c.best, v: c.now || 0, t: +Math.max(0, c.time).toFixed(1), ph: c.ph || null };
     if (c.five) st.co.hf = [c.fv.k, c.fv.ph, +!!c.fv.hit[0], +!!c.fv.hit[1], c.fv.ph === 2 ? +!!c.fv.best : +c.fv.left.toFixed(1), +c.fv.fill.toFixed(2)];
-    if (T) Object.assign(st.co, { w: T.who, n: T.n, l: +T.left.toFixed(1), c: b.cur, x: b.next, a: Math.round(b.x), s: b.score, k: b.ct > 0 ? b.combo : 0, o: b.over > 0.3 ? 1 : 0 });
+    if (T) Object.assign(st.co, { w: T.who, n: T.n, l: +T.left.toFixed(1), c: b.cur, x: b.next, a: Math.round(b.x), s: b.score, k: b.ct > 0 ? b.combo : 0, o: b.over > 0.3 ? 1 : 0, al: Object.values(boardCount(b)) });
   }
   if (c.turn) {
     if (host) st.b = b.pack();

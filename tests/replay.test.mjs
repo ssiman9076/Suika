@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const c = vm.createContext({ matchMedia: () => ({ matches: false }), addEventListener() {}, document: { getElementById: () => ({}) }, navigator: {}, localStorage: { getItem: () => null, setItem() {} } });
-vm.runInContext(read('js/core.js') + read('js/replay.js') + ';globalThis.X={REPLAY,RADIUS,FRUITS}', c);
+vm.runInContext(read('js/core.js') + read('js/coop-rules.js').match(/const FUSIONS = \[[\s\S]*?\n\];/)[0] + read('js/replay.js') + ';globalThis.X={REPLAY,RADIUS,FRUITS}', c);
 const { REPLAY: V, RADIUS } = c.X, { HZ, SEC, MAX, KEYS } = V;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const F = (id, l, x, y, a = 0) => ({ id, l, x, y, a, r: RADIUS[l] });
@@ -145,7 +145,11 @@ test('느리게: 결정적 순간 앞뒤로만 느려지고, 느리게를 켜면
   for (let t = 0; t < 5; t += 0.1) assert.ok(V.paceAt(t, 3, true) <= 0.4 && V.paceAt(t, 3, true) > 0);
 });
 test('글: 모든 명장면에 짧은 해요체 제목과 카드 색이 있다', () => {
-  const E = { save: { n: 0.4 }, spsave: {}, chain: { n: 7 }, burst: { n: 128 }, counter: { n: 4 }, turn: { n: 120 }, sp: { n: 60 }, melon: { n: 10 }, five: {}, top: { n: 8 }, final: { w: 0, near: 12 } };
+  const E = { save: { n: 0.4 }, spsave: {}, chain: { n: 7 }, burst: { n: 128 }, counter: { n: 4 }, turn: { n: 120 }, sp: { n: 60 }, melon: { n: 10 }, five: {}, top: { n: 8 }, rescue: { n: 1 }, fuse: { n: 0 }, final: { w: 0, near: 12 } };
+  // 찾는 종류마다 카드 색이 있어야 한다. 없으면 그 장면만 저장이 되지 않는다
+  const kinds = new Set([...read('js/replay.js').matchAll(/\badd\(\s*'(\w+)'/g)].map((m) => m[1]));
+  assert.ok(kinds.has('rescue') && kinds.has('fuse'));
+  for (const k of [...kinds, ...Object.keys(E)]) assert.equal(V.TONE[k]?.length, 2, k);
   for (const k in V.TONE) {
     const [a, b] = V.titleOf({ k, ...E[k] });
     assert.ok(a.length <= 16 && /요$/.test(a) && /요$/.test(b) && !/undefined|NaN/.test(a + b), `${k}: ${a} / ${b}`);

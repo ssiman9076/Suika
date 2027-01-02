@@ -638,7 +638,7 @@ const REPLAY = (() => {
   };
 
   /* ---------- 카드: 누를 때만 만든다 ---------- */
-  const TONE = { save: ['#ff8f66', '#c9265a'], spsave: ['#ff8f66', '#a02f9a'], chain: ['#ffa62e', '#d9431e'], burst: ['#ffa62e', '#d9431e'], counter: ['#8f74f2', '#3f55d8'], turn: ['#37aee0', '#2b55cc'], sp: ['#b877ea', '#5a3fce'], melon: ['#5fc15a', '#137a4c'], five: ['#ff86a4', '#c43274'], top: ['#f7ab35', '#d2601c'], final: ['#f5a623', '#cf4a1d'] };
+  const TONE = { save: ['#ff8f66', '#c9265a'], spsave: ['#ff8f66', '#a02f9a'], chain: ['#ffa62e', '#d9431e'], burst: ['#ffa62e', '#d9431e'], counter: ['#8f74f2', '#3f55d8'], turn: ['#37aee0', '#2b55cc'], sp: ['#b877ea', '#5a3fce'], melon: ['#5fc15a', '#137a4c'], five: ['#ff86a4', '#c43274'], top: ['#f7ab35', '#d2601c'], rescue: ['#ff8f66', '#d6453a'], fuse: ['#ff86a4', '#7a5cd6'], final: ['#f5a623', '#cf4a1d'] };
   /** 글을 칸에 맞춰 한 줄로 쓴다. 쓴 글자 크기를 돌려준다 */
   const line = (g, text, x, y, size, wide) => {
     g.font = gameFont(size);
@@ -654,7 +654,7 @@ const REPLAY = (() => {
       { e, who } = scene,
       s = scene.sides[e.side],
       [a, b] = titleOf(e),
-      [c1, c2] = TONE[e.k],
+      [c1, c2] = TONE[e.k] || TONE.final,
       c = document.createElement('canvas'),
       g = (Object.assign(c, { width: W, height: H }), c.getContext('2d')),
       k = Math.min(736 / s.W, 1064 / s.H),
