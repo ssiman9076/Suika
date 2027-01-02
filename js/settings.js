@@ -201,7 +201,7 @@ addEventListener('popstate', (e) => {
 /** 경기 중 뒤로: 바로 나가지 않고 물어본다. 온라인이 아니면 그동안 멈춘다 */
 function askLeave() {
   const on = (game || mini)?.mode === 'online' || game?.net === 'online';
-  $('askD').textContent = on ? `지금 나가면 이 판은 끝나고, ${match.quick ? '상대' : '친구'}에게 나갔다고 알려져요.` : '지금까지 한 판은 기록되지 않아요.';
+  $('askD').textContent = on ? `지금 나가면 이 판은 끝나고, ${match.quick ? '상대' : '친구'}에게 나갔다고 알려져요.` : (game?.mode === 'solo' || game?.mode === 'ai') && !game.co && game.live ? '하던 판은 남아 있어요. 첫 화면에서 이어 할 수 있어요.' : '지금까지 한 판은 기록되지 않아요.';
   $('ask').hidden = false;
   $('askN').focus({ preventScroll: true });
 }

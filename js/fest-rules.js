@@ -69,11 +69,11 @@ Object.assign(Board.prototype, {
       };
     if (id === 'moon') g.y *= 0.36;
     if (id === 'twin') {
-      let keep = null;
+      this.pair = -1; // 한 번 더 나올 과일(-1이면 새로 고른다). 판과 함께 담긴다
       this.next = this.cur;
       this.pick = () => {
-        const l = keep ?? Board.prototype.pick.call(this);
-        keep = keep === null ? l : null;
+        const l = this.pair >= 0 ? this.pair : Board.prototype.pick.call(this);
+        this.pair = this.pair >= 0 ? -1 : l;
         return l;
       };
     }

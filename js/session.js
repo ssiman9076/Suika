@@ -173,6 +173,81 @@ function syncSeats(seats) {
   moves.forEach(([, b], i) => swapId('~' + i, b));
 }
 
+/* ---------- 혼자 하던 판 ---------- */
+/*
+ * 휴대폰은 다른 앱을 보는 사이에 게임을 꺼 버릴 때가 많다. 혼자 하는 판과 컴퓨터와 하는 경기도 담아 두었다가 첫 화면에서 이어 한다.
+ * 놀이마다 하나씩(가장 최근 셋), 하루 동안. 끝난 판은 지우므로 한 판의 보상은 한 번만 받는다
+ */
+const SOLO_AGE = 864e5,
+  SOLO_NAME = { time: '타임어택', daily: '오늘의 도전', dare: '도전장', chaos: '카오스', lab: '연구소', fest: '축제' };
+const soloKey = (o) => [o.sub || (o.lv ? 'ai' : 'solo'), o.day || o.fest || (o.lg ?? ''), o.dare?.k || ''].join('|');
+/** 이어 할 수 있는 판들. 새것부터 */
+function soloSaves() {
+  const a = store.get('fp-solo', []),
+    now = Date.now(),
+    board = (b) => Array.isArray(b?.fs) && Array.isArray(b.made);
+  return Array.isArray(a) ? a.filter((r) => r?.v === 1 && Array.isArray(r.o?.names) && board(r.me) && (!r.sr || (board(r.op) && Array.isArray(r.sr.wins) && Array.isArray(r.o.lv))) && now - r.at < SOLO_AGE && r.at < now + 60000 && (r.o.sub !== 'daily' || r.o.day === dayKey())) : [];
+}
+let soloAt = 0;
+/** next: 라운드가 막 끝났다. 다음 라운드부터 이어 한다 */
+function saveSolo(force, next) {
+  const g = game,
+    now = Date.now();
+  if (!(g?.mode === 'solo' || g?.mode === 'ai') || g.co || !g.live) return;
+  if (!next && (g.done || g.me.dead || g.op?.dead || g.back > 0 || !g.me.drops || (!force && now - soloAt < 2000))) return;
+  soloAt = now;
+  const k = soloKey(g.o),
+    { n, rounds, time, combo, top, gave, sent, flow = [] } = mark || newMark();
+  store.set('fp-solo', [
+    {
+      v: 1, k, at: now, o: g.o, seed: g.seed, t: g.t, s: g.me.score, line: g.line, low: g.low, high: g.high, ai: g.ai, next: next ? 1 : undefined,
+      me: g.me.save(), op: g.op?.save(), sr: g.op ? series : undefined,
+      mk: { n, rounds, time, combo, top, gave, sent, flow: flow.map(({ p, e, w }) => ({ p, e, w })) },
+    },
+    ...soloSaves().filter((r) => r.k !== k),
+  ].slice(0, 3));
+}
+/** 끝난 판은 지운다 */
+function dropSolo(o) {
+  const a = soloSaves(),
+    k = soloKey(o);
+  if (a.some((r) => r.k === k)) store.set('fp-solo', a.filter((r) => r.k !== k));
+}
+/** 담아 둔 판을 펼쳐 놓고 셋을 센 뒤 이어 한다 */
+function resumeSolo(r) {
+  try {
+    if (r.sr) (wins = [0, 0]), (series = { wins: [...r.sr.wins], n: r.sr.n + (r.next ? 1 : 0), chars: r.sr.chars });
+    startGame(r.sr ? 'ai' : 'solo', { ...r.o, seed: r.next ? undefined : r.seed });
+    const g = game;
+    Object.assign(mark, r.mk, { flow: (r.mk?.flow || []).map((q, i, a) => ({ ...q, g: !r.next && i === a.length - 1 ? g : null })) });
+    if (r.next) return;
+    g.me.load(r.me);
+    g.op?.load(r.op);
+    Object.assign(g, { t: r.t, back: 3, resumed: true, ai: r.ai ?? 2, line: Array.isArray(r.line) ? r.line : g.line, low: r.low, high: r.high });
+    for (const b of [g.me, g.op]) if (b) b.frozen = true;
+    drawIcon($('next'), g.me.next);
+  } catch (e) {
+    dropSolo(r.o);
+    showScreen('home');
+    noteError(e.message, e.stack);
+  }
+}
+function drawSoloBack() {
+  const r = soloSaves()[0];
+  $('soloBack').hidden = !r || !$('rejoin').hidden;
+  if (!r) return;
+  const o = r.o,
+    name = r.sr ? (o.sub === 'league' ? `리그 ${RIVALS[o.lg]?.name}` : '컴퓨터와 하던 경기') : (o.fest && FESTS.find((f) => f.id === o.fest)?.name) || SOLO_NAME[o.sub] || '혼자 하던 판';
+  $('soloBack').lastChild.textContent = `${name} 이어하기 · ${r.sr ? r.sr.wins.join(' 대 ') : (r.s | 0).toLocaleString() + '점'}`;
+}
+$('soloBack').onclick = () => {
+  const r = soloSaves()[0];
+  r ? resumeSolo(r) : drawSoloBack();
+};
+setInterval(saveSolo, 1000);
+addEventListener('pagehide', () => saveSolo(true));
+addEventListener('visibilitychange', () => document.hidden && saveSolo(true));
+
 /* ---------- 이어하기 ---------- */
 function drawRejoin() {
   const r = lastRoom(),
@@ -181,6 +256,7 @@ function drawRejoin() {
     $(id).hidden = !r;
     if (r) $(id).lastChild.textContent = p && !p.lobby ? '하던 게임 이어하기' : `하던 방으로 돌아가기 (${r.code})`;
   }
+  drawSoloBack();
 }
 $('rejoin').onclick = $('rejoin2').onclick = () => {
   const r = lastRoom();

@@ -3,7 +3,7 @@
  * 코드 파일은 주소에 내용 꼬리표(?h=)가 있어서 받아 둔 것을 바로 쓴다. 꼬리표는 tools/stamp.mjs가 붙인다.
  * 한 저장 칸에는 언제나 같은 버전의 파일만 온전히 들어간다. 하나라도 못 받거나 내용이 다르면 그 칸은 버린다. */
 const VERSION = 'suika-v30';
-const STAMP = 'da01fecbcb';
+const STAMP = '4fdc8ecb55';
 const CACHE = VERSION + '.' + STAMP;
 const CODE = [
   'css/style.css?h=dfa6c7bcc8',
@@ -13,18 +13,18 @@ const CODE = [
   'vendor/mqtt.min.js?h=b088a7f904',
   'vendor/nacl.min.js?h=3ec535c004',
   'vendor/qrcode.js?h=79ec86f828',
-  'js/core.js?h=34c17accd3',
+  'js/core.js?h=674a93be45',
   'js/fruits.js?h=cabf595125',
   'js/audio.js?h=264c584469',
-  'js/board.js?h=68e9f5955b',
+  'js/board.js?h=80cec2c2c9',
   'js/rules.js?h=b614f96acf',
   'js/coop-rules.js?h=abdfb5ecf4',
-  'js/fest-rules.js?h=f4ef617b94',
+  'js/fest-rules.js?h=d303a38026',
   'js/omok-rules.js?h=341a7eb3d3',
   'js/render.js?h=a464f71108',
   'js/scene.js?h=af9b82850c',
   'js/records.js?h=4aafa094f4',
-  'js/session.js?h=09110f71c0',
+  'js/session.js?h=ebfb2fba43',
   'js/seal.js?h=7c14aeabe1',
   'js/relay.js?h=a2df3e0a15',
   'js/online.js?h=3267542dbf',
@@ -50,8 +50,8 @@ const CODE = [
   'js/keep.js?h=18ccb40ddb',
   'js/grow.js?h=ce15317e76',
   'js/play.js?h=f10e79293d',
-  'js/settings.js?h=29629df760',
-  'js/game.js?h=c1349451d3',
+  'js/settings.js?h=79e7b0127a',
+  'js/game.js?h=7b72ac46e2',
 ];
 const FILES = [
   'index.html',

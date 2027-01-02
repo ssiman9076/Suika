@@ -313,7 +313,7 @@ function startGame(mode, o = {}) {
   layout();
   readColors();
   drawIcon($('next'), me.next);
-  if (!solo) setTimeout(() => game?.me === me && showIntro(), 60);
+  if (!solo) setTimeout(() => game?.me === me && !game.resumed && showIntro(), 60); // 이어 하는 판은 소개 없이 바로 보여 준다
   try {
     $('c1').focus({
       preventScroll: true,
@@ -624,6 +624,7 @@ function finishGame(w, why, final = false) {
   if (game.co) return finishCoop('void', final ? '친구가 나갔어요' : why);
   game.done = true;
   store.set('suika-play', null); // 끝난 판은 이어 하지 않는다
+  if (game.mode === 'solo' || game.mode === 'ai') dropSolo(game.o);
   if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
   game.me.frozen = game.me.closed = true;
   if (game.op) game.op.frozen = game.op.closed = true;
@@ -653,6 +654,7 @@ function finishGame(w, why, final = false) {
   if (!final && w !== 3 && Math.max(...series.wins) < 2) {
     const g = game;
     if (m === 'online') g.mid = true; // 라운드 사이: 경기가 아직 안 끝났다
+    if (m === 'ai') saveSolo(true, true);
     setTimeout(() => {
       if (game !== g) return;
       showRoundResult(w, why, () => {
@@ -755,6 +757,7 @@ $('again').onclick = () => {
 };
 const quitGame = () => {
   if (mini) return quitMini();
+  saveSolo(true); // 혼자 하던 판은 나가도 남는다
   const m = game?.mode,
     kind = game?.kind || (['chaos', 'lab'].includes(game?.o.rule) ? game.o.rule : null);
   if (m === 'online' || game?.net === 'online') leaveRoom();
@@ -1017,12 +1020,38 @@ $('hero').onpointerdown = (e) => {
 let lastFrameAt = performance.now(),
   shownNext = -1;
 const sidewaysPhone = matchMedia('(orientation:landscape) and (max-height:500px)');
+/** 담아 둔 판을 이어 하거나 다른 앱을 보고 돌아왔을 때: 판을 보여 주며 셋을 센 뒤 이어 한다 */
+function tickBack(dt) {
+  const c = $('cnt'),
+    n = String(Math.max(0, Math.ceil((game.back -= dt))));
+  c.hidden = game.back <= 0;
+  if (game.back <= 0) {
+    game.live = true;
+    for (const b of [game.me, game.op]) if (b) b.frozen = false;
+    sfx('go');
+  } else if (c.textContent !== n) {
+    c.textContent = n;
+    bounceElement(c);
+    sfx('tick');
+  }
+}
+let hidAt = 0;
+addEventListener('visibilitychange', () => {
+  const g = game,
+    now = Date.now();
+  if (document.hidden) return void (hidAt = now);
+  // 시간이 흐르거나 상대가 있는 판은 돌아오자마자 움직이면 놓친다
+  if (now - hidAt < 3000 || !g?.live || g.done || g.co || !(g.mode === 'ai' || g.mode === 'local' || (g.mode === 'solo' && g.o.limit))) return;
+  g.back = 3;
+  for (const b of [g.me, g.op]) if (b) b.frozen = true;
+});
 function tickGame(dt) {
   const { me, op, mode } = game,
     now = Date.now();
   if (game.paused || (mode !== 'online' && !$('sndBox').hidden) || !$('ask').hidden && mode !== 'online' || (mode === 'solo' && me.labSel && !me.labSel.got.some((f) => f.gone))) return; // 혼자 하는 연구소: 고르는 동안 멈춘다
   // 세로로 돌리라는 안내가 떠 있으면 혼자 하기와 컴퓨터전은 잠시 멈춘다
   if (sidewaysPhone.matches && (mode === 'solo' || mode === 'ai')) return;
+  if (game.back > 0) return tickBack(dt);
   if (mode === 'online') {
     if (holdOnline(now)) return tickOnline(now); // 상대를 기다리는 동안은 둘 다 멈춘다
     game.t = (now - game.t0) / 1000;
@@ -1226,6 +1255,7 @@ function rescue(ms) {
       if (view === 'home') return;
       toast('첫 화면으로 돌아왔어요', '화면을 그리다 문제가 생겼어요. 기록은 그대로예요', 2);
       store.set('suika-play', null); // 하던 판을 이으면 또 멈출 수 있다
+      if (game && game.mode !== 'online') dropSolo(game.o), (game.done = true);
       if (match.host || match.to) leaveRoom();
       else if (game?.net === 'online' || mini) quitGame();
       showScreen('home');

@@ -120,7 +120,9 @@ class Board {
     this.rand = seededRandom(seed);
     this.made = new Array(11).fill(0); // 만든 과일 수(단계별)
     // 오늘의 도전은 아이템 순서까지 모두 같게 한다
-    this.luckOf = this.fair ? seededRandom(seed ^ 0x5bd1e995) : Math.random;
+    const luck = this.fair ? seededRandom(seed ^ 0x5bd1e995) : Math.random;
+    this.lucks = 0;
+    this.luckOf = () => (this.lucks++, luck());
     this.cur = this.pick();
     this.next = this.pick();
     this.hits = [];
@@ -917,6 +919,7 @@ class Board {
     this.fs = [];
     // 과일 순서가 상대와 어긋나지 않게 그때까지 꺼낸 만큼 넘긴다
     for (let i = this.picks; i < o.picks; i++) this.rand();
+    for (let i = this.lucks; i < (o.lucks || 0); i++) this.luckOf(); // 아이템 운도 이어서
     for (const k in o) if (k !== 'fs' && k !== 'iced' && k !== 'snd' && k !== 'trade') this[k] = o[k];
     for (const [l, x, y, a, vx, vy, r, age, puff, w, id, gift] of o.fs) {
       const f = this.add(l, x, y, r / RADIUS[l]);
