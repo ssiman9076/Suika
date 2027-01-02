@@ -9,13 +9,14 @@ def ck(name,ok,d=''):
 U='http://localhost:8123/'
 SIZES=[] if os.environ.get('SKIP_SIZES') else [(320,568),(360,800),(375,667),(390,844),(393,852),(430,932),(768,1024),(1366,768)]
 # 보이는 것만 본다: 가로 넘침, 44px보다 작은 단추, 잘린 글자, 다른 것에 완전히 덮인 단추
-CHECK=r"""(()=>{const out=[],W=innerWidth,vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&+s.opacity>0.05&&!e.closest('[hidden]')},id=e=>(e.id?'#'+e.id:e.tagName+'.'+String(e.className.baseVal??e.className).split(' ')[0]+(e.parentElement?.id?'<#'+e.parentElement.id:''))+':'+(e.textContent||'').trim().slice(0,14);
+CHECK=r"""(()=>{const sr=[...document.querySelectorAll('.sr')];for(const e of sr)e.style.display='none'; // 읽어 주기만 하는 글자는 화면에 없다
+ const out=[],W=innerWidth,vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&+s.opacity>0.05&&!e.closest('[hidden]')},id=e=>(e.id?'#'+e.id:e.tagName+'.'+String(e.className.baseVal??e.className).split(' ')[0]+(e.parentElement?.id?'<#'+e.parentElement.id:''))+':'+(e.textContent||'').trim().slice(0,14);
  const top=[...document.querySelectorAll('#ask,#sndBox,#end,#tut')].find(vis),root=top||document.body;
  if(document.documentElement.scrollWidth>W+1)out.push('가로 넘침 '+document.documentElement.scrollWidth);
  for(const e of root.querySelectorAll('button,input,select,a')){if(!vis(e))continue;const r=e.getBoundingClientRect();if(r.height<43.5||r.width<43.5)out.push('작음 '+id(e)+' '+r.width.toFixed(0)+'x'+r.height.toFixed(0));if(r.left<-1||r.right>W+1)out.push('밖 '+id(e))}
  for(const e of root.querySelectorAll('b,small,p,span,h1,h2,h3,em,button,label,dd,dt,output')){if(!vis(e)||!e.textContent.trim()||e.closest('.who,#ranks,.fly,.tip2,.sr'))continue;const s=getComputedStyle(e);if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&s.display!=='inline'){if(/hidden|clip/.test(s.overflowX)&&e.scrollWidth>e.clientWidth+1)out.push('잘림 '+id(e)+' '+e.scrollWidth+'>'+e.clientWidth)}
    if(e.querySelector('.tip2'))continue;const g=document.createRange();g.selectNodeContents(e);const q=g.getBoundingClientRect(),b=e.closest('button');if(b&&q.width&&(q.right>b.getBoundingClientRect().right+1.5||q.left<b.getBoundingClientRect().left-1.5||q.bottom>b.getBoundingClientRect().bottom+4))out.push('단추 밖 글자 '+id(e));if(q.right>W+1||q.left<-1)out.push('화면 밖 글자 '+id(e))}
- return [...new Set(out)]})()"""
+ for(const e of sr)e.style.display='';return [...new Set(out)]})()"""
 SCREENS={
  '첫 화면':"showScreen('home')",'캐릭터':"openChars()",'친구':"TABS.friend()",'도감':"openDex('fruit')",'도감 꾸미기':"openDex('deco')",'도감 발견':"openDex('found')",'기록':"openProfile()",
  '놀이 방법':"openHelp('basic')",'놀이 방법 스킬':"openHelp('skill')",'온라인':"showScreen('lobby');lobbyDraw()",'컴퓨터 단계':"openLevels()",'친구 고르기':"pickChar('과일 친구를 골라요','상대: 보통',()=>{},'home',true)",

@@ -9,6 +9,10 @@ def start(E,kind,net,o='{}',h=797):
     P=E.page(h=h,scale=2);P.goto(U);P.wait_for_function('window.gameReady');P.evaluate(f"startCoop('{kind}','{net}',Object.assign({{mission:'peach',level:'easy'}},{o}));0");P.wait_for_function('game?.live',timeout=9000);return P
 def hit(P,q):
     b=P.locator(q).bounding_box();P.mouse.click(b['x']+b['width']/2,b['y']+b['height']/2) # 단추가 통통 튀고 있어 자리를 재서 누른다
+def seen(P,js,ms=4000):
+    # 느린 컴퓨터에서도 되게, 화면이 그렇게 될 때까지 잠깐 기다려 본다
+    try:P.wait_for_function(js,timeout=ms);return True
+    except Exception:return False
 HOLD="game.co.time=1e4;game.co.turn&&(game.co.turn.left=1e4);0"
 OPEN="game.me.merges+=FIVE.need;0"
 with Env() as E:
@@ -24,7 +28,7 @@ with Env() as E:
     # 놓쳤을 때
     P=start(E,'help','ai');P.evaluate(HOLD+";0");P.evaluate("game.me.cool=1e9;game.co.ai=1e9;0");P.evaluate(OPEN);P.wait_for_selector('#fv1',state='visible');P.wait_for_timeout(2600);shot(P,'five-help');ck('컴퓨터 친구가 먼저 손을 듦',P.evaluate("game.co.fv.hit.join()")=='0,1');P.wait_for_timeout(5200);ck('안 누르면 사라지고 마음이 반 남음',not P.is_visible('#fv1') and .4<P.evaluate("game.co.fv.fill")<.7,P.evaluate("game.co.fv.fill"));P.context.close()
     # 한 폰: 한 판은 양쪽 손, 두 판은 각자 판에
-    P=start(E,'coop','local');P.evaluate(HOLD);P.evaluate(OPEN);P.wait_for_selector('#fv1',state='visible');P.wait_for_timeout(300);shot(P,'five-local');hit(P,'#fv1 button:first-child');ck('한 사람만 누르면 기다림','한 명 더' in P.inner_text('#fv1'));hit(P,'#fv1 button:last-child');P.wait_for_selector('.clap',state='attached');ck('한 폰: 두 손을 모두 눌러야 성공',P.evaluate('game.co.fives')==1);P.context.close()
+    P=start(E,'coop','local');P.evaluate(HOLD);P.evaluate(OPEN);P.wait_for_selector('#fv1',state='visible');P.wait_for_timeout(300);shot(P,'five-local');hit(P,'#fv1 button:first-child');ck('한 사람만 누르면 기다림',seen(P,"document.querySelector('#fv1').innerText.includes('한 명 더')"),P.inner_text('#fv1'));hit(P,'#fv1 button:last-child');P.wait_for_selector('.clap',state='attached');ck('한 폰: 두 손을 모두 눌러야 성공',P.evaluate('game.co.fives')==1);P.context.close()
     P=start(E,'help','local');P.evaluate("game.me.cool=game.op.cool=1e9;game.co.time=1e4;0");P.evaluate(OPEN);P.wait_for_selector('#fv2',state='visible');P.wait_for_timeout(300);shot(P,'five-two');hit(P,'#fv1 button:first-child');hit(P,'#fv2 button:first-child');P.wait_for_selector('.clap',state='attached');P.wait_for_timeout(300);shot(P,'five-two-clap');ck('마주 앉아: 각자 판에서 누름',P.evaluate('game.co.fives')==1);P.context.close()
     # 온라인
     A,(B,)=room(E,'coop');ck('이번 주 합동 미션이 방에도 보임',A.is_visible('#wMis .wk') and B.is_visible('#wMis .wk'),A.inner_text('#wMis .wk').replace('\n',' '));A.click('#wMis .wk');A.wait_for_timeout(300);ck('누르면 그 미션과 난이도로',A.evaluate("coopMission===weekMission().mission&&coopLevel===weekMission().level") and B.evaluate("document.querySelector('#wMis .wk').getAttribute('aria-pressed')")=='true');A.click('#wGo');live(A);live(B)
