@@ -52,7 +52,7 @@ with Env() as E:
         for who,P,Q in(('방장이',A,B),('친구가',B,A)):
             P.reload();P.wait_for_function('window.gameReady');ok=True
             try:
-                for q in(P,Q):q.wait_for_function("game&&game.live&&!game.done&&!match.gone",timeout=15000)
+                for q in(P,Q):q.wait_for_function("game&&game.live&&!game.done&&!match.gone&&!(game.holdTo>Date.now())",timeout=15000)
                 t0=[q.evaluate('game.t') for q in(P,Q)];P.wait_for_timeout(2500);ok=all(q.evaluate('game.t')>t for q,t in zip((P,Q),t0))
             except Exception:ok=False
             ck(f'{name}: {who} 새로고침해도 이어짐',ok and Q.evaluate("localStorage.getItem('suika-rec')") is None,Q.evaluate("[game?.done,document.getElementById('eS').textContent,localStorage.getItem('suika-rec')].join(' | ')"))

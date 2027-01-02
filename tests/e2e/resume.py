@@ -48,7 +48,8 @@ def help_host(E):
 @test
 def battle(E):
     for gm in('pang','lab','chaos'):
-        A,(B,)=room(E,gm);fill(A);fill(B,20);A.wait_for_timeout(1200);a=A.evaluate(S)
+        # 5초 넘게 들고 있으면 저절로 떨어지는 과일이 배달한 것과 섞여 세어지지 않게 끈다(느린 컴퓨터에서 가끔 그랬다)
+        A,(B,)=room(E,gm,init="addEventListener('DOMContentLoaded',()=>{BALANCE.holdMax=0});");fill(A);fill(B,20);A.wait_for_timeout(1200);a=A.evaluate(S)
         A.reload();t=ok(A);ok(B);ck(gm+': 방장 새로고침',A.evaluate(S)==a and A.evaluate("game.me.rule")==gm,f'{t:.1f}초')
         if gm=='pang':
             # 배달을 보낸 순간 방장이 꺼진다
