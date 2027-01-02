@@ -15,7 +15,7 @@ def until(P,js,sec=20):
         P.wait_for_timeout(100)
     return False
 def page(E,nick,extra=''):
-    P=E.page(h=797,scale=2,init=OWN+extra+f"localStorage.setItem('suika-nick','{nick}');");P.goto(U);P.wait_for_function('window.gameReady');P.wait_for_timeout(400);P.click('#mOnline');P.wait_for_timeout(300);return P
+    P=E.page(h=797,scale=2,init=OWN+extra+f"try{{localStorage.setItem('suika-nick','{nick}')}}catch{{}};");P.goto(U);P.wait_for_function('window.gameReady');P.wait_for_timeout(400);P.click('#mOnline');P.wait_for_timeout(300);return P
 with Env() as E:
     A=page(E,'김실명');ck('온라인 화면에 빠른 대전 단추',A.is_visible('#qk'));shot(A,'qk-lobby');A.click('#qk');ck('찾는 화면만 보임',until(A,"document.body.classList.contains('quick')&&!document.getElementById('qkBox').hidden",3) and not A.is_visible('#wGo') and not A.is_visible('#codeBox'),A.inner_text('#qkT'));A.wait_for_timeout(1500);shot(A,'qk-seek')
     B=page(E,'박실명');t=time.time();B.click('#qk');ok=until(A,"game?.mode==='online'&&game.live",25) and until(B,"game?.mode==='online'&&game.live",5);d=time.time()-t;ck('두 사람이 찾으면 저절로 시작',ok,f'{d:.1f}초(3초 세기 포함)')
@@ -39,6 +39,8 @@ with Env() as E:
     r=[P.evaluate("QUICK.state?.st") for P in P3];ck('셋이 찾으면 둘만 이어지고 하나는 계속 찾음',sorted(r)==['play','play','seek'],[r,f'{time.time()-t:.1f}초']);L=P3[r.index('seek')] if 'seek' in r else A;G=sorted([P for P in P3 if P is not L],key=lambda P:not P.evaluate('match.host'))
     # 경기 중에 창을 닫으면 상대가 바로 안다
     G[0].reload();ck('새로고침하면 그 판은 끝나고 상대는 기다리지 않음',until(G[1],"game.done",9),G[1].evaluate("[game.done,document.getElementById('eT').textContent]"));ck('방을 만든 사람이 나가도 다른 상대를 찾을 수 있음',until(G[1],NEXT,6),G[1].evaluate("[again.textContent,again.disabled,toRoom.hidden]"));G[0].wait_for_function('window.gameReady');G[0].wait_for_timeout(600);ck('새로고침한 쪽은 첫 화면',G[0].evaluate("view")=='home',G[0].evaluate("view"))
+    # 앱이 갑자기 꺼지면(아무 말도 못 남김) 20초쯤 기다렸다가 끝나고, 바로 다른 상대를 찾을 수 있다
+    G[1].evaluate(noGift);G[1].click('#again');K=[G[1],L];[until(P,"QUICK.state?.st==='play'&&game?.live&&!game.done",40) for P in K];K.sort(key=lambda P:not P.evaluate('match.host'));K[0].evaluate("peerLink.peer=null;0");K[0].goto('about:blank');t=time.time();ck('상대 앱이 꺼지면 오래 기다리지 않음',until(K[1],"game.done&&!document.getElementById('end').hidden",45) and until(K[1],NEXT,6) and not K[1].evaluate('match.host'),f"{time.time()-t:.0f}초 {K[1].inner_text('#eS')}");K[0].goto(U);K[0].wait_for_function('window.gameReady');K[0].click('#mOnline');K[0].click('#qk');L=K[0]
     # 오래 못 찾으면 컴퓨터와
     L.evaluate("QUICK.stop();QUICK.start();const s=QUICK.state;0");L.evaluate("Date.__n=Date.now;Date.now=()=>Date.__n()+21000;0");ck('20초가 지나면 컴퓨터와 겨루기를 권함',until(L,"!document.getElementById('qkMore').hidden",4));shot(L,'qk-late');L.click('#qkAi');L.wait_for_timeout(300);ck('누르면 찾기를 그만두고 컴퓨터 화면으로',L.evaluate("view==='level'&&!QUICK.on"))
     for P in(A,B,C):P.context.close()

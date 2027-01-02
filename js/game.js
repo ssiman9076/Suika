@@ -1169,7 +1169,7 @@ function drawNetStatus() {
   }
   if (lost) {
     // 다시 연결되면 하던 판이 이어진다. 끝나는 시각은 얼마 안 남았을 때만 알려 준다
-    const left = Math.max(0, Math.ceil((GRACE_GAME - (Date.now() - (match.gone || Date.now()))) / 1000)),
+    const left = Math.max(0, Math.ceil((graceGame() - (Date.now() - (match.gone || Date.now()))) / 1000)),
       t = offline ? '인터넷이 끊겼어요' : match.hostLeft ? '상대가 나갔어요' : '다시 연결하고 있어요',
       u = offline ? '와이파이나 데이터를 확인해 주세요. 하던 판은 그대로 있어요' : left <= 20 ? `하던 판은 그대로 있어요 · ${left}초 더 기다려요` : '하던 판은 그대로 있어요',
       k = t + u;

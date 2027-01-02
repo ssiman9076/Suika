@@ -275,7 +275,7 @@ function holdOnline(now) {
 /* ---------- 방장 이어받기 ---------- */
 /** 방장이 사라진 뒤 내가 이어받을 차례인지 1초마다 본다 */
 function takeWatch(now) {
-  if (match.host || !match.to || !match.in || !match.hp) return;
+  if (match.host || !match.to || !match.in || !match.hp || match.quick) return; // 모르는 사람과의 방은 이어받지 않는다
   const p = match.hp,
     away = match.gone,
     left = match.hostLeft; // 스스로 나갔으면 기다리지 않는다

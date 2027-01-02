@@ -513,7 +513,8 @@ setInterval(() => {
 }, 700);
 addEventListener('pageshow', (e) => e.persisted && peerLink.peer && sendState({ aw: null }));
 const GRACE = 20000, // 말없이 끊긴 상대를 기다리는 시간
-  GRACE_GAME = 60000; // 1대1 대전 중에는 앱을 다시 켜고 돌아올 때까지 더 기다린다
+  GRACE_GAME = 60000, // 1대1 대전 중에는 앱을 다시 켜고 돌아올 때까지 더 기다린다
+  graceGame = () => (match.quick ? 20000 : GRACE_GAME); // 빠른 대전은 새로 켜면 돌아올 수 없으니 잠깐 끊긴 것만 기다린다
 function graceCheck(now) {
   if (match.host) {
     for (const id in match.lostAt)
@@ -1371,7 +1372,7 @@ function tickOnline(now) {
   }
   if (game.done) return;
   savePlay();
-  if (match.gone && now - match.gone > GRACE_GAME)
+  if (match.gone && now - match.gone > graceGame())
     return finishGame(3, '연결이 너무 오래 끊겼어요');
   const p = readOpp();
   if (match.host) {
