@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=8114df9d0c">
+<link rel="stylesheet" href="css/style.css?h=b826d7a91a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v32">
-<meta name="fp-stamp" content="328659ec46">
+<meta name="fp-stamp" content="d8f82feb5d">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -69,17 +69,19 @@
   <div class="land"><svg class="edge" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 30V14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1V30z"/><path class="l" d="M0 14q12-10 24-3 9-9 21-3 14-9 27 0 12-8 24-1 13-9 27 0 11-8 24 0 13-10 27-1 12-7 23 0 14-9 27 1 11-8 24-1 13-8 26 1 12-8 24-1 13-9 26 0 12-7 24 0 14-9 28 0 10-6 24 1"/></svg><div class="in">
     <button class="rejoin" id="rejoin" hidden><i>↩</i><span></span></button>
     <button class="rejoin" id="soloBack" hidden><i>↩</i><span></span></button>
-    <button class="cta" id="mOnline"><canvas data-c="0"></canvas><span><b>온라인 대전</b><small id="ctaSub">링크만 보내면 바로 시작</small></span><canvas data-c="1"></canvas></button>
-    <div class="g4">
-      <button id="mSolo" style="--t:#2fae5c;--u:#1b7d3d"><canvas data-mi="solo"></canvas><b>혼자</b><small id="soloSub"></small></button>
-      <button id="mLocal" style="--t:#f0628a;--u:#b63a60"><canvas data-mi="local"></canvas><b>한 폰</b><small>둘이 대결</small></button>
-      <button id="mAi" style="--t:#f08a1d;--u:#b45c05"><canvas data-mi="ai"></canvas><b>컴퓨터</b><small>4단계</small></button>
-      <button id="mOmok" style="--t:#a9713a;--u:#754a1f"><canvas data-mi="omok"></canvas><b>오목</b><small>다섯 잇기</small></button>
-    </div>
-    <div class="g3" id="newMenu">
-      <button data-k="coop" style="--t:#e0a100"><canvas data-mi="coop"></canvas><b>협동</b></button>
-      <button data-k="chaos" style="--t:#5a6bdc"><canvas data-mi="chaos"></canvas><b>카오스</b></button>
-      <button data-k="lab" style="--t:#0f9c8c"><canvas data-mi="lab"></canvas><b>연구소</b></button>
+    <button class="cta" id="mOnline"><canvas data-c="0"></canvas><span><b>친구랑 대전</b><small id="ctaSub">링크만 보내면 바로 시작</small></span><canvas data-c="1"></canvas></button>
+    <div id="newMenu">
+      <div class="g4 big3">
+        <button id="mSolo" style="--t:#2fae5c;--u:#1b7d3d"><canvas data-mi="solo"></canvas><b>혼자</b><small id="soloSub"></small></button>
+        <button data-k="coop" style="--t:#f0628a;--u:#b63a60"><canvas data-mi="coop"></canvas><b>협동</b><small>서로 돕고 구하기</small></button>
+        <button id="mOmok" style="--t:#a9713a;--u:#754a1f"><canvas data-mi="omok"></canvas><b>오목</b><small>다섯 잇기</small></button>
+      </div>
+      <div class="g3 four">
+        <button id="mAi" style="--t:#f08a1d"><canvas data-mi="ai"></canvas><b>컴퓨터</b><small class="sr">4단계</small></button>
+        <button id="mLocal" style="--t:#e0567a"><canvas data-mi="local"></canvas><b>한 폰</b></button>
+        <button data-k="chaos" style="--t:#5a6bdc"><canvas data-mi="chaos"></canvas><b>카오스</b></button>
+        <button data-k="lab" style="--t:#0f9c8c"><canvas data-mi="lab"></canvas><b>연구소</b></button>
+      </div>
     </div>
     <div class="evt"><button id="qDay"><canvas data-mi="day"></canvas><span><b>오늘 도전</b><small></small></span></button><button id="qTime"><canvas data-mi="time"></canvas><span><b>타임어택</b><small></small></span></button><button id="qQuest"><canvas data-f="7"></canvas><span><b>미션</b><small></small></span></button></div>
   </div></div>
