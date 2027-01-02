@@ -182,6 +182,43 @@ test('하이파이브: 합체가 모이면 열리고, 둘 다 눌러야 성공, 
   assert.equal(G2.tick(60 + FIVE.need, 50), 'open');
   assert.equal(G2.k, 4);
 });
+test('하이파이브: 어느 순간에 새로고침해도 남은 시간과 든 손이 그대로고, 두 번 주지 않는다', () => {
+  const { HighFive, FIVE } = C, again = (F) => new HighFive(JSON.parse(JSON.stringify(F.save())));
+  let F = new HighFive();
+  F.tick(FIVE.need, 100); // 열림
+  F = again(F);
+  assert.deepEqual([F.ph, F.k, FIVE.open - (103 - F.at)], [1, 1, FIVE.open - 3]);
+  assert.equal(F.press(1, 1, 103, 12), 'wait');
+  F = again(F); // 한 사람이 손을 든 채로
+  assert.equal(F.press(1, 1, 103.2, 12), null, '이미 든 손');
+  assert.equal(F.press(0, 1, 103.5, 12), 'best', '동시에 누른 것도 그대로 잰다');
+  F = again(F); // 성공한 뒤
+  assert.deepEqual([F.ph, F.won, F.press(0, 1, 103.6, 12), F.press(1, 1, 103.6, 12)], [2, 'best', null, null]);
+  // 시간이 지난 뒤에는 닫는 순서와 관계없이 받지 않는다
+  const L = new HighFive();
+  L.tick(FIVE.need, 10);
+  L.press(0, 1, 11, 12);
+  assert.equal(L.press(1, 1, 10 + FIVE.open + 0.01, 12), null);
+  assert.equal(L.tick(12, 10 + FIVE.open + 0.01), 'miss');
+  // 예전 저장본(번호와 기준만)도 읽는다
+  assert.deepEqual([new HighFive({ k: 3, base: 40 }).ph, new HighFive({ k: 3, base: 40 }).k, new HighFive({ k: 1, ph: 9, at: 'x' }).ph], [0, 3, 0]);
+});
+test('협동의 별: 아무리 많이 한 뒤에도 같은 경기로 두 번 받지 못한다', () => {
+  const id = (i) => 'abc' + i.toString(36) + '-' + (1.79e12 + i * 300000).toString(36);
+  let g = null;
+  for (let i = 0; i < 450; i++) g = claimStar(g, id(i), 1, 1).grow;
+  assert.equal(g.stars, 450);
+  assert.ok(g.claimed.length <= 201, '남기는 번호 ' + g.claimed.length);
+  for (const i of [0, 1, 200, 249, 250, 449]) assert.equal(claimStar(g, id(i)).got, false, i + '번째 경기');
+  const back = JSON.parse(JSON.stringify(g)); // 저장했다가 읽어도
+  assert.equal(claimStar(back, id(3)).got, false);
+  assert.equal(claimStar(back, id(451)).got, true);
+  // 시각이 없는 번호(주간 미션 등)는 지우지 않는다
+  g = claimStar(null, 'week-9').grow;
+  for (let i = 0; i < 300; i++) g = claimStar(g, id(i)).grow;
+  for (let i = 0; i < 260; i++) g = claimStar(g, 'match-' + i).grow;
+  assert.deepEqual([claimStar(g, 'week-9').got, claimStar(g, 'match-0').got, claimStar(g, id(0)).got], [false, false, false]);
+});
 test('하이파이브 보상: 작은 과일부터 한 단계씩 자라고 과일이 사라지지 않는다', () => {
   for (const best of [false, true]) {
     const b = new C.Board(360, 520, 5, { rule: 'coop', solo: true, side: 'a', round: 1 });

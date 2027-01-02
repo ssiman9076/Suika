@@ -16,7 +16,7 @@ window.CLOUD = (() => {
     CO = ['m', 'l', 'w', 'p', 't', 'h', 's', 'g', 'c'], // 함께 한 수: 합체, 멜론, 수박, 판, 초, 하이파이브, 구해 줌, 구해 받음, 협동 성공
     OMOK_MAX = 40,
     DAY_MAX = 60,
-    CLAIM_MAX = 200,
+    CLAIM_MAX = 1500,
     COUNTERS = ['games', 'wins', 'losses', 'draws', 'merges', 'melons', 'sent'],
     DATA_KEYS = ['suika-best', 'suika-rec', 'suika-prog', 'fp-dex', 'fp-coop', 'fp-omok'],
     SETTINGS = ['suika-ch', 'suika-nick', 'suika-opt', 'suika-bgm', 'suika-sfx', 'suika-rnd', 'suika-tut', 'fp-face', 'fp-rule', 'fp-omok-theme', 'fp-vol'];

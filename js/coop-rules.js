@@ -158,14 +158,34 @@ const STAGES = [
   { id: 'galaxy', name: '은하수박', art: 24, need: 40, hint: '별을 40개 모으면' },
   { id: 'phoenix', name: '불새수박', art: 25, need: 70, hint: '별을 70개 모으면' },
 ];
+/*
+ * 별을 이미 받은 경기 번호(claimed). 경기 번호에는 시작한 때가 들어 있다('씨앗-시각'). 200개를 넘으면 오래된 것을 지우는 대신
+ * 지운 것 가운데 가장 늦은 때(old)를 남기고, 그때까지의 번호는 다시 받지 않는다. 시각이 없는 번호('week-9' 등)는 지우지 않는다
+ */
+const CLAIM_KEEP = 200;
+const claimAt = (id) => {
+  const t = parseInt(/^[0-9a-z]{1,8}-([0-9a-z]{7,9})$/.exec(id)?.[1], 36);
+  return t > 1.6e12 && t < 4e12 ? t : 0;
+};
+function trimClaims(g) {
+  const timed = g.claimed.filter(claimAt);
+  if (timed.length > CLAIM_KEEP) {
+    const cut = timed.sort((a, b) => claimAt(a) - claimAt(b)).slice(0, -CLAIM_KEEP);
+    g.old = Math.max(g.old || 0, claimAt(cut.at(-1)));
+    const gone = new Set(cut);
+    g.claimed = g.claimed.filter((id) => !gone.has(id));
+  }
+  return g;
+}
 const cleanGrow = (o) => {
   const ok = o && o.v === 1 && Number.isFinite(o.stars),
     at = ok && o.at && typeof o.at === 'object' ? { ...o.at } : {};
   // 문턱이 낮던 때 이미 연 수박은 닫히지 않게, 별을 그 수박의 문턱까지 올려 준다
   const had = ok ? Math.max(0, ...STAGES.filter((s) => at[s.id]).map((s) => s.need)) : 0;
-  const g = { v: 1, stars: ok ? Math.max(0, had, Math.min(99999, o.stars | 0)) : 0, claimed: ok && Array.isArray(o.claimed) ? o.claimed.filter((x) => typeof x === 'string').slice(-200) : [], at };
+  const g = { v: 1, stars: ok ? Math.max(0, had, Math.min(99999, o.stars | 0)) : 0, claimed: ok && Array.isArray(o.claimed) ? o.claimed.filter((x) => typeof x === 'string').slice(-1500) : [], at };
+  if (ok && Number.isFinite(o.old) && o.old > 0) g.old = o.old;
   if (ok && o.rec && typeof o.rec === 'object') g.rec = { ...o.rec }; // 미션·난이도별 성공 횟수('melon|easy')와 함께 만든 가장 큰 과일('top')
-  return g;
+  return trimClaims(g);
 };
 /**
  * 경기 번호마다 한 번만 별을 준다. stars는 난이도의 별(1~5)
@@ -173,8 +193,10 @@ const cleanGrow = (o) => {
  */
 function claimStar(grow, matchId, now = Date.now(), stars = 1) {
   const g = cleanGrow(grow);
-  if (typeof matchId !== 'string' || !matchId || g.claimed.includes(matchId)) return { grow: g, got: false, open: null, opens: [], stars: 0 };
-  g.claimed = [...g.claimed, matchId].slice(-200);
+  const when = typeof matchId === 'string' ? claimAt(matchId) : 0;
+  if (typeof matchId !== 'string' || !matchId || g.claimed.includes(matchId) || (when && when <= (g.old || 0))) return { grow: g, got: false, open: null, opens: [], stars: 0 };
+  g.claimed = [...g.claimed, matchId];
+  trimClaims(g);
   const n = Math.max(1, Math.min(5, stars | 0)),
     was = g.stars;
   g.stars += n;
@@ -193,11 +215,14 @@ const topStage = (stars) => [...STAGES].reverse().find((s) => stars >= s.need) |
 const FIVE = { need: 12, open: 7, sync: 0.8, keep: 0.5, grow: 3, best: 6 };
 class HighFive {
   constructor(o) {
+    // 시각은 모두 경기 시계(초)라서, 이어 할 때 그대로 되살리면 남은 시간도 그대로다
+    const live = [0, 1, 2, 3].includes(o?.ph) && Number.isFinite(o.at);
     this.k = o?.k | 0; // 몇 번째 찬스인지
     this.base = o?.base | 0; // 이때부터 센다
-    this.ph = 0; // 0 모으는 중, 1 단추가 나옴, 2 성공, 3 놓침
-    this.at = 0;
-    this.hit = [null, null];
+    this.ph = live ? o.ph : 0; // 0 모으는 중, 1 단추가 나옴, 2 성공, 3 놓침
+    this.at = live ? o.at : 0;
+    this.hit = [0, 1].map((i) => (live && Number.isFinite(o.hit?.[i]) ? o.hit[i] : null)); // 손을 든 때
+    this.won = live && this.ph === 2 && o.won ? (o.won === 'best' ? 'best' : 'win') : null;
   }
   /** 모인 정도(0~1). total은 둘이 지금까지 합친 수 */
   fill(total) {
@@ -217,7 +242,7 @@ class HighFive {
   }
   /** who(0 방장·첫째, 1 친구·둘째)가 k번째 찬스에 손을 들었다. 'wait' 친구를 기다림, 'win' 마주침, 'best' 딱 맞음 */
   press(who, k, now, total) {
-    if (this.ph !== 1 || k !== this.k || this.hit[who] !== null) return null;
+    if (this.ph !== 1 || k !== this.k || this.hit[who] !== null || now - this.at > FIVE.open) return null; // 시간이 지났으면 tick이 아직 안 닫았어도 늦은 것이다
     this.hit[who] = now;
     const o = this.hit[1 - who];
     if (o === null) return 'wait';
@@ -226,7 +251,7 @@ class HighFive {
     return (this.won = now - o <= FIVE.sync ? 'best' : 'win');
   }
   save() {
-    return { k: this.k, base: this.base };
+    return { k: this.k, base: this.base, ph: this.ph, at: this.at, hit: this.hit, won: this.won };
   }
 }
 
