@@ -7,7 +7,7 @@ N=int(sys.argv[1]) if len(sys.argv)>1 else 10;ONLY=sys.argv[2] if len(sys.argv)>
 SIM="""(()=>{const D=%d,J=%d,L=%g;const s=RTCDataChannel.prototype.send;let last=new WeakMap();RTCDataChannel.prototype.send=function(x){const n=performance.now(),t=Math.max(last.get(this)||0,n+D+Math.random()*J+(Math.random()<L?150+2*D:0));last.set(this,t);setTimeout(()=>{try{s.call(this,x)}catch{}},t-n)}})();"""
 CASES=[('직접 연결(지연 없음)',dict(),0,0),('직접 연결, 편도 25ms±10',dict(init=SIM%(25,10,0)),0,0),('직접 연결, 편도 60ms±40·손실 3%',dict(init=SIM%(60,40,.03)),0,0),('중계(지연 없음)',dict(block_rtc=True),0,0),('중계, 한 번에 60ms±30',dict(block_rtc=True),60,30)]
 def pct(a,q):a=sorted(a);return a[min(len(a)-1,int(len(a)*q))]
-def line(n,a):print(f"  {n}: 중앙 {pct(a,.5):.0f} · 평균 {sum(a)/len(a):.0f} · 95% {pct(a,.95):.0f} · 최대 {max(a):.0f}ms (n={len(a)})",flush=True)
+def line(n,a):print(f"  {n}: 중앙 {pct(a,.5):.0f} · 평균 {sum(a)/len(a):.0f} · 95% {pct(a,.95):.0f} · {f'99% {pct(a,.99):.0f} · ' if len(a)>=100 else ''}최대 {max(a):.0f}ms (n={len(a)})",flush=True)
 for name,k,d,j in CASES:
     if ONLY and ONLY not in name:continue
     os.environ['RELAY_DELAY']=str(d);os.environ['RELAY_JITTER']=str(j);join=[];rtt=[];dl=[];rec=[];hrec=[];fail=0;bad=0;size=[]

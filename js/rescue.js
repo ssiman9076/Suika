@@ -186,6 +186,10 @@ function rescued(i, won) {
 /** 구조대 장면: 친구의 과일이 풍선을 타고 내려와 작은 과일들을 데리고 올라간다 */
 function rescueScene(i, best) {
   const g = game;
+  // 협동 합체의 장면과 겹치면 글자와 그림이 뒤엉킨다. 구조를 먼저 보여 주고, 방금 시작한 합체는 그다음에 처음부터 보여 준다
+  const cut = document.querySelector('.fuse') && performance.now() - fuseShown.at < 1500 ? fuseShown : null;
+  document.querySelectorAll('.fuse').forEach((e) => e.remove());
+  if (cut) setTimeout(() => game === g && fuseScene(cut.F, cut.first), 2150);
   for (const [box, k] of g.two ? [['a1', 0], ['a2', 1]] : [['a1', 0]]) {
     const me = i === k, // 이 자리의 사람이 구조받았는지
       e = document.createElement('div'),
@@ -262,9 +266,12 @@ function fused(id, n) {
   react(1, 1, 1500);
 }
 /** 두 과일이 양쪽에서 날아와 하나가 된다 */
+let fuseShown = { at: -1e9 }; // 가장 최근에 보여 준 협동 합체
 function fuseScene(F, first) {
-  const g = game,
-    e = document.createElement('div');
+  const g = game;
+  if (document.querySelector('.lift')) return void setTimeout(() => game === g && fuseScene(F, first), 400);
+  fuseShown = { F, first, at: performance.now() };
+  const e = document.createElement('div');
   e.className = 'fuse' + (first ? ' first' : '');
   e.setAttribute('role', 'status');
   e.innerHTML = '<i></i><canvas></canvas><canvas></canvas><canvas></canvas><small></small><b></b>';
