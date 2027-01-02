@@ -188,7 +188,7 @@ function tickCoop(dt) {
   if (!online && sidewaysPhone.matches && !g.two) return;
   if (online) {
     if (holdOnline(now)) return netCoop(now);
-    g.t = (now - g.t0) / 1000;
+    if (!g.done) g.t = (now - g.t0) / 1000; // 끝나면 시계도 멈춘다
   } else if (!g.done) g.t += dt;
   const cnt = $('cnt');
   cnt.hidden = g.t >= 0;
@@ -791,7 +791,7 @@ function finishCoop(ph, why = '') {
     }
   }
   addRound(g.me);
-  if (ph !== 'void') addBoard(g.me), addGame(null), questAdd('coop');
+  if (ph !== 'void') addBoard(g.me), addGame(OUT.DONE), questAdd('coop');
   const fp = g.net === 'online' && ph !== 'void' && findPeer(match.host ? match.guest : match.to)?.presence.fp;
   if (fp) {
     const n = teamCount([boardCount(g.me), c.his || {}]);

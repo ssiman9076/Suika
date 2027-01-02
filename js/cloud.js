@@ -16,7 +16,7 @@ window.CLOUD = (() => {
     OMOK_MAX = 40,
     DAY_MAX = 60,
     CLAIM_MAX = 200,
-    COUNTERS = ['games', 'wins', 'losses', 'merges', 'melons', 'sent'],
+    COUNTERS = ['games', 'wins', 'losses', 'draws', 'merges', 'melons', 'sent'],
     DATA_KEYS = ['suika-best', 'suika-rec', 'suika-prog', 'fp-dex', 'fp-coop', 'fp-omok'],
     SETTINGS = ['suika-ch', 'suika-nick', 'suika-opt', 'suika-bgm', 'suika-sfx', 'suika-rnd', 'suika-tut', 'fp-face', 'fp-rule', 'fp-omok-theme', 'fp-vol'];
   const isSetting = (k) => SETTINGS.includes(k) || /^fp-set[\w-]{0,40}$/.test(k);

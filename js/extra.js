@@ -2,7 +2,7 @@
  * 쌓이는 재미: 오늘의 도전, 타임어택, 도감, 업적, 캐릭터 숙련도, 꾸미기(스킨과 배경), 친구와의 기록
  * 모두 이 기기(localStorage)에만 저장하고, 광고나 결제는 없다. 예전 기록(suika-best, suika-rec)은 그대로 쓴다
  */
-const PROG0 = { games: 0, wins: 0, losses: 0, streak: 0, bestStreak: 0, merges: 0, melons: 0, combo: 0, sent: 0, made: [], ch: {}, ach: {}, daily: {}, days: 0, lastDay: '', skin: 0, theme: 'auto' };
+const PROG0 = { games: 0, wins: 0, losses: 0, draws: 0, streak: 0, bestStreak: 0, merges: 0, melons: 0, combo: 0, sent: 0, made: [], ch: {}, ach: {}, daily: {}, days: 0, lastDay: '', skin: 0, theme: 'auto' };
 const prog = JSON.parse(JSON.stringify(PROG0));
 {
   // 예전 버전이나 망가진 저장값에서도 종류가 맞는 것만 가져온다
@@ -106,22 +106,13 @@ function addBoard(b) {
   questAdd('seed', b.sent);
   questAdd('combo', b.maxCombo >= 4 ? 1 : 0);
 }
-/** 한 경기가 끝났을 때. win: 이겼는지(혼자 하기는 null) */
-function addGame(win, ch = -1, lv = -1) {
-  prog.games++;
-  questAdd('game');
-  if (win) questAdd('win');
-  if (win) prog.wins++, (prog.bestStreak = Math.max(prog.bestStreak, ++prog.streak));
-  else if (win === false) prog.losses++, (prog.streak = 0);
-  if (win && lv >= 0) prog['ai' + lv] = (prog['ai' + lv] || 0) + 1;
-  if (ch >= 0) {
-    const before = masterOf(ch).l,
-      c = (prog.ch[ch] ||= { x: 0, w: 0, g: 0 });
-    c.g++;
-    c.x += win ? 3 : 1;
-    if (win) c.w++;
-    if (masterOf(ch).l > before) mark ? mark.up.push(['더 친해졌어요', `${CHARS[ch].name} 숙련도 ${masterOf(ch).l}`, CHARS[ch].f]) : toast(CHARS[ch].name + ' 숙련도 ' + masterOf(ch).l, '더 친해졌어요!', CHARS[ch].f);
-  }
+/** 한 경기가 끝났을 때. kind는 OUT의 하나(js/outcome.js). 결과마다 무엇이 쌓이는지는 거기서 정한다 */
+function addGame(kind, ch = -1, lv = -1) {
+  const before = ch >= 0 ? masterOf(ch).l : 0,
+    R = applyOutcome(prog, kind, ch, lv);
+  if (R.q) questAdd('game');
+  if (R.w) questAdd('win');
+  if (ch >= 0 && masterOf(ch).l > before) mark ? mark.up.push(['더 친해졌어요', `${CHARS[ch].name} 숙련도 ${masterOf(ch).l}`, CHARS[ch].f]) : toast(CHARS[ch].name + ' 숙련도 ' + masterOf(ch).l, '더 친해졌어요!', CHARS[ch].f);
   checkAch();
   saveProg();
 }

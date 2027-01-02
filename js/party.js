@@ -155,7 +155,7 @@ function tickParty(now) {
     }
     if (fell.length) game.out = [...game.out, ...fell.sort((x, y) => x[1] - y[1]).map((x) => x[0])];
     const alive = all.filter((id) => !isOut(id));
-    if (alive.length <= 1) res = { r: match.round, rank: [...alive, ...[...game.out].reverse()] };
+    if (alive.length <= 1) res = { r: match.round, rank: [...alive, ...[...game.out].reverse()], q: alive.length && all.every((id) => id === alive[0] || game.left.has(id)) ? 1 : 0 }; // q: 모두 나가서 혼자 남았다
   }
   if (now - partySentAt > 100 || res) {
     partySentAt = now;
@@ -177,10 +177,10 @@ function tickParty(now) {
     sendState(st);
     savePlay();
   }
-  if (res) return finishParty(res.rank);
+  if (res) return finishParty(res.rank, '', res.q);
   if (!match.host) {
     const r = findPeer(match.to)?.presence?.res;
-    if (r?.r === match.round && Array.isArray(r.rank)) return finishParty(r.rank);
+    if (r?.r === match.round && Array.isArray(r.rank)) return finishParty(r.rank, '', r.q);
     if (match.gone && now - match.gone > GRACE_GAME) return finishParty(null, '방장과 연결이 너무 오래 끊겼어요');
   }
 }
@@ -241,18 +241,21 @@ function spectate(dt) {
   if (box.firstChild.textContent !== t) box.firstChild.textContent = t;
   return watchBoard;
 }
-/** 최후의 1인이 정해졌다. rank는 1등부터의 순서이고, null이면 승부를 내지 못한 것 */
-function finishParty(rank, why = '') {
+/** 최후의 1인이 정해졌다. rank는 1등부터의 순서이고, null이면 승부를 내지 못한 것. quit: 모두 나가서 혼자 남았다 */
+function finishParty(rank, why = '', quit = 0) {
   if (!game || game.done) return;
   const g = game,
-    myId = peerLink.id;
+    myId = peerLink.id,
+    kind = !rank ? OUT.VOID : rank[0] !== myId ? OUT.LOSS : quit ? whenTheyLeft(playedNow()) : OUT.WIN;
+  if (kind === OUT.ABORTED) (rank = null), (why = '모두 나가서 끝났어요 · 전적에 넣지 않았어요');
   g.done = true;
   g.me.frozen = true;
   addBoard(g.me);
   $('share').hidden = $('cer').hidden = true;
   $('eC').hidden = false;
   if (match.host) sendState({ pl: null });
-  if (rank) saveBest(g.key, g.me.score), addGame(rank[0] === myId, g.me.ch);
+  if (rank) saveBest(g.key, g.me.score);
+  addGame(kind, g.me.ch);
   const pos = rank ? rank.indexOf(myId) + 1 : 0,
     who = (id) => (id === myId ? { id, n: g.names[0], c: g.me.ch, s: g.me.score } : g.party.find((o) => o.id === id));
   $('eT').textContent = !rank ? '승부를 못 냈어요' : pos === 1 ? '최후의 1인! 우승이에요' : pos + '등이에요';

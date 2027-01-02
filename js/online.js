@@ -557,7 +557,7 @@ function graceCheck(now) {
   if (match.host) {
     for (const id in match.lostAt)
       // 1대1 게임 중인 상대는 tickOnline이 무효로 처리한다
-      if (now - match.lostAt[id] > (playKind() ? 30000 : GRACE) && !(game && !game.done && id === match.guest)) removeGuest(id);
+      if (now - match.lostAt[id] > (playKind() ? 30000 : GRACE) && !(game && !game.done && id === match.guest)) removeGuest(id, true);
     return;
   }
   if (view === 'wait' && match.full && !match.in && now - match.askAt > 35000) return fullRoom(); // 방장은 끊긴 사람의 자리를 30초까지 비워 둔다
@@ -569,8 +569,8 @@ function fullRoom() {
   leaveRoom();
   $('lState').textContent = '방이 꽉 찼어요. 최대 4명까지 들어갈 수 있어요';
 }
-/** 방장: 나간 친구를 방에서 뺀다. 게임 중이면 1대1은 승리로 끝나고, 여럿이면 탈락 처리한다 */
-function removeGuest(id) {
+/** 방장: 나간 친구를 방에서 뺀다. 경기 중이면 1대1은 거기서 끝나고, 여럿이면 탈락 처리한다. lost: 스스로 나간 것이 아니라 끊긴 채 안 돌아왔다 */
+function removeGuest(id, lost = false) {
   match.guests = match.guests.filter((x) => x !== id);
   delete match.lostAt[id];
   delete match.whos[id];
@@ -579,7 +579,7 @@ function removeGuest(id) {
   if (match.guest === id) {
     match.guest = null;
     match.gone = 0;
-    if (game && !game.done) finishGame(0, '상대가 나갔어요', true);
+    if (game && !lost && (!game.done || game.mid)) finishGame(0, '상대가 나갔어요', true);
   }
   syncRoster();
 }
@@ -1163,7 +1163,7 @@ function onPeers(ps) {
     if (!h || p.aw || p.m !== 'host') {
       if (h && !p.aw && canInherit()) match.hostLeft ||= Date.now();
       else if (h && !p.aw) {
-        if (game && !game.done) {
+        if (game && (!game.done || game.mid)) {
           if (game.party) finishParty(null, '방장이 나가서 게임이 끝났어요');
           else finishGame(0, '상대가 나갔어요', true);
         }

@@ -54,10 +54,11 @@ function saveBest(key, score) {
 }
 /** 온라인 상대 닉네임별 전적 [승, 패, 무] */
 const friendRecord = (nick) => store.get('suika-rec', {})[nick]?.r || [0, 0, 0];
-function saveFriendResult(nick, result) {
+/** left: 누가 나가서 끝난 경기. 두 사람의 보고가 맞아야 하는 서버 기록에는 보내지 않는다 */
+function saveFriendResult(nick, result, left = false) {
   if (match.quick) return [0, 0, 0]; // 모르는 사람의 별명은 전적에 남기지 않는다
   const fp = findPeer(match.host ? match.guest : match.to)?.presence.fp;
-  if (fp && typeof afterMatch === 'function')
+  if (fp && !left && typeof afterMatch === 'function')
     afterMatch({ opponent: fp, key: `B-${peerLink.code || match.code || match.to?.slice(6)}-${game.o.seed}-${match.round}`, mode: match.gm, result: ['win', 'loss', 'draw'][result], my: game.me.score, his: game.rs });
   const all = store.get('suika-rec', {}),
     e = all[nick] || { r: [0, 0, 0] };

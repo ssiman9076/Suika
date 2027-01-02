@@ -618,10 +618,17 @@ function endScene(text, kind, ms, then) {
   addEventListener('pointerdown', tap, true);
   setTimeout(go, ms);
 }
-function finishGame(w, why, final = false) {
-  // w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 무효. final이면 3판 2선승과 관계없이 경기를 끝낸다
-  if (!game || game.done) return;
-  if (game.co) return finishCoop('void', final ? '친구가 나갔어요' : why);
+/** 지금까지 얼마나 겨뤘는지: 나간 것을 승패로 칠지 정하는 데 쓴다(js/outcome.js) */
+const playedNow = () => {
+  const g = game;
+  return { rounds: g.party ? 0 : series.n - 1 + (g.mid ? 1 : 0), t: g.t, merges: g.me.merges, points: g.me.score + (g.party ? g.party.reduce((a, o) => a + (o.s | 0), 0) : g.rs | 0) };
+};
+/** 라운드 하나가 끝났다. w: 0 내가 이김, 1 상대가 이김, 2 무승부, 3 연결이 끊겨 승부를 못 냄. left면 상대가 스스로 나가서 경기가 끝난 것 */
+function finishGame(w, why, left = false) {
+  if (!game) return;
+  if (game.done) return void (left && game.mid && !game.co && finishMatch(whenTheyLeft(playedNow()), why)); // 라운드 사이에 나갔다
+  if (game.co) return finishCoop('void', left ? '친구가 나갔어요' : why);
+  const leftAs = left && whenTheyLeft(playedNow());
   game.done = true;
   store.set('suika-play', null); // 끝난 판은 이어 하지 않는다
   if (game.mode === 'solo' || game.mode === 'ai') dropSolo(game.o, game.seed);
@@ -645,25 +652,26 @@ function finishGame(w, why, final = false) {
   $('eC').hidden = false;
   if (m === 'solo') {
     const d = game.o.day && saveDaily(game.o.day, score);
-    addGame(null);
+    addGame(OUT.DONE);
     return game.o.day ? finishSolo(score, d, score > d) : finishSolo(score, oldBest, newBest);
   }
-  if (m === 'online' && w < 3 && !match.quick) addDuo(n[1], game.me, game.rc);
+  if (m === 'online' && w < 3 && leftAs !== OUT.ABORTED && !match.quick) addDuo(n[1], game.me, game.rc);
   // 3판 2선승: 아직 경기가 안 끝났으면 라운드 결과를 보여 주고 다음 라운드로
-  if (w < 2) series.wins[w]++;
-  if (!final && w !== 3 && Math.max(...series.wins) < 2) {
+  if (w < 2 && !left) series.wins[w]++;
+  if (!left && w !== 3 && Math.max(...series.wins) < 2) {
     const g = game;
     if (m === 'online') g.mid = true; // 라운드 사이: 경기가 아직 안 끝났다
     if (m === 'ai') saveSolo(true, true);
+    const over = () => game !== g || (m === 'online' && !g.mid); // 그사이에 상대가 나가서 경기가 끝났을 수 있다
     setTimeout(() => {
-      if (game !== g) return;
+      if (over()) return;
       showRoundResult(w, why, () => {
-        if (game !== g) return;
+        if (over()) return;
         series.n++;
         if (m !== 'online') startGame(m, { ...g.o, seed: undefined, chars: series.chars });
         else if (match.host) {
           if (findPeer(match.guest)) return hostStart();
-          // 라운드 사이에 친구가 나갔으면 대기실로 돌아간다
+          // 기다려도 안 돌아왔다
           sendState({ pl: null });
           showScreen('wait');
           waitDraw('상대가 나갔어요. 다른 친구를 초대할 수 있어요');
@@ -676,24 +684,39 @@ function finishGame(w, why, final = false) {
     }, 1300);
     return;
   }
+  const k = w === 3 ? OUT.DISCONNECTED : leftAs || (series.wins[0] === series.wins[1] ? OUT.DRAW : series.wins[0] > series.wins[1] ? OUT.WIN : OUT.LOSS);
+  finishMatch(k, why, newBest);
+}
+/** 경기가 끝났다: kind(js/outcome.js의 OUT)대로 기록을 남기고 결과 화면을 띄운다 */
+function finishMatch(kind, why, newBest = false) {
+  const g = game,
+    m = g.mode,
+    n = g.names,
+    R = OUTCOME[kind],
+    w = kind === OUT.WIN || kind === OUT.FORFEIT_WIN ? 0 : kind === OUT.LOSS ? 1 : kind === OUT.DRAW ? 2 : 3, // 화면에 쓸 이긴 쪽
+    score = g.me.score,
+    gone = kind === OUT.FORFEIT_WIN || kind === OUT.ABORTED, // 상대가 나갔다
+    walkover = kind === OUT.FORFEIT_WIN, // 상대가 나가서 이긴 것은 실력으로 이긴 것과 다르게 보여 준다
+    pal = m === 'online' && !match.quick && R.pal !== null;
+  g.mid = false;
+  $('roundBox').hidden = true;
+  $('share').hidden = $('cer').hidden = true;
+  $('eC').hidden = false;
   if (m === 'online' && match.host) sendState({ pl: null });
-  w = w === 3 ? 3 : final ? w : series.wins[0] > series.wins[1] ? 0 : 1; // 경기 승자
   if (w < 2) wins[w]++;
-  // w 3은 연결이 끊겨 승부를 못 낸 판: 전적에 넣지 않는다
-  const together = m === 'online' && w < 3 && !match.quick ? `${n[1]}님과 ${recordText(saveFriendResult(n[1], w))}` : '',
-    streak = m === 'online' && w < 3 && !match.quick ? streakText(addStreak(n[1], w)) : '',
-    walkover = w === 0 && final && /나갔|나가/.test(why); // 상대가 나가서 이긴 것은 실력으로 이긴 것과 다르게 보여 준다
-  if (m !== 'local') addGame(w === 0, game.me.ch, m === 'ai' ? LEVELS.indexOf(game.o.lv) : -1);
-  game.lost = w === 1;
+  const together = pal ? `${n[1]}님과 ${recordText(saveFriendResult(n[1], R.pal, gone))}` : '',
+    streak = pal ? streakText(addStreak(n[1], R.pal)) : '';
+  if (m !== 'local') addGame(kind, g.me.ch, m === 'ai' ? LEVELS.indexOf(g.o.lv) : -1);
+  g.lost = w === 1;
   $('eT').textContent =
-    w === 3 ? '승부를 못 냈어요' : walkover ? '상대가 나가서 끝났어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 최종 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
-  why = (w < 3 && !final ? `${series.wins[0]} : ${series.wins[1]} · ` : '') + why;
+    gone ? '상대가 나가서 끝났어요' : w === 3 ? '승부를 못 냈어요' : w === 2 ? '비겼어요' : m === 'local' ? n[w] + ' 최종 승리!' : w ? '아쉽게 졌어요' : '이겼어요!';
+  why = (w < 3 && !gone ? `${series.wins[0]} : ${series.wins[1]} · ` : '') + why;
   $('eS').textContent =
     why +
     (wins[0] + wins[1]
       ? ` · ${wins[0]}승 ${wins[1]}패`.replace(/승 (\d+)패/, m === 'local' ? ' 대 $1' : '승 $1패')
       : '');
-  if (m === 'online') $('eS').textContent = why + (walkover ? ' · 부전승' : '');
+  if (m === 'online') $('eS').textContent = why + (walkover ? ' · 부전승' : w === 3 ? ' · 전적에 넣지 않았어요' : '');
   $('eRec').hidden = !together;
   $('eRec').textContent = together + (streak && ' · ' + streak);
   const gap = Math.abs(score - (game.op ? game.op.score : game.rs));
@@ -712,8 +735,7 @@ function finishGame(w, why, final = false) {
   }
   jingle(w === 2 || w === 3 || walkover ? 'draw' : m === 'local' || !w ? 'win' : 'lose');
   showTip(m !== 'local' && w !== 0);
-  const g = game,
-    show = w < 2 && !walkover && m !== 'local';
+  const show = w < 2 && !walkover && m !== 'local';
   endScene(
     show && (w ? '아쉬워요' : '승리!'), w ? 'lose' : 'win', show ? 2000 : m === 'local' ? 1200 : 900,
     () => {
@@ -755,8 +777,18 @@ $('again').onclick = () => {
       chars: undefined,
     });
 };
+/** 하던 온라인 경기에서 내가 스스로 나간다: 승패로 칠 만큼 겨뤘으면 진 것으로 남긴다. 상대에게는 이긴 것으로 남는다 */
+function forfeit() {
+  const g = game;
+  if (g?.mode !== 'online' || !g.live || (g.done && !g.mid) || match.gone) return; // 끊긴 상대를 기다리다 나가는 것은 진 것이 아니다
+  const kind = g.party && g.me.dead ? OUT.LOSS : whenILeft(playedNow()); // 여럿이 할 때 이미 탈락했으면 끝까지 한 것이다
+  if (!g.done) addBoard(g.me);
+  if (!g.party && !match.quick && OUTCOME[kind].pal !== null) saveFriendResult(g.names[1], 1, true), addStreak(g.names[1], 1);
+  addGame(kind, g.me.ch);
+}
 const quitGame = () => {
   if (mini) return quitMini();
+  forfeit();
   saveSolo(true); // 혼자 하던 판은 나가도 남는다
   const m = game?.mode,
     kind = game?.kind || (['chaos', 'lab'].includes(game?.o.rule) ? game.o.rule : null);
@@ -768,7 +800,7 @@ const quitGame = () => {
 };
 $('leave').onclick = quitGame;
 /** 왼쪽 위 화살표: 하는 중이면 먼저 묻는다(잘못 눌러 판을 잃지 않게) */
-$('quit').onclick = () => (game && game.live && !game.done ? askLeave() : quitGame());
+$('quit').onclick = () => (game && ((game.live && !game.done) || game.mid) ? askLeave() : quitGame());
 
 /* ---------- 조작 ---------- */
 // 판 바깥 여백을 눌러도 조준되도록 판을 감싼 칸 전체에서 손가락을 받는다
@@ -1054,7 +1086,7 @@ function tickGame(dt) {
   if (game.back > 0) return tickBack(dt);
   if (mode === 'online') {
     if (holdOnline(now)) return tickOnline(now); // 상대를 기다리는 동안은 둘 다 멈춘다
-    game.t = (now - game.t0) / 1000;
+    if (!game.done) game.t = (now - game.t0) / 1000; // 끝나면 시계도 멈춘다
   } else if (!game.done) game.t += dt;
   const c = $('cnt');
   c.hidden = game.t >= 0;

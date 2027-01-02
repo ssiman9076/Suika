@@ -221,6 +221,9 @@ function finishOmok(res, why = '') {
     five = rank && !res.tie && M.log.length && omokWin(omokBoard(M.log), M.log.at(-1) >> 2, rank[0]);
   M.rank = rank;
   M.tie = !!res.tie;
+  // 상대가 나가서 끝났는데 몇 수 두지도 않았으면 없던 판이다
+  const quit = M.mode === 'online' && rank && !res.tie && !five,
+    counts = rank && (!quit || omokEnough(M.log.length));
   let title,
     sub = why;
   if (!rank) title = '승부를 못 냈어요';
@@ -228,11 +231,12 @@ function finishOmok(res, why = '') {
   else {
     title = M.mode === 'local' ? w.n + ' 승리!' : pos === 1 ? '이겼어요!' : '아쉽게 졌어요';
     sub = five ? (pos === 1 && M.mode !== 'local' ? `${M.log.length}수 만에 다섯 개를 이었어요` : `${w.n}님이 다섯 개를 이었어요`) : '상대가 나갔어요';
+    if (quit) (title = '상대가 나가서 끝났어요'), (sub = counts ? '부전승' : '몇 수 두기 전이라 전적에 넣지 않았어요');
   }
   // 상대별 전적: 컴퓨터는 난이도마다, 온라인은 둘이 할 때 닉네임마다. 한 폰은 남기지 않는다
-  const key = !rank || n !== 2 ? null : M.mode === 'ai' ? 'ai' + M.o.lv : M.mode === 'online' ? 'nick:' + M.seats[1 - M.my].n : null;
+  const key = !counts || n !== 2 ? null : M.mode === 'ai' ? 'ai' + M.o.lv : M.mode === 'online' ? 'nick:' + M.seats[1 - M.my].n : null;
   if (key) sub += ' · ' + recordText(saveOmok(key, res.tie ? 2 : pos === 1 ? 0 : 1));
-  if (rank) {
+  if (counts) {
     questAdd('game');
     questAdd('omok');
     if (pos === 1 && M.mode !== 'local' && !res.tie) questAdd('win');
@@ -290,6 +294,8 @@ function miniAgain() {
 }
 function quitMini() {
   const M = mini;
+  // 둘이 두다가 내가 나가면 진 것으로 남긴다. 상대에게는 이긴 것으로 남는다
+  if (M.mode === 'online' && M.live && !M.done && !match.gone && M.seats.length === 2 && omokEnough(M.log.length)) saveOmok('nick:' + M.seats[1 - M.my].n, 1);
   if (M.mode === 'online') leaveRoom();
   else openMode(M.kind);
 }

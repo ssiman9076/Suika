@@ -64,7 +64,7 @@ function drawProfile() {
   $('pfNote').textContent = me_ ? 'ID는 바뀌지 않아요. 친구에게 알려 주면 찾을 수 있어요.' : '휴대폰을 바꾸면 기록이 따라가지 않아요. ' + (ACCOUNT.ready ? '아래에서 로그인하거나 기록 옮기기를 쓰면 돼요.' : '아래의 기록 옮기기로 가져갈 수 있어요.');
   $('pfFace').innerHTML = FRUITS.slice(0, 11).map((_, i) => `<button data-f="${i}" aria-pressed="${i === faceFruit()}" aria-label="${FRUITS[i][0]}"><canvas></canvas></button>`).join('');
   $('pfFace').querySelectorAll('canvas').forEach((c, i) => drawIcon(c, i));
-  const rows = [['혼자 하기 최고', best ? best.toLocaleString() + '점' : '-'], ['대전', `${prog.wins}승 ${lost}패`], ['연승', prog.streak > 1 ? `${prog.streak}연승 중 · 최고 ${prog.bestStreak}` : prog.bestStreak ? `최고 ${prog.bestStreak}연승` : '-'], ['만든 수박', prog.made[10] + '개'], ['업적', `${ACH.filter((a) => prog.ach[a[0]]).length} / ${ACH.length}`], ['연구소 발견', `${Object.keys(dexNow().lab).length} / ${RECIPES.length}`], ['협동 별', growth().stars + '개']];
+  const rows = [['혼자 하기 최고', best ? best.toLocaleString() + '점' : '-'], ['대전', recordText([prog.wins, lost, prog.draws | 0])], ['연승', prog.streak > 1 ? `${prog.streak}연승 중 · 최고 ${prog.bestStreak}` : prog.bestStreak ? `최고 ${prog.bestStreak}연승` : '-'], ['만든 수박', prog.made[10] + '개'], ['업적', `${ACH.filter((a) => prog.ach[a[0]]).length} / ${ACH.length}`], ['연구소 발견', `${Object.keys(dexNow().lab).length} / ${RECIPES.length}`], ['협동 별', growth().stars + '개']];
   for (const [k, n] of [['chaos', '카오스 최고'], ['lab', '연구소 최고'], ['time', '타임어택 최고']]) if (getBest(k)) rows.push([n, getBest(k).toLocaleString() + '점']);
   $('pfR').innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   const box = $('pfF');
