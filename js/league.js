@@ -66,7 +66,8 @@ function openLeague(at = lgNext()) {
     if (s) s.textContent = `“${R.hi}”`;
     if (t) t.textContent = R.twist;
   });
-  $('lgList').querySelector('.now')?.scrollIntoView({ block: 'center' });
+  // 지금 상대가 보이면 그대로 둔다. 위의 뒤로 단추가 괜히 밀려나지 않게
+  $('lgList').querySelector('.now')?.scrollIntoView({ block: 'nearest' });
 }
 $('lgList').onclick = (e) => {
   const b = e.target.closest('button');
