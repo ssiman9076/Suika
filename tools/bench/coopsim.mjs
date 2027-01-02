@@ -57,6 +57,10 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
   // HF=1이면 하이파이브도 한다: 열 번에 여덟 번은 마주치고, 그 가운데 넷은 딱 맞는다
   const five = process.env.HF === '1' && G.HighFive ? new G.HighFive() : null;
   let fives = 0, clap = 0;
+  // SAVES=1이면 친구 구조도 한다(js/rescue.js와 같은 규칙): 부르면 짝이 합친 것이 밧줄이 되고, 모아 둔 힘도 열에 여덟은 보낸다. 당기기는 열에 아홉
+  const life = process.env.SAVES === '1' && G.Lifeline && !shared ? bs.map(() => new G.Lifeline(G.SAVE.max[S.level] ?? 2)) : null,
+    aid = [null, null], power = [0, 0], seen = [0, 0];
+  let saved = 0, missed = 0;
   const lim = Math.round(maxT * 60);
   while (!ph) {
     n++;
@@ -88,6 +92,23 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
       }
     });
     for (const b of bs) b.step(1 / 60);
+    if (life) {
+      const now = n / 60, work = bs.map((b) => G.workOf(b.made));
+      work.forEach((w, i) => ((power[i] = Math.min(G.SAVE.power, power[i] + (w - seen[i]) * 0.4)), (seen[i] = w)));
+      life.forEach((L, i) => {
+        const b = bs[i], A = () => aid[i], end = (r) => {
+          if (r === 'win' || r === 'best') b.liftOff(r === 'best'), saved++;
+          else if (r === 'miss') missed++;
+        };
+        if (!L.on && b.over > G.SAVE.at && !b.dead && L.call(now)) aid[i] = { base: work[1 - i], used: 0, send: Math.random() < 0.8 ? now + 1 + Math.random() * 2 : 1e9, pull: null };
+        b.sos = L.on;
+        if (!L.on) return;
+        if (L.ph === 1 && now >= A().send) (A().used += power[1 - i]), (power[1 - i] = 0), (A().send = 1e9);
+        if (L.help(L.k, (work[1 - i] - A().base) * 1.3 + A().used, now) === 'pull') A().pull = [0, 1].map(() => (Math.random() < 0.9 ? now + 0.5 + Math.random() * 1.5 : 1e9));
+        if (L.ph === 2) A().pull.forEach((t, w) => now >= t && end(L.press(w, L.k, now)));
+        end(L.tick(now));
+      });
+    }
     if (five) {
       const sum = teamCount(bs.map(boardCount)).m, now = n / 60;
       if (five.tick(sum, now) === 'open') clap = Math.random() < 0.8 ? now + 1 + Math.random() * 2 : 1e9;
@@ -97,6 +118,6 @@ export function coopRun(G, S, pair, seed, { maxT = S.time, plan = PLAN[S.mission
     ph = coopJudge({ ...M, goal: S.goal }, best, (lim - n) / 60, bs.some((b) => b.dead));
   }
   Object.assign(BRAIN, keep);
-  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, fives, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
+  return { win: ph === 'win', t: n / 60, best, dead: bs.some((b) => b.dead), gifts, fives, saved, missed, rescue: bs.reduce((s, b) => s + b.rescue, 0), drops: bs.reduce((s, b) => s + b.drops, 0) };
 }
 export { loadFast };

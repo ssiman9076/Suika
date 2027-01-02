@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=f83ac08101">
+<link rel="stylesheet" href="css/style.css?h=9fd7eb189f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v33">
-<meta name="fp-stamp" content="f5e40bd6c0">
+<meta name="fp-stamp" content="cd61f161ed">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -276,7 +276,7 @@
 <main id="game" hidden>
   <div class="bar"><button id="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
     <div id="mine"><canvas id="av0" class="av" role="img" aria-label="내 과일 친구"></canvas><div class="who"><p id="gn0"></p><b class="num" id="s0">0</b><i class="wd"></i></div><em class="fxc" id="myFx"></em><div class="fg" id="fg" role="img" aria-label="피버 게이지"><i></i></div></div>
-    <div class="mid"><canvas id="next" role="img" aria-label="다음 과일"></canvas><span id="time" class="num">3:00</span></div>
+    <div class="mid"><canvas id="next" role="img" aria-label="다음 과일"></canvas><span id="time" class="num">3:00</span><small id="rnd" hidden></small></div>
     <div id="opp"><div class="who"><p id="gn1"></p><b class="num" id="s1">0</b><i class="wd"></i></div><canvas id="av1" class="av" role="img" aria-label="상대 과일 친구"></canvas><em class="fxc" id="opFx"></em><div class="mb"><canvas id="mini" role="img" aria-label="상대 판. 누르면 크게 보여요"></canvas><u id="opSp"><s></s></u><i id="opDg"></i></div></div>
     <button id="net" aria-label="연결 상태" data-quiet hidden><svg viewBox="0 0 24 24"><rect x="2.5" y="14" width="4" height="7" rx="1.5"/><rect x="7.8" y="10.5" width="4" height="10.5" rx="1.5"/><rect x="13.1" y="7" width="4" height="14" rx="1.5"/><rect x="18.4" y="3" width="4" height="18" rx="1.5"/><path class="x" d="m6 6 12 12M18 6 6 18"/></svg></button>
     <button id="snd" aria-label="설정과 소리"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4.5V5L8 9.5z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/><path class="no" d="m17 9.5 5 5m0-5-5 5"/></svg></button></div>
@@ -387,6 +387,6 @@
 <script src="js/settings.js?h=e81d071c6f"></script>
 <script src="js/tutor.js?h=e241a3aeaf"></script>
 <script src="js/metrics.js?h=a0452145f8"></script>
-<script src="js/game.js?h=744420aa02"></script>
+<script src="js/game.js?h=4b9c39d864"></script>
 </body>
 </html>

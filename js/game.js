@@ -309,6 +309,8 @@ function startGame(mode, o = {}) {
     e.textContent = o.names[i];
     e.parentNode.querySelector('i').textContent = solo || game.party ? '' : dots(series.wins[i]);
   });
+  $('rnd').hidden = solo || !!game.party; // 2선승으로 겨룰 때만 지금 몇 라운드인지
+  $('rnd').textContent = `${series.n}라운드`;
   faces.forEach((f) => (f.key = null, f.until = 0));
   for (const i of [1, 2]) $('t' + i).querySelector('.sp').dataset.k = '';
   if (mode === 'solo') $('s1').textContent = $('s1').dataset.v = o.sub === 'daily' ? prog.daily[o.day] || 0 : getBest(game.key);
