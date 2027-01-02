@@ -23,7 +23,7 @@ const MODES = {
   },
   omok: {
     name: '과일 오목', short: '오목', f: 4, max: 4, sub: '다섯 개를 먼저 이으면 승리 · 4명까지',
-    how: ['판을 누르면 놓을 자리가 보이고, <b>여기에 두기</b>를 누르면 놓여요.', '손가락을 댄 채 움직이면 돋보기로 가려진 자리가 보여요.', '가로, 세로, 대각선으로 다섯 개 이상 먼저 이으면 이겨요. 금지된 수는 없어요.'],
+    how: ['가로, 세로, 대각선으로 <b>다섯 개 이상</b> 먼저 이으면 이겨요. 금지된 수는 없어요.', '자리를 누르고 <b>여기에 두기</b>를 눌러요. 댄 채 움직이면 돋보기로 보여요.'],
   },
 };
 const GONE = { run: '과일 달리기', tower: '과일탑 쌓기' }; // 없앤 게임. 옛 버전 방장이 고른 방에 들어왔을 때 알려 준다
@@ -68,11 +68,12 @@ function openMode(kind) {
   };
   $('mhM').innerHTML =
     kind === 'omok'
-      ? modeRow('online', 6, '온라인으로 친구와', '2명부터 4명까지', 1) + modeRow('local', 7, '한 폰으로 둘이', '번갈아 놓아요') + modeRow('ai0', 0, '컴퓨터 · 쉬움', '천천히 배워요' + rec('ai0')) + modeRow('ai1', 4, '컴퓨터 · 보통', '제법 잘 막아요' + rec('ai1')) + modeRow('ai2', 10, '컴퓨터 · 어려움', '이기는 길을 찾아내요' + rec('ai2'))
+      ? modeRow('online', 6, '온라인으로 친구와', '2명부터 4명까지', 1) + modeRow('local', 7, '한 폰으로 둘이', '번갈아 놓아요') + omokLevels(rec) + omokExtras()
       : co
         ? modeRow('online', 7, '온라인으로 친구와', '각자 폰으로 함께', 1) + modeRow('local', 3, '한 폰으로 둘이', kind === 'coop' ? '번갈아 떨어뜨려요' : '마주 앉아 주고받아요') + modeRow('ai', 4, '컴퓨터 친구와', '혼자서도 연습할 수 있어요')
         : modeRow('online', 7, '온라인으로 친구와', M.max > 2 ? '2명부터 4명까지' : '둘이서 겨뤄요', 1) + modeRow('solo', 9, '혼자 하기', best ? `최고 ${best}점` : kind === 'lab' ? '새 과일을 발견해요' : '기록에 도전해요') + modeRow('ai', 4, '컴퓨터와 대결', '난이도를 골라요') + modeRow('local', 3, '한 폰으로 둘이', '마주 앉아 겨뤄요');
   for (const c of $('mhM').querySelectorAll('canvas')) drawIcon(c, +c.dataset.f);
+  if ($('mhM').querySelector('.olg')) drawModeIcon($('mhM').querySelector('.olg canvas'), 'omok');
 }
 $('mhTabs').onclick = (e) => {
   const k = e.target.closest('[data-k]')?.dataset.k;
@@ -88,10 +89,11 @@ $('mhM').onclick = (e) => {
     return lobbyDraw();
   }
   if (kind === 'omok') {
+    if (m === 'log') return openOmokLog();
     const me = { id: 'me', n: m === 'local' ? '1번' : '나', c: myChar },
-      other = (myChar + 1) % CHARS.length;
-    if (m === 'local') startOmok('local', { seats: [me, { id: 'p2', n: '2번', c: other }] });
-    else startOmok('ai', { seats: [me, { id: 'b0', n: OMOK_AI[m[2]], c: other }], lv: +m[2] });
+      { t: lim, f: face } = omokOpt();
+    if (m === 'local') startOmok('local', { seats: [me, { id: 'p2', n: '2번', c: (myChar + 1) % CHARS.length }], lim, face });
+    else startOmok('ai', { seats: [me, { id: 'b0', n: OMOK_AI[m[2]], c: [6, 1, 0, 5][m[2]] }], lv: +m[2], lim }); // 이름과 같은 과일로. 내 과일과 같으면 startOmok이 바꾼다
     return;
   }
   if (kind === 'coop' || kind === 'help') return startCoop(kind, m, { mission: coopMission, level: coopLevel });

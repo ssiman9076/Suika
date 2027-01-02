@@ -78,7 +78,7 @@ test('오목: 이미 둔 자리, 남의 차례, 판 밖, 끝난 뒤에는 둘 �
 const O = (() => {
   const ctx = vm.createContext({ Math, performance });
   vm.runInContext(fs.readFileSync(new URL('../js/omok-rules.js', import.meta.url), 'utf8'), ctx);
-  return vm.runInContext('({ OmokMind, omokThink, omokMove, omokWin, omokSnap, omokPack, omokUnpack, OMOK_SEAT, OMOK_THEMES, OMOK_BUDGET, omokAttack, omokClock })', ctx);
+  return vm.runInContext('({ OmokMind, omokThink, omokMove, omokWin, omokSnap, omokPack, omokUnpack, OMOK_SEAT, OMOK_THEMES, OMOK_BUDGET, OMOK_LONG, OMOK_WALL, omokAttack, omokClock, omokNote, omokNotes, OMOK_KEEP, omokBoard })', ctx);
 })();
 const cell = (x, y) => y * N + x,
   xy = (c) => [c % N, (c / N) | 0];
@@ -90,10 +90,10 @@ const draw = (rows, ox = 0, oy = 0) => {
 };
 const has = (list, c, m) => assert.ok(list.some(([x, y]) => cell(x, y) === c), `${m}: ${xy(c)}`);
 /** 어려움이 두고, 상대가 위협을 끊는 모든 자리와 넷으로 버티는 모든 자리로 받아도 끝내 이기는지 */
-const alwaysWins = (from, me, plies = 10) => {
+const alwaysWins = (from, me, plies = 10, lv = 2) => {
   const b = [...from],
     foe = me ^ 1,
-    c = O.omokMove(b, me, [foe], 2, () => 0.5);
+    c = O.omokMove(b, me, [foe], lv, () => 0.5);
   b[c] = me;
   if (O.omokWin(b, c, me)) return true;
   if (!plies) return false;
@@ -106,7 +106,7 @@ const alwaysWins = (from, me, plies = 10) => {
     back.every((j) => {
       const n = [...b];
       n[j] = foe;
-      return alwaysWins(n, me, plies - 1);
+      return alwaysWins(n, me, plies - 1, lv);
     })
   );
 };
@@ -231,6 +231,68 @@ test('오목 컴퓨터: 셋, 넷이 할 때도 판이 찰 때까지 빈자리에
     }
 });
 
+/* ---------- 도사(3): 어려움보다 오래 생각한다 ---------- */
+test('오목 도사: 이길 다섯을 먼저 두고, 다음으로 상대의 넷을 막고, 열린 셋이면 열린 넷을 만든다', () => {
+  const both = draw(['.oooo.', '......', '.xxxx.'], 3, 4);
+  for (let i = 0; i < 5; i++) has([[3, 4], [8, 4]], O.omokMove(both, 1, [0], 3), '다섯');
+  has([[5, 4]], O.omokMove(draw(['oo.oo', '.....', 'xxxx.'], 3, 4), 1, [0], 3), '사이가 빈 다섯');
+  has([[7, 4]], O.omokMove(draw(['oxxxx.', '......', '..oo..'], 2, 4), 1, [0], 3), '상대의 넷');
+  has([[4, 4]], O.omokMove(draw(['x.xxx', '.....', 'oo...'], 3, 4), 1, [0], 3), '사이가 빈 넷');
+  has([[4, 4], [8, 4]], O.omokMove(draw(['..ooo..', '.......', '..xx...', '..x....'], 3, 4), 1, [0], 3), '열린 넷');
+});
+test('오목 도사: 상대의 열린 셋(붙은 셋, 한 칸 띈 셋)을 막는다', () => {
+  for (let i = 0; i < 3; i++) has([[4, 5], [8, 5], [3, 5], [9, 5]], O.omokMove(draw(['..xxx..', '.......', '...oo..'], 3, 5), 1, [0], 3), '붙은 셋');
+  has([[4, 5], [7, 5], [9, 5]], O.omokMove(draw(['..xx.x..', '........', '...oo...'], 3, 5), 1, [0], 3), '띈 셋');
+});
+test('오목 도사: 쌍삼과 삼사를 찾아 어떻게 받아도 이기고, 상대의 것은 미리 끊는다', () => {
+  for (const name of ['쌍삼', '삼사']) {
+    const b = SHAPE[name]('o');
+    for (const [x, y] of [[1, 1], [11, 2], [1, 11]]) b[cell(x, y)] = 0;
+    assert.ok(alwaysWins(b, 1, 10, 3), name);
+  }
+  for (const [name, mine] of [['쌍삼', [[7, 7], [9, 8], [6, 8]]], ['삼사', [[7, 7], [7, 8], [9, 7]]]]) {
+    const b = SHAPE[name]('x');
+    for (const [x, y] of mine) b[cell(x, y)] = 1;
+    const c = O.omokMove(b, 1, [0], 3, () => 0.5);
+    b[c] = 1;
+    const T = { nodes: 0, used: 0, from: O.omokClock(), end: 5000, due: Infinity, slice: Infinity, stop: false, fail: new Map() },
+      r = O.omokAttack(T, new O.OmokMind(b), 0, 1, 5, true).next();
+    assert.equal(r.value, -1, `${name}: ${xy(c)}에 둔 뒤에도 상대가 이긴다`);
+  }
+});
+/** 넷을 이어서만 이기는 판. 넷을 만들 때마다 상대가 막을 자리는 하나뿐이고, 마지막에 두 곳이 한꺼번에 생긴다 */
+const CHAIN = ['......x....', '.xooo......', '......o....', '...........', '......o.o..', '..xoo..o...', '...........', '........o..', '.....x..x..'];
+test('오목 도사: 넷을 거듭 만들어 몰아가는 수(연속 공격)를 끝까지 읽어 이긴다', () => {
+  const b = draw(CHAIN, 1, 2);
+  for (const [x, y] of [[0, 12], [12, 12], [12, 0], [0, 0]]) b[cell(x, y)] = 0;
+  const m = new O.OmokMind(b),
+    T = (end) => ({ nodes: 0, used: 0, from: O.omokClock(), end, due: Infinity, slice: Infinity, stop: false, fail: new Map() });
+  assert.equal(m.cnt[1][8] + m.cnt[1][7], 0, '한 수로 끝나는 판이 아니다');
+  assert.equal(O.omokAttack(T(5000), m, 1, 0, 0, false).next().value, -1);
+  assert.ok(O.omokAttack(T(5000), m, 1, 0, 8, false).next().value >= 0, '넷만으로 이기는 길이 있다');
+  for (const lv of [2, 3]) assert.ok(alwaysWins(b, 1, 10, lv), `세기 ${lv}`);
+});
+test('오목 도사: 나눠서 생각해도 정한 시간 안에 끝나고, 쉬는 시간이 길어도 한 수가 늘어지지 않는다', () => {
+  // 아직 승부가 보이지 않아 정한 시간을 다 쓰는 판
+  const b = draw(['ox..', 'xo..', 'x.o.', '.o.x'], 5, 3),
+    t = O.omokThink(b, 1, [0], 3);
+  while (!t.run(5));
+  assert.ok(t.info.used >= O.OMOK_LONG * 0.9 && t.info.used <= O.OMOK_LONG + 80, `${t.info.used}ms`);
+  assert.equal(b[t.move], -1);
+  // 화면이 느려 한 조각마다 오래 쉬는 것을 흉내 낸다: 쉰 시간까지 더해 정한 때에 멈춘다
+  let now = 0;
+  const S = (() => {
+    const c = vm.createContext({ Math, performance: { now: () => (now += 0.02) } });
+    vm.runInContext(fs.readFileSync(new URL('../js/omok-rules.js', import.meta.url), 'utf8'), c);
+    return vm.runInContext('({ omokThink })', c);
+  })();
+  const s = S.omokThink(b, 1, [0], 3);
+  let n = 0;
+  while (!s.run(5)) (now += 60), n++;
+  assert.ok(now <= O.OMOK_WALL + 200, `${now}ms`);
+  assert.ok(n > 10 && b[s.move] === -1);
+});
+
 test('오목 누르기: 가장 가까운 빈자리를 고르고, 돌 위와 판 밖은 고르지 않는다', () => {
   const b = new Array(N * N).fill(-1);
   b[cell(6, 6)] = 0;
@@ -261,6 +323,36 @@ test('오목 이어하기: 담았다가 꺼내면 같은 판이고 남은 시간
   const out = saved({ log: [at(6, 6, 1), at(6, 7, 0), at(5, 5, 1)], out: [2] }); // 나간 사람을 건너뛴 기록
   assert.ok(O.omokUnpack(O.omokPack(out, 11000)));
   assert.equal(O.omokUnpack(O.omokPack({ ...out, out: [] }, 11000)), null);
+});
+test('오목 이어하기: 한 기기에서 고른 시간과 앉은 쪽도 이어지고, 온라인에는 섞이지 않는다', () => {
+  const local = { mode: 'local', my: 0, seats: [{ id: 'me', n: '1번', c: 0 }, { id: 'p2', n: '2번', c: 1 }], seed: 3, first: 0, log: [at(6, 6, 0)], out: [], live: true, turnAt: 500, lim: 60, spent: 12.34, face: true },
+    p = O.omokPack(local, 99999),
+    q = O.omokUnpack(JSON.parse(JSON.stringify(p)));
+  assert.equal(q.left, 47.7);
+  assert.equal(q.lim, 60);
+  assert.equal(q.face, 1);
+  assert.equal(JSON.stringify(q), JSON.stringify(p));
+  assert.equal(O.omokUnpack({ ...p, lim: 45 }).lim, undefined, '없는 시간');
+  assert.equal(O.omokUnpack({ ...p, mode: 'ai', lv: 3 }).lv, 3);
+  assert.equal(O.omokUnpack({ ...p, mode: 'ai', lv: 4 }), null);
+  const on = O.omokPack(saved({ lim: 30, spent: 9 }), 12000);
+  assert.deepEqual(['lim' in on, 'face' in on, 'lim' in O.omokUnpack({ ...on, lim: 60, face: 1 })], [false, false, false]);
+});
+test('오목 지난 판: 끝난 판을 남기면 그대로 돌아오고, 최근 열 판만, 망가진 판은 건너뛴다', () => {
+  const M = { mode: 'ai', my: 0, o: { lv: 3 }, seats: [{ id: 'me', n: '나', c: 0 }, { id: 'b0', n: '과일 도사', c: 5 }], log: [at(6, 6, 0), at(7, 7, 1), at(6, 7, 0)], rank: [1, 0], tie: false },
+    one = O.omokNote(M, 1000),
+    back = O.omokNotes(JSON.parse(JSON.stringify({ v: 1, g: [one] })));
+  assert.equal(JSON.stringify(back), JSON.stringify([one]));
+  assert.deepEqual([one.lv, one.q, one.t, one.r.join()], [3, 0, 0, '1,0']);
+  const many = Array.from({ length: 14 }, (_, i) => ({ ...one, at: i }));
+  assert.equal(O.omokNotes({ v: 1, g: many }).map((g) => g.at).join(), [13, 12, 11, 10, 9, 8, 7, 6, 5, 4].join());
+  for (const bad of [
+    null, 'x', { ...one, l: [] }, { ...one, l: [at(6, 6, 0), at(6, 6, 1)] }, { ...one, l: [at(6, 6, 2)] }, { ...one, l: ['1'] }, { ...one, l: [N * N * 4] }, { ...one, s: [['나', 0]] }, { ...one, s: [['나', 0], ['너', 8]] },
+    { ...one, s: [['나', 0], [3, 1]] }, { ...one, r: [0, 0] }, { ...one, r: [1] }, { ...one, m: 'run' }, { ...one, my: 2 }, { ...one, at: 'x' },
+  ])
+    assert.equal(O.omokNotes({ v: 1, g: [bad, one] }).length, 1, JSON.stringify(bad)?.slice(0, 80));
+  for (const bad of [null, undefined, [], 'x', { v: 2, g: [one] }, { v: 1, g: {} }]) assert.equal(O.omokNotes(bad).length, 0);
+  assert.equal(O.omokNotes({ v: 1, g: [{ ...one, r: null }] }).length, 1, '승부를 못 낸 판도 볼 수 있다');
 });
 test('오목 이어하기: 망가졌거나 규칙에 맞지 않는 기록은 받지 않는다', () => {
   const ok = O.omokPack(saved(), 12000),
