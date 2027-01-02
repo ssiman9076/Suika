@@ -42,8 +42,8 @@ with Env() as E:
         ck(name+': 나가기 단추는 바로 끝남',A.evaluate("game.done") and '나갔어요' in A.inner_text('#eS'),f"{time.time()-t:.1f}초 {A.inner_text('#eS')}");A.context.close();B.context.close()
     # 더 느린 길로 같은 소식이 0.3초 늦게 또 와도(길이 둘이면 흔하다) 나간 사람이 되살아나지 않는다
     LATE="{const W=window.WebSocket;window.WebSocket=class extends W{get onmessage(){return super.onmessage}set onmessage(f){super.onmessage=e=>{f(e);if(this.url.includes(':8885'))setTimeout(()=>f(e),300)}}}};"
-    A,B,r=play(E,'같은 소식이 늦게 또 올 때',OWN+NO_MQ+LATE,OWN+NO_MQ+LATE,secs=3);A.evaluate("(()=>{window.__back=0;const f=peerLink.fire;peerLink.fire=function(){if(!this.P.size)window.__gone=1;else if(window.__gone)window.__back++;return f.apply(this,arguments)}})()")
-    leave(B);A.wait_for_function("game.done",timeout=6000);A.wait_for_timeout(1500);ck('나간 사람이 되살아나지 않음',A.evaluate("window.__gone===1&&window.__back===0&&!peerLink.P.size"),A.evaluate("[window.__gone,window.__back,peerLink.P.size]"));A.context.close();B.context.close()
+    A,B,r=play(E,'같은 소식이 늦게 또 올 때',OWN+NO_MQ+LATE,OWN+NO_MQ+LATE);A.evaluate("(()=>{const g=match.guests[0],f=peerLink.fire;window.__back=0;window.__in=()=>peerLink.P.has(g);peerLink.fire=function(){if(!this.P.has(g))window.__gone=1;else if(window.__gone)window.__back++;return f.apply(this,arguments)}})()")
+    leave(B);A.wait_for_function("game.done",timeout=6000);A.wait_for_timeout(1500);ck('나간 사람이 되살아나지 않음',A.evaluate("window.__gone===1&&window.__back===0&&!window.__in()"),A.evaluate("[window.__gone,window.__back,window.__in()]"));A.context.close();B.context.close()
     # 점검용 주소: 길 하나만 골라 쓰기
     for net,want in(('own','own'),('mqtt','mqtt'),('direct','direct')):
         A=E.page(h=797,init=OWN);B=E.page(h=797,init=OWN);A.goto(U+'?net='+net);A.evaluate("hostRoom();0");A.wait_for_function("peerLink.code",timeout=20000);B.goto(U+'?net='+net+'&room='+A.evaluate("peerLink.code"))
