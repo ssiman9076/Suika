@@ -38,7 +38,7 @@ function saveBest(key, score) {
   }
   return old;
 }
-/* ---------- 놀이 방법 카드와 첫 튜토리얼 ---------- */
+/* ---------- 놀이 방법 카드 ---------- */
 // [그림, 제목, 설명]. 그림의 숫자는 과일 번호, s는 작게
 const STEPS = [
   [[2, '<em>↔</em>'], '끌어서 조준', '판을 누른 채 좌우로 움직여요'],
@@ -50,27 +50,16 @@ const STEPS = [
   [[3, '↗', 'c4'], '과일 배달', '팡팡 대전에서는 아이템으로 내 과일을 상대 판에 보내요'],
   [['11s', '⇄', '11s'], '반격', '씨가 떨어지기 직전에 막으면 되돌려 보내요'],
 ];
-/** quick: 처음에는 꼭 필요한 여섯 가지만 보여 준다. 나머지는 첫 화면의 '이렇게 놀아요'에 있다 */
-function drawSteps(el, quick) {
-  el.innerHTML = (quick ? [1, 2, 3, 5, 4, 6].map((i) => STEPS[i]) : STEPS).map(
+function drawSteps(el) {
+  el.innerHTML = STEPS.map(
     ([pic, t, d]) =>
       `<div><p class="pic">${pic.map((x) => (/^c\d$/.test(x) ? `<canvas data-c="${x[1]}"></canvas>` : typeof x === 'number' || /^\d+s$/.test(x) ? `<canvas data-f="${parseInt(x)}"${String(x).endsWith('s') ? ' class="s"' : ''}></canvas>` : x)).join('')}</p><b>${t}</b><span>${d}</span></div>`,
   ).join('');
   for (const c of el.querySelectorAll('canvas[data-f]')) drawIcon(c, +c.dataset.f, { m: 1 });
   for (const c of el.querySelectorAll('canvas[data-c]')) drawChar(c, +c.dataset.c, 1);
 }
-/** 처음 한 번은 게임 전에 놀이 방법을 보여 준다 */
-function withTutorial(then) {
-  if (store.get('suika-tut', false)) return then?.();
-  $('tut').hidden = false;
-  drawSteps($('tutSteps'), true);
-  $('tutOk').focus();
-  $('tutOk').onclick = () => {
-    store.set('suika-tut', true);
-    $('tut').hidden = true;
-    then?.();
-  };
-}
+/** 처음 한 번은 하려던 놀이에 앞서 눌러 보며 배운다(tutor.js) */
+const withTutorial = (then) => (store.get('suika-tut', false) ? then?.() : firstTutor(then));
 
 /** 첫 화면의 '혼자 하기' 아래 글자 */
 function drawRecords() {

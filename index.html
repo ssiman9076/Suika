@@ -17,7 +17,7 @@
 <!-- 글꼴은 게임이 켜지는 것을 막지 않게 따로 받는다(글꼴 서버가 느려도 게임은 바로 열린다) -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?h=505efac6cd">
+<link rel="stylesheet" href="css/style.css?h=ea70b57d6d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fff8ea">
 <meta name="fp-build" content="suika-v31">
-<meta name="fp-stamp" content="05ee6fa96a">
+<meta name="fp-stamp" content="c7b6e46369">
 <script>
 /* 켜는 동안의 안전장치. 다른 파일보다 먼저, 어떤 파일이 깨져도 돌아야 해서 여기에 적는다.
  * 파일을 못 받으면 두 번까지 저절로 다시 연다. 코드가 멈췄으면 까닭을 보여 주고, 다음에는 꾸미기와 설정을 기본으로 놓고 켠다(safeBoot) */
@@ -151,7 +151,9 @@
   <h1>놀이 방법</h1>
   <div class="tabs four" id="hpTabs"></div>
   <section class="how" id="hp-basic">
-    <div class="hh"><h2>이렇게 놀아요</h2><button class="alt mini" id="howBtn">처음부터 보기</button></div>
+    <div class="hh"><h2>눌러 보며 배워요</h2><button class="alt mini" id="howBtn">처음부터 하기</button></div>
+    <div id="tuMenu"></div>
+    <h2>이렇게 놀아요</h2>
     <div class="steps" id="homeSteps"></div>
     <p>과일이 선을 넘으면 그 판은 져요. 대전은 3판 2선승이고, 점수가 400점 앞서도 이겨요.</p>
     <h2>과일이 커지는 순서</h2>
@@ -199,6 +201,7 @@
   <p class="sub" id="wSub" role="status"></p>
   <div id="duo"><div id="d0"><canvas id="dc0"></canvas><span id="n0"></span><small id="v0"></small><em id="r0"></em></div><div id="d1"><canvas id="dc1"></canvas><span id="n1"></span><small id="v1"></small><em id="r1"></em></div><div id="d2"><canvas id="dc2"></canvas><span id="n2"></span><small id="v2"></small><em id="r2"></em></div><div id="d3"><canvas id="dc3"></canvas><span id="n3"></span><small id="v3"></small><em id="r3"></em></div></div>
   <div class="fr" id="duoCard" hidden></div><p class="sub" id="bests" hidden></p>
+  <button class="alt" id="wTut" hidden>기다리는 동안 연습하기</button>
   <div class="invite" id="wInv">
   <div class="code" id="codeBox" hidden><span>방 코드</span><b id="codeTxt"></b><button class="alt mini" id="cpy">코드 복사</button></div>
     <div class="invs"><button class="alt" id="inv">초대 링크 보내기</button><button class="alt" id="qrB">QR로 초대</button></div>
@@ -304,11 +307,7 @@
 <div id="intro" hidden></div>
 <div id="news" role="status" hidden><canvas></canvas><div><b id="newsT"></b><span id="newsS"></span></div><button id="newsGo"></button><button id="newsX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div id="roundBox" hidden></div>
-<div id="tut" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="tutT">
-  <h2 id="tutT">처음이라면 이것만 알면 돼요</h2>
-  <div class="steps" id="tutSteps"></div>
-  <button class="go" id="tutOk">알겠어요, 시작할게요</button>
-</div></div>
+<div id="tut" hidden></div>
 <div id="end" hidden><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="eT">
   <canvas id="eC"></canvas><div id="eStars" hidden></div><div id="cer" hidden><canvas></canvas><canvas></canvas></div><h2 id="eT"></h2><p class="sub" id="eS"></p>
   <div class="sc"><div><span id="en0"></span><b class="num" id="es0"></b></div><div><span id="en1"></span><b class="num" id="es1"></b></div></div>
@@ -344,7 +343,7 @@
 <script src="js/render.js?h=5bcd53271d"></script>
 <script src="js/scene.js?h=af9b82850c"></script>
 <script src="js/outcome.js?h=2b937596e0"></script>
-<script src="js/records.js?h=8c135a4e1c"></script>
+<script src="js/records.js?h=d5c4d0a87b"></script>
 <script src="js/people.js?h=82927b12cf"></script>
 <script src="js/session.js?h=9ff02ee5c5"></script>
 <script src="js/seal.js?h=7c14aeabe1"></script>
@@ -373,6 +372,7 @@
 <script src="js/grow.js?h=ce15317e76"></script>
 <script src="js/play.js?h=81912fb12a"></script>
 <script src="js/settings.js?h=ce6c393c9b"></script>
-<script src="js/game.js?h=b1ae7e8014"></script>
+<script src="js/tutor.js?h=42c5abf065"></script>
+<script src="js/game.js?h=d93c490ac3"></script>
 </body>
 </html>
