@@ -624,7 +624,7 @@ function finishGame(w, why, final = false) {
   if (game.co) return finishCoop('void', final ? '친구가 나갔어요' : why);
   game.done = true;
   store.set('suika-play', null); // 끝난 판은 이어 하지 않는다
-  if (game.mode === 'solo' || game.mode === 'ai') dropSolo(game.o);
+  if (game.mode === 'solo' || game.mode === 'ai') dropSolo(game.o, game.seed);
   if (/줄다리기/.test(why) && w < 2) $('a1').dataset.yank = w; // 진 과일 친구가 끌려가 넘어진다
   game.me.frozen = game.me.closed = true;
   if (game.op) game.op.frozen = game.op.closed = true;
@@ -1255,7 +1255,7 @@ function rescue(ms) {
       if (view === 'home') return;
       toast('첫 화면으로 돌아왔어요', '화면을 그리다 문제가 생겼어요. 기록은 그대로예요', 2);
       store.set('suika-play', null); // 하던 판을 이으면 또 멈출 수 있다
-      if (game && game.mode !== 'online') dropSolo(game.o), (game.done = true);
+      if (game && game.mode !== 'online') dropSolo(game.o, game.seed), (game.done = true);
       if (match.host || match.to) leaveRoom();
       else if (game?.net === 'online' || mini) quitGame();
       showScreen('home');

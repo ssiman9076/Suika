@@ -176,11 +176,12 @@ function syncSeats(seats) {
 /* ---------- 혼자 하던 판 ---------- */
 /*
  * 휴대폰은 다른 앱을 보는 사이에 게임을 꺼 버릴 때가 많다. 혼자 하는 판과 컴퓨터와 하는 경기도 담아 두었다가 첫 화면에서 이어 한다.
- * 놀이마다 하나씩(가장 최근 셋), 하루 동안. 끝난 판은 지우므로 한 판의 보상은 한 번만 받는다
+ * 셋까지 하루 동안. 새로 시작해도 하던 판을 덮어쓰지 않아서, 새 판이 끝나면 전에 하던 판이 다시 나온다. 끝난 판은 지우므로 한 판의 보상은 한 번만 받는다
  */
 const SOLO_AGE = 864e5,
   SOLO_NAME = { time: '타임어택', daily: '오늘의 도전', dare: '도전장', chaos: '카오스', lab: '연구소', fest: '축제' };
-const soloKey = (o) => [o.sub || (o.lv ? 'ai' : 'solo'), o.day || o.fest || (o.lg ?? ''), o.dare?.k || ''].join('|');
+/** 같은 판인지 가르는 값. 혼자 하는 판은 씨앗이 판마다 다르고, 컴퓨터와 하는 경기는 라운드마다 씨앗이 바뀌므로 상대로 가른다 */
+const soloKey = (o, seed) => [o.sub || (o.lv ? 'ai' : 'solo'), o.day || o.fest || (o.lg ?? ''), o.dare?.k || '', o.lv ? '' : seed].join('|');
 /** 이어 할 수 있는 판들. 새것부터 */
 function soloSaves() {
   const a = store.get('fp-solo', []),
@@ -189,14 +190,16 @@ function soloSaves() {
   return Array.isArray(a) ? a.filter((r) => r?.v === 1 && Array.isArray(r.o?.names) && board(r.me) && (!r.sr || (board(r.op) && Array.isArray(r.sr.wins) && Array.isArray(r.o.lv))) && now - r.at < SOLO_AGE && r.at < now + 60000 && (r.o.sub !== 'daily' || r.o.day === dayKey())) : [];
 }
 let soloAt = 0;
+/** 지금 나가도 남는 판인지. 막 시작한 판(다섯 개까지)은 담지 않는다 */
+const soloKept = (g = game) => (g?.mode === 'solo' || g?.mode === 'ai') && !g.co && !!g.live && !g.done && !g.me.dead && !g.op?.dead && g.me.drops >= 5;
 /** next: 라운드가 막 끝났다. 다음 라운드부터 이어 한다 */
 function saveSolo(force, next) {
   const g = game,
     now = Date.now();
-  if (!(g?.mode === 'solo' || g?.mode === 'ai') || g.co || !g.live) return;
-  if (!next && (g.done || g.me.dead || g.op?.dead || g.back > 0 || !g.me.drops || (!force && now - soloAt < 2000))) return;
+  if (!next && (!soloKept() || g.back > 0 || (!force && now - soloAt < 2000))) return;
   soloAt = now;
-  const k = soloKey(g.o),
+  const k = soloKey(g.o, g.seed),
+    old = soloSaves().filter((r) => r.k !== k).sort((a, b) => b.s - a.s).slice(0, 2), // 자리가 모자라면 점수가 높은 판을 남긴다
     { n, rounds, time, combo, top, gave, sent, flow = [] } = mark || newMark();
   store.set('fp-solo', [
     {
@@ -204,13 +207,13 @@ function saveSolo(force, next) {
       me: g.me.save(), op: g.op?.save(), sr: g.op ? series : undefined,
       mk: { n, rounds, time, combo, top, gave, sent, flow: flow.map(({ p, e, w }) => ({ p, e, w })) },
     },
-    ...soloSaves().filter((r) => r.k !== k),
-  ].slice(0, 3));
+    ...old.sort((a, b) => b.at - a.at),
+  ]);
 }
 /** 끝난 판은 지운다 */
-function dropSolo(o) {
+function dropSolo(o, seed) {
   const a = soloSaves(),
-    k = soloKey(o);
+    k = soloKey(o, seed);
   if (a.some((r) => r.k === k)) store.set('fp-solo', a.filter((r) => r.k !== k));
 }
 /** 담아 둔 판을 펼쳐 놓고 셋을 센 뒤 이어 한다 */
@@ -227,7 +230,7 @@ function resumeSolo(r) {
     for (const b of [g.me, g.op]) if (b) b.frozen = true;
     drawIcon($('next'), g.me.next);
   } catch (e) {
-    dropSolo(r.o);
+    dropSolo(r.o, r.seed);
     showScreen('home');
     noteError(e.message, e.stack);
   }

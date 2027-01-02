@@ -16,7 +16,7 @@ SAVED="soloSaves()[0]?.me.fs.map(f=>[f[0],Math.round(f[1]),Math.round(f[2])].joi
 def near(a,b):
     fa,fb=[[list(map(int,x.split(':'))) for x in q['fs'].split()] for q in(a,b)]
     return len(fa)==len(fb) and [x[0] for x in fa]==[x[0] for x in fb] and all(abs(p[1]-q[1])<4 and abs(p[2]-q[2])<4 for p,q in zip(sorted(fa),sorted(fb)))
-same=lambda a,b:all(a[k]==b[k] for k in a if k not in('fs','t')) and 0<=b['t']-a['t']<=2 # 견줄 값을 읽은 뒤 꺼지기까지 시간은 조금 흐른다
+same=lambda a,b:all(a[k]==b[k] for k in a if k not in('fs','t','g')) and 0<=b['t']-a['t']<=2 and abs(a['g']-b['g'])<=3 # 견줄 값을 읽은 뒤 꺼지기까지 시간은 조금 흐르고 게이지는 조금 준다
 with Env() as E:
     P=E.page(h=797,scale=2);boot(P);ck('처음에는 단추가 없음',not P.is_visible('#soloBack'))
     P.click('#mSolo');P.wait_for_function(LIVE,timeout=9000);P.evaluate(PLAY);P.wait_for_function("game.me.score>150",timeout=60000);P.evaluate("clearInterval(window.__t);0");P.wait_for_timeout(2600);a=P.evaluate(LOOK)
@@ -28,7 +28,7 @@ with Env() as E:
     # 앞으로 나올 과일과 아이템 운이 처음부터 한 판과 같다
     seed=P.evaluate("game.seed");n=P.evaluate("game.me.picks");u=P.evaluate("game.me.lucks");q=P.evaluate(f"(()=>{{const b=new Board(360,520,{seed},{{solo:true,fair:true}});while(b.picks<{n})b.pick();while(b.lucks<{u})b.luckOf();return [Array.from({{length:8}},()=>b.pick()).join(),[b.luckOf(),b.luckOf()].join()]}})()");r=P.evaluate("(()=>{const b=game.me;return [Array.from({length:8},()=>b.pick()).join(),[b.luckOf(),b.luckOf()].join()]})()");ck('앞으로 나올 과일과 아이템 운도 그대로',q==r,[q,r])
     # 나가기
-    boot(P);P.click('#soloBack');P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.aim(90);game.me.drop();0");P.wait_for_timeout(700);P.click('#quit');ck('나가기 물음에 판이 남는다고 알려 줌','남아 있어요' in P.inner_text('#askD'),P.inner_text('#askD'));d=P.evaluate("game.me.drops");P.click('#askY');P.wait_for_timeout(300);ck('나가면 첫 화면에 이어하기',P.evaluate("view")=='home' and P.is_visible('#soloBack'),P.inner_text('#soloBack'));P.click('#soloBack');P.wait_for_timeout(400);ck('나가기 바로 전 판 그대로',P.evaluate("game.me.drops")==d)
+    boot(P);P.click('#soloBack');P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.drops+=5;game.me.aim(90);game.me.drop();0");P.wait_for_timeout(700);P.click('#quit');ck('나가기 물음에 판이 남는다고 알려 줌','남아 있어요' in P.inner_text('#askD'),P.inner_text('#askD'));d=P.evaluate("game.me.drops");P.click('#askY');P.wait_for_timeout(300);ck('나가면 첫 화면에 이어하기',P.evaluate("view")=='home' and P.is_visible('#soloBack'),P.inner_text('#soloBack'));P.click('#soloBack');P.wait_for_timeout(400);ck('나가기 바로 전 판 그대로',P.evaluate("game.me.drops")==d)
     # 끝나면 지워지고 보상은 한 번만
     P.wait_for_function(LIVE,timeout=9000);g0=P.evaluate("prog.games|0");P.evaluate("game.me.dead=true;0");P.wait_for_selector('#end',state='visible',timeout=15000);ck('끝나면 지워지고 한 판으로 셈',P.evaluate("store.get('fp-solo',[]).length")==0 and P.evaluate("prog.games|0")==g0+1,[P.evaluate("store.get('fp-solo',[]).length"),g0,P.evaluate("prog.games|0")]);P.evaluate("document.querySelector('.gift,.found')?.remove();0");P.click('#leave');P.wait_for_timeout(300);ck('첫 화면에 단추가 없음',not P.is_visible('#soloBack'));P.context.close()
     # 놀이마다
@@ -45,8 +45,13 @@ with Env() as E:
     ck(f'놀이 {len(starts)}가지 모두 이어짐',not no,no[:3])
     # 여러 놀이를 하다 말면 가장 최근 것이 첫 화면에, 셋까지만 담는다
     boot(P);P.evaluate("store.set('fp-solo',[]);0")
-    for name,js in starts[:4]:P.evaluate(js+";0");P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.drop();0");P.wait_for_timeout(500);P.evaluate("quitGame();showScreen('home');0")
+    for name,js in starts[:4]:P.evaluate(js+";0");P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.drops=5;game.me.drop();0");P.wait_for_timeout(500);P.evaluate("quitGame();showScreen('home');0")
     ck('가장 최근 놀이가 보이고 셋까지만',P.evaluate("soloSaves().length")==3 and '연구소' in P.inner_text('#soloBack'),P.inner_text('#soloBack'))
+    # 새로 시작해도 하던 판을 덮어쓰지 않는다: 높은 점수의 판을 남기고, 새 판이 끝나면 전에 하던 판이 다시 나온다
+    P.evaluate("store.set('fp-solo',[]);0")
+    for sc in(5000,40,30,20):P.evaluate("startGame('solo',{names:['나','최고 기록']});0");P.wait_for_function(LIVE,timeout=9000);P.evaluate(f"game.me.drops=9;game.me.score={sc};0");P.wait_for_timeout(150);P.evaluate("quitGame();0")
+    v=P.evaluate("soloSaves().map(r=>r.s)");P.click('#soloBack');P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.dead=true;0");P.wait_for_selector('#end',state='visible',timeout=15000);P.evaluate("quitGame();0");w1=P.evaluate("soloSaves().map(r=>r.s)");ck('새 판을 여러 번 시작해도 점수가 높은 판이 남고, 끝내면 그것이 다시 나옴',v==[20,40,5000] and w1==[40,5000],[v,w1,P.inner_text('#soloBack')])
+    P.evaluate("startGame('solo',{names:['나','최고 기록']});0");P.wait_for_function(LIVE,timeout=9000);P.evaluate("game.me.drop();0");P.wait_for_timeout(300);P.click('#quit');q0=P.inner_text('#askD');P.click('#askY');ck('막 시작한 판은 담지 않음','기록되지 않아요' in q0 and P.evaluate("soloSaves().length")==2,P.evaluate("soloSaves().map(r=>r.s)"))
     # 하루가 지나거나 깨진 것은 권하지 않는다
     P.evaluate("store.set('fp-solo',soloSaves().map(r=>({...r,at:Date.now()-9e7})));drawRejoin();0");ck('하루가 지나면 권하지 않음',not P.is_visible('#soloBack'))
     w=[]
