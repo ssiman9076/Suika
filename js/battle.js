@@ -416,13 +416,16 @@ function drawFaces() {
   const base = [me.over > 0.3 ? 3 : me.fever > 0 ? 1 : 0, op ? (op.over > 0.3 ? 3 : op.fever > 0 ? 1 : 0) : 0];
   for (const i of game.mode === 'solo' && !game.dare ? [0] : [0, 1]) {
     const f = faces[i],
-      m = now < f.until ? f.want : base[i],
       ch = faceOf(i),
+      // 숙련도 5부터: 가끔 고유 표정을 짓는다
+      own = !i && !base[0] && now % 7000 < 1200 && masterHas(ch, 'face') && !reducedMotion.matches,
+      m = now < f.until ? f.want : own ? OWN_FACE[ch] : base[i],
       key = ch + '|' + m;
     if (f.key === key) continue;
     f.key = key;
     drawChar($('av' + i), ch, m);
     const p = $('pe' + i);
+    for (const q of [$('av' + i), p]) i ? (q.style.filter = '') : wearTint(q, ch);
     if (!p.hidden) {
       drawChar(p, ch, m);
       p.className = 'perch ' + ({ 1: 'hop', 2: 'jolt', 3: 'sob2' }[m] || '');
@@ -467,6 +470,7 @@ function drawTug(dt) {
     before = game.tugV ?? 0;
   game.tugV = before + (v - before) * Math.min(1, dt * 7);
   if (on && !game.dare) noteFlow();
+  if (on && game.live && !game.done) game.low = Math.min(game.low || 0, game.me.score - (game.op ? game.op.score : (game.rp ?? game.rs) | 0)); // 가장 크게 뒤졌던 점수(역전 기록)
   $('rope').hidden = !on || !perched;
   // 판 위에 자리가 없으면(짧은 화면, 한 폰으로 둘이) 판 안쪽 맨 위에 막대로 그린다
   game.me.tugBar = on && !perched ? game.tugV : null;
@@ -657,7 +661,9 @@ function drawChars() {
   $('mcG').textContent = (r.g ? `${r.g}경기 ${r.w}승 · ` : '') + (m.to ? `다음 숙련도까지 ${m.to - m.x}점` : '숙련도를 모두 채웠어요');
   const k = rankOf(mcAt);
   setRank($('mcStage'), k);
-  $('mcR').textContent = [k && RANKS[k] + '를 둘렀어요', k < 3 && `숙련도 ${RANK_AT[k + 1]}에 ${RANKS[k + 1]}`].filter(Boolean).join(' · ');
+  $('mcR').textContent = [masterHas(mcAt, 'title') && `칭호 ${OWN_TITLE[mcAt]}`, k && RANKS[k] + (k > 4 ? '을 썼어요' : '를 둘렀어요')].filter(Boolean).join(' · ');
+  wearTint($('mcC'), mcAt);
+  $('mcGift').innerHTML = MASTER_GIFT.map(([l, kind, name]) => `<li class="${m.l >= l ? 'on' : ''}"><i>${l}</i><b>${kind === 'title' && m.l >= l ? `칭호 '${OWN_TITLE[mcAt]}'` : name}</b>${kind === 'tint' && m.l >= l ? `<button class="alt" data-tint aria-pressed="${tintOn(mcAt)}">${tintOn(mcAt) ? '입는 중' : '입기'}</button>` : `<em>${m.l >= l ? '열렸어요' : ''}</em>`}</li>`).join('');
   $('mcS').textContent = C.sp;
   $('mcD').textContent = C.desc;
   $('mcGo').textContent = mine ? '지금 대표 캐릭터예요' : '대표 캐릭터로 정하기';
@@ -673,6 +679,20 @@ $('mcList').onclick = (e) => {
   mcAt = +b.dataset.c;
   drawChars();
   pose($('mcC'), mcAt, 'hit');
+};
+/** 누르면 고유 표정을 보여 준다. 승리 포즈가 열렸으면 그것도 */
+$('mcC').onclick = () => {
+  const at = mcAt;
+  if (!masterHas(at, 'face')) return pose($('mcC'), at, 'hit');
+  drawChar($('mcC'), at, OWN_FACE[at]);
+  pose($('mcC'), at, masterHas(at, 'pose') ? 'ace' : 'hit');
+  setTimeout(() => view === 'mychar' && mcAt === at && drawChar($('mcC'), at, 1), 1300);
+};
+$('mcGift').onclick = (e) => {
+  if (!e.target.closest('[data-tint]')) return;
+  (prog.noTint ||= {})[mcAt] = tintOn(mcAt) ? 1 : 0;
+  saveProg();
+  drawChars();
 };
 $('mcGo').onclick = () => {
   setRandom(false);

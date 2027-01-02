@@ -217,6 +217,7 @@ function fused(id, n) {
       a: Date.now(),
       s: teamCount([boardCount(g.me), g.op ? boardCount(g.op) : (!c.turn && c.his) || {}]).s,
       m: c.mission.name,
+      ...(p && { p: idsOf(whoOf(p))[0] }), // 누구와 만들었는지(이름은 바뀔 수 있다)
     });
   if (r.added) store.set('fp-coop', { ...grow, fu: r.all });
   // 선물: 둘의 판에서 작은 과일이 조금 자라고 구조 힘이 찬다. 함께 만들기의 친구는 그림만 보므로 방장의 판이 곧 보인다

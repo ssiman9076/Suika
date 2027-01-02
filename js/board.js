@@ -119,6 +119,7 @@ class Board {
     );
     this.rand = seededRandom(seed);
     this.made = new Array(11).fill(0); // 만든 과일 수(단계별)
+    this.chain = new Array(11).fill(0); // 그 과일을 만들 때 이어져 있던 가장 긴 콤보(도감에 남긴다)
     // 오늘의 도전은 아이템 순서까지 모두 같게 한다
     const luck = this.fair ? seededRandom(seed ^ 0x5bd1e995) : Math.random;
     this.lucks = 0;
@@ -318,7 +319,7 @@ class Board {
     } else if (c === 7) {
       this.pairUp(1);
     }
-    this.fx.push({ spx: c, t: 0, life: 1 });
+    this.fx.push({ spx: c, t: 0, life: 1, gold: this.gold });
     this.say(CHARS[c].sp);
     this.flash = 0.35;
     this.shake = c === 0 ? 0.5 : 0.2;
@@ -579,7 +580,7 @@ class Board {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.topL = Math.max(this.topL, Math.min(L, 10));
     this.ct = BALANCE.comboWindow * (this.comboLong || 1);
-    if (L <= 10) this.made[L]++;
+    if (L <= 10) this.made[L]++, (this.chain[L] = Math.max(this.chain[L], this.combo));
     if (L >= 10) this.melons++;
     const cheer = { 5: '대단해요!', 7: '환상적이에요!', 10: '전설이에요!' }[this.combo];
     if (cheer) this.say(cheer);
@@ -906,7 +907,7 @@ class Board {
   }
   /** 새로고침하거나 앱이 꺼져도 이어 할 수 있게 판 전체를 담는다 */
   save() {
-    const o = { made: this.made, items: this.items };
+    const o = { made: this.made, chain: this.chain, items: this.items };
     for (const k in this) if (typeof this[k] === 'number' || typeof this[k] === 'boolean') o[k] = Number.isFinite(this[k]) || typeof this[k] === 'boolean' ? this[k] : 0;
     delete o.frozen;
     delete o.alpha;

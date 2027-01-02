@@ -167,6 +167,7 @@ function startGame(mode, o = {}) {
             ...rule('b'),
           });
   if (o.fest) me.setupFest(o.fest);
+  me.gold = mode !== 'local' && me.ch >= 0 && masterHas(me.ch, 'fx'); // 보이는 것만 다르다
   me.frozen = true;
   if (op) op.frozen = true;
   game = {
@@ -217,6 +218,7 @@ function startGame(mode, o = {}) {
   $('ebox').hidden = $('bub0').hidden = $('bub1').hidden = true;
   $('opp').classList.remove('fv');
   $('net').hidden = $('netMsg').hidden = $('netBox').hidden = true;
+  wearBond();
   me.onMelon = () => {
     if (OPT.fx) confetti();
     react(0, 7, 3000);
@@ -411,7 +413,11 @@ const EMOTES = [
   [3, 6, '한 판 더?'],
   [1, 1, '뽀뽀'],
   [5, 3, '미안해'],
+  // 단짝 4단계부터(js/bond.js). 번호로 주고받으므로 늘 맨 뒤에 둔다
+  [27, 1, '우리 최고!'],
+  [30, 1, '찰떡궁합'],
 ];
+const BOND_EMOTE = 12;
 const bubbleTimers = {};
 const showBubble = (el, i) => {
   const e = EMOTES[i],
@@ -445,7 +451,7 @@ const showBubble = (el, i) => {
   bubbleTimers[el] = setTimeout(() => (q.hidden = true), 2300);
 };
 $('ebox').innerHTML = EMOTES.map(
-  (e, i) => `<button data-e="${i}"><canvas></canvas>${e[2]}</button>`,
+  (e, i) => `<button data-e="${i}"${i >= BOND_EMOTE ? ' class="bd"' : ''}><canvas></canvas>${e[2]}</button>`,
 ).join('');
 let lastEmoteAt = 0;
 $('ebox').onclick = (e) => {
@@ -704,8 +710,10 @@ function finishMatch(kind, why, newBest = false) {
   $('eC').hidden = false;
   if (m === 'online' && match.host) sendState({ pl: null });
   if (w < 2) wins[w]++;
-  const together = pal ? `${n[1]}님과 ${recordText(saveFriendResult(foeNow(), R.pal, gone))}` : '',
+  const was = pal ? bondLvNow() : 0,
+    together = pal ? `${n[1]}님과 ${recordText(saveFriendResult(foeNow(), R.pal, gone))}` : '',
     streak = pal ? streakText(addStreak(foeNow(), R.pal)) : '';
+  if (pal) storyDuel(R.pal, gone), bondNews(foeNow(), was, friendOf(foeNow()));
   if (m !== 'local') addGame(kind, g.me.ch, m === 'ai' ? LEVELS.indexOf(g.o.lv) : -1);
   g.lost = w === 1;
   $('eT').textContent =
@@ -755,7 +763,8 @@ function finishMatch(kind, why, newBest = false) {
           drawChar(c, series.chars[i], walkover ? (i ? 4 : 0) : i === w ? 7 : 3);
           if (walkover) c.className = i ? 'gone' : 'stay';
         });
-        posePair(series.chars, walkover ? [] : w ? ['sob', 'joy'] : ['joy', 'sob']);
+        posePair(series.chars, walkover ? [] : w ? ['sob', 'joy'] : [m !== 'local' && masterHas(series.chars[0], 'pose') ? 'ace' : 'joy', 'sob']);
+        if (m !== 'local') wearTint($('cer').children[0], series.chars[0]);
       }
       $('again').focus();
     },
@@ -783,7 +792,7 @@ function forfeit() {
   if (g?.mode !== 'online' || !g.live || (g.done && !g.mid) || match.gone) return; // 끊긴 상대를 기다리다 나가는 것은 진 것이 아니다
   const kind = g.party && g.me.dead ? OUT.LOSS : whenILeft(playedNow()); // 여럿이 할 때 이미 탈락했으면 끝까지 한 것이다
   if (!g.done) addBoard(g.me);
-  if (!g.party && !match.quick && OUTCOME[kind].pal !== null) saveFriendResult(foeNow(), 1, true), addStreak(foeNow(), 1);
+  if (!g.party && !match.quick && OUTCOME[kind].pal !== null) saveFriendResult(foeNow(), 1, true), addStreak(foeNow(), 1), storyDuel(1, true);
   addGame(kind, g.me.ch);
 }
 const quitGame = () => {

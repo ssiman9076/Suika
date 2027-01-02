@@ -24,14 +24,49 @@ const roadLevel = (kind, v) => ROAD.find((r) => r[1] === kind && r[3] === v)?.[0
 /** 레벨이 오르는 사이에 열린 것들 */
 const roadGot = (from, to) => ROAD.filter((r) => r[0] > from && r[0] <= to);
 
+/* ---------- 숙련도 보상 ---------- */
+/*
+ * 캐릭터마다 따로 오르고, 그 캐릭터로 많이 놀면 열린다. 모두 눈으로 보는 것뿐이라 대전의 세기는 달라지지 않는다.
+ * [숙련도, 종류, 이름]
+ */
+const MASTER_GIFT = [
+  [3, 'rank', '은빛 테두리'],
+  [5, 'face', '고유 표정과 금빛 테두리'],
+  [8, 'rank', '무지개 테두리'],
+  [10, 'title', '캐릭터 칭호'],
+  [15, 'pose', '전용 승리 포즈'],
+  [20, 'tint', '특별한 색'],
+  [30, 'fx', '황금 필살기'],
+  [40, 'rank', '마스터 테두리'],
+  [50, 'rank', '마스터 왕관과 빛무리'],
+];
+/** 캐릭터마다의 고유 표정(js/mind.js의 MOOD)과 칭호. 순서는 CHARS와 같다 */
+const OWN_FACE = [17, 22, 16, 15, 7, 18, 19, 14],
+  OWN_TITLE = ['수박 대장군', '폭죽 장인', '철벽 기사', '행운의 요정', '마법 박사', '든든한 경비대장', '그림자 닌자', '합체의 달인'];
+const giftAt = (kind) => MASTER_GIFT.find((g) => g[1] === kind)[0];
+const masterHas = (ch, kind) => ch >= 0 && masterOf(ch).l >= giftAt(kind);
+/** 내 캐릭터에 특별한 색을 입혔는지. 마음에 안 들 수 있으니 끌 수 있다 */
+const tintOn = (ch) => masterHas(ch, 'tint') && !prog.noTint?.[ch];
+const TINT = ['hue-rotate(38deg) saturate(1.2)', 'hue-rotate(-24deg) saturate(1.3)', 'hue-rotate(-52deg) saturate(1.15)', 'hue-rotate(34deg) brightness(1.04)', 'hue-rotate(-42deg) saturate(1.2)', 'hue-rotate(68deg) saturate(1.1)', 'hue-rotate(54deg) saturate(1.15)', 'hue-rotate(-34deg) saturate(1.2)'];
+const wearTint = (el, ch) => {
+  const v = tintOn(ch) ? TINT[ch] : '';
+  if (el.style.filter !== v) el.style.filter = v;
+};
+/** 숙련도가 올랐다 */
+function masterNews(ch, was) {
+  const l = masterOf(ch).l,
+    got = MASTER_GIFT.filter((g) => g[0] > was && g[0] <= l).map((g) => (g[1] === 'title' ? `칭호 '${OWN_TITLE[ch]}'` : g[2]));
+  tellNews(got.length ? `${CHARS[ch].name} 숙련도 선물!` : '더 친해졌어요', got.length ? got.join(', ') : `${CHARS[ch].name} 숙련도 ${l}`, CHARS[ch].f);
+}
+
 /* ---------- 숙련도 테두리 ---------- */
-// 숙련도 3 은빛, 5 금빛, 8 무지개. 대기실과 경기에서 친구에게도 보인다
-const RANKS = ['', '은빛 테두리', '금빛 테두리', '무지개 테두리'],
-  RANK_AT = [1, 3, 5, 8];
+// 대기실과 경기에서 친구에게도 보인다. 4와 5는 옛 버전에서 무지개로 보인다
+const RANKS = ['', '은빛 테두리', '금빛 테두리', '무지개 테두리', '마스터 테두리', '마스터 왕관'],
+  RANK_AT = [1, 3, 5, 8, 40, 50];
 const rankOf = (ch) => RANK_AT.filter((n) => masterOf(ch).l >= n).length - 1;
 function setRank(el, n) {
-  const k = Math.max(0, Math.min(3, n | 0));
-  for (const i of [1, 2, 3]) el.classList.toggle('mk' + i, i === k);
+  const k = Math.max(0, Math.min(RANKS.length - 1, n | 0));
+  for (let i = 1; i < RANKS.length; i++) el.classList.toggle('mk' + i, i === k);
 }
 
 /* ---------- 오늘의 미션 ---------- */

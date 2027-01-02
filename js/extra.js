@@ -20,6 +20,7 @@ const daySeed = (k) => [...('suika' + k)].reduce((h, c) => (Math.imul(h, 31) + c
 
 /* ---------- 캐릭터 숙련도 ---------- */
 const MASTER = [0, 3, 8, 16, 30, 50, 80, 120, 170, 240]; // 레벨마다 필요한 경험치(한 경기 1, 이기면 3)
+for (let l = 11; l <= 50; l++) MASTER.push(MASTER.at(-1) + 20 + l); // 11부터 50까지. 앞의 열 단계는 그대로라 이미 오른 숙련도가 내려가지 않는다
 const masterOf = (i) => {
   const x = prog.ch[i]?.x || 0;
   let l = 1;
@@ -99,6 +100,7 @@ function addBoard(b) {
   prog.sent += b.sent;
   prog.melons += b.melons;
   prog.combo = Math.max(prog.combo, b.maxCombo);
+  noteDex(b);
   b.made.forEach((n, i) => (prog.made[i] += n));
   questAdd('merge', b.merges);
   questAdd('peach', b.made[7]);
@@ -112,7 +114,7 @@ function addGame(kind, ch = -1, lv = -1) {
     R = applyOutcome(prog, kind, ch, lv);
   if (R.q) questAdd('game');
   if (R.w) questAdd('win');
-  if (ch >= 0 && masterOf(ch).l > before) mark ? mark.up.push(['더 친해졌어요', `${CHARS[ch].name} 숙련도 ${masterOf(ch).l}`, CHARS[ch].f]) : toast(CHARS[ch].name + ' 숙련도 ' + masterOf(ch).l, '더 친해졌어요!', CHARS[ch].f);
+  if (ch >= 0 && masterOf(ch).l > before) masterNews(ch, before);
   checkAch();
   saveProg();
 }
@@ -444,7 +446,7 @@ function drawThemePic(c, k) {
 }
 
 /* ---------- 도감 화면 ---------- */
-const DEX = ['눈이 반짝이는 통통한 막내예요.', '속눈썹이 자랑인 멋쟁이. 둘이 붙어 있는 걸 좋아해요.', '수줍음이 많아서 눈이 마주치면 살짝 피해요.', '느긋하고 차분한 신비주의자예요.', '기운이 넘쳐서 가장 높이 폴짝 뛰어요.', '말수는 적지만 믿음직한 친구예요.', '자신만만해요. 가끔 윙크도 해요.', '부끄러움이 많아서 볼이 늘 발그레해요.', '안경 쓴 척척박사. 다음 과일을 다 알고 있대요.', '느리고 포근해요. 곁에 있으면 마음이 놓여요.', '모두가 되고 싶어 하는 늠름한 대장이에요.'];
+const DEX = ['눈이 반짝이는 통통한 막내예요.', '속눈썹이 자랑인 멋쟁이. 둘이 붙어 있는 걸 좋아해요.', '수줍음이 많아서 눈이 마주치면 살짝 피해요.', '느긋하고 차분한 신비주의자예요.', '기운이 넘쳐서 가장 높이 폴짝 뛰어요.', '말수는 적지만 믿음직한 친구예요.', '자신만만해요. 가끔 윙크도 해요.', '볼이 발그레한 다정한 친구. 곁에 있는 과일을 늘 챙겨요.', '안경 쓴 척척박사. 다음 과일을 다 알고 있대요.', '느리고 포근해요. 곁에 있으면 마음이 놓여요.', '모두가 되고 싶어 하는 늠름한 대장이에요.'];
 let dexTab = 'fruit';
 function openDex(tab = dexTab) {
   dexTab = tab;
@@ -453,7 +455,7 @@ function openDex(tab = dexTab) {
   const el = $('dxBody');
   if (tab === 'fruit') {
     el.className = 'dxf';
-    el.innerHTML = FRUITS.slice(0, 11).map(([n], l) => { const seen = l < 5 || prog.made[l] > 0; return `<div${seen ? '' : ' class="no"'}><canvas></canvas><div><b>${seen ? n : '???'}</b><small>${seen ? DEX[l] : '아직 만들지 못했어요'}</small><i>${l ? `만든 수 ${prog.made[l]}개` : ''}</i></div></div>`; }).join('');
+    el.innerHTML = FRUITS.slice(0, 11).map(([n], l) => { const seen = l < 5 || prog.made[l] > 0; return `<button class="${seen ? '' : 'no'}" data-l="${l}"><canvas></canvas><div><b>${seen ? n : '???'}</b><small>${seen ? DEX[l] : `${FRUITS[l - 1][0]} 두 개를 합치면 만나요`}</small><i>${l ? `만든 수 ${prog.made[l]}개` : ''}</i></div></button>`; }).join('');
     el.querySelectorAll('canvas').forEach((c, l) => drawIcon(c, l, { m: 0 }));
   } else if (tab === 'found') {
     drawFoundDex(el);
@@ -487,6 +489,7 @@ $('dxBack').onclick = () => showScreen('home');
 $('dxBody').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.l) return openFruit(+b.dataset.l);
   if (b.dataset.ff) return (foundFilter = b.dataset.ff), drawFoundDex($('dxBody'));
   if (b.dataset.s) applySkin((prog.skin = +b.dataset.s));
   if (b.dataset.b) (prog.theme = b.dataset.b), backdropCache.clear(), (document.documentElement.dataset.season = themeNow()), readColors(), drawScene();
@@ -512,6 +515,8 @@ function addDuo(who, b, c) {
       co.m += b.merges + n(c?.[0]);
       co.l += b.made[9] + n(c?.[1]);
       co.w += b.made[10] + n(c?.[2]);
+      co.p = (co.p || 0) + 1;
+      co.t = (co.t || 0) + Math.max(0, Math.min(3600, Math.round(game.t)));
     });
   DUO.forEach(([t, goal, f], i) => !was[i] && f(now) >= goal && toast('함께 해냈어요!', t, 7));
 }
@@ -521,8 +526,12 @@ const streakText = (st) => (!st || st.n < 2 ? '' : st.w ? `상대가 ${st.n}연�
 function friendCard(el, nick, e) {
   const next = DUO.find(([, g, f]) => f(e) < g),
     v = next && next[2](e);
-  el.innerHTML = '<b></b><span></span><small></small><u><s></s></u>';
+  el.innerHTML = '<b></b><span></span><small></small><u><s></s></u><em class="bond"></em>';
   el.children[0].textContent = nick;
+  el.lastChild.textContent = bondWith(e).name;
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.onclick = el.onkeydown = (ev) => (!ev.key || ev.key === 'Enter') && openPal(e.key);
   el.children[1].textContent = [recordText(e.r), streakText(e.st)].filter(Boolean).join(' · ');
   el.children[2].textContent = next ? `함께 미션: ${next[0]} (${v}/${next[1]})` : '함께 미션을 모두 해냈어요!';
   el.querySelector('s').style.width = next ? (v / next[1]) * 100 + '%' : '100%';

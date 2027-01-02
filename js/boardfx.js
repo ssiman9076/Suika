@@ -69,7 +69,7 @@ const COMBO_COLOR = ['#ff9d2e', '#ff6b3d', '#ef2f5b', '#b03be0', '#3f6bff'],
  * 멜론(9)·수박(10) 이웃과 판 전체의 환호(js/mind.js), 햇살 바퀴, 수박은 머리에 왕관
  * 과즙은 늘 과일 바깥으로만 튀고 반 초 안에 사라진다. 조준선과 쌓인 과일을 가리지 않게 가운데는 비워 둔다
  */
-function drawMergeWave(g, e) {
+function drawMergeWave(g, e, love) {
   const q = e.t / e.life,
     tier = e.L < 4 ? 0 : e.L < 7 ? 1 : 2,
     rich = OPT.fx && !perf.low,
@@ -118,6 +118,12 @@ function drawMergeWave(g, e) {
     g.translate(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d - 16 * q + 54 * q * q);
     g.rotate(a + q * (i % 2 ? 5 : -5));
     g.scale(1, 0.55 + 0.45 * Math.cos(q * 9 + i)); // 뒤집히며 얇아졌다 넓어진다
+    if (love) {
+      // 단짝 5단계: 잎 대신 하트
+      brushes(g).heart(0, 0, z * 0.8, i % 2 ? '#ff8fb0' : '#ff5f86');
+      g.restore();
+      continue;
+    }
     g.beginPath();
     g.moveTo(-z, 0);
     g.quadraticCurveTo(0, -z * 0.85, z, 0);
@@ -758,6 +764,20 @@ function drawSpx(g, b, e) {
     lite = perf.low,
     up = 1 - (1 - q) ** 3, // 빠르게 나왔다 느려진다
     rnd = (i) => (((i * 7919 + 13) % 97) + 0.5) / 97;
+  if (e.gold && !lite) {
+    // 숙련도 30의 황금 필살기: 금빛 햇살과 반짝이가 함께 퍼진다
+    g.save();
+    g.globalAlpha = out * 0.8;
+    g.translate(cx, H * 0.45);
+    g.rotate(q * 0.8);
+    const r = W * 0.7 * up;
+    g.drawImage(fxPic('rays', '255,206,74'), -r, -r, r * 2, r * 2);
+    g.restore();
+    const k = brushes(g);
+    g.globalAlpha = out;
+    for (let i = 0; i < 12; i++) k.spark(W * rnd(i), H * (rnd(i + 30) * 0.8 + 0.1) - up * 30, 5 + 7 * rnd(i + 60) * Math.sin(q * Math.PI), '#ffe27a');
+    g.globalAlpha = 1;
+  }
   g.save();
   g.lineCap = g.lineJoin = 'round';
   if (e.spx === 0) {

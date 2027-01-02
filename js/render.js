@@ -375,7 +375,7 @@ function drawFx(g, b, K) {
     } else if (e.ring) {
       if (reducedMotion.matches) continue;
       if (e.L) {
-        drawMergeWave(g, e);
+        drawMergeWave(g, e, game?.bond >= 5);
         g.globalAlpha = 1;
         continue;
       }

@@ -222,6 +222,12 @@ const POSES = {
     [[-12, 0, -9, 1, 1], [12, 0, 9, 1, 1], [-12, 0, -9, 1, 1]],
     [[0, 0, -12, 1, 1], [0, -10, 0, 1, 1], [0, 0, 12, 1, 1], [0, -10, 0, 1, 1], [0, 0, -12, 1, 1]],
   ],
+  // 숙련도 15: 높이 뛰어 한 바퀴 돌고 멋지게 착지한다
+  ace: [[[0, 0, 0, 1.08, 0.86], [0, -26, 120, 1.05, 1.05], [0, -32, 260, 1.1, 1.1], [0, 0, 360, 1.24, 0.74], [0, 0, 360, 0.96, 1.08], [0, 0, 360, 1, 1], [0, 0, 360, 1, 1]]],
+  // 단짝 3단계: 둘이 서로에게 기대며 하트를 그린다
+  love: [
+    [[0, 0, 0, 1, 1], [14, -6, 12, 1.04, 1.04], [18, 0, 15, 1.06, 1.06], [14, -6, 12, 1.04, 1.04], [0, 0, 0, 1, 1]],
+  ],
   sob: [
     [[0, 0, 0, 1.05, 0.93], [0, 2, 0, 1.1, 0.87], [0, 0, 0, 1.05, 0.93]],
     [[0, 0, -4, 1, 1], [0, 0, 4, 1, 1], [0, 0, -4, 1, 1]],
@@ -249,11 +255,14 @@ function pose(e, ch, kind, over, side = 1) {
     spin = move.some((m) => m[2] >= 180), // 한 바퀴 돌 때는 발이 아니라 몸 가운데를 중심으로
     a = e.animate(
       move.map(([x, y, r, w, h, o = 1]) => ({ transform: `translate(${x * side}px,${y}px) rotate(${r * side}deg) scale(${w},${h})`, opacity: o, ...(spin && { transformOrigin: '50% 50%' }) })),
-      { duration: kind === 'joy' ? 760 + (ch % 3) * 90 : kind === 'sob' ? 1700 : 640, iterations: over ? 40 : 1, easing: 'ease-in-out' },
+      { duration: kind === 'joy' ? 760 + (ch % 3) * 90 : kind === 'sob' ? 1700 : kind === 'ace' ? 1150 : kind === 'love' ? 1500 : 640, iterations: over ? 40 : 1, easing: 'ease-in-out' },
     );
   if (over) {
     const watch = setInterval(() => (over() || a.playState === 'finished') && (a.cancel(), clearInterval(watch)), 300);
   }
 }
 /** 결과 화면의 두 과일 친구. 결과 창이 닫히면 멈춘다 */
-const posePair = (chars, moods) => moods.forEach((k, i) => k && pose($('cer').children[i], chars[i], k, () => $('end').hidden, i ? -1 : 1));
+const posePair = (chars, moods) => {
+  $('cer').classList.toggle('love', moods[0] === 'love');
+  moods.forEach((k, i) => k && pose($('cer').children[i], chars[i], k, () => $('end').hidden, i ? -1 : 1));
+};

@@ -104,6 +104,7 @@ function startCoop(kind, net, o = {}) {
   $('opp').dataset.dg = 0;
   setText('opDg', '');
   $('coMis').textContent = `${M.name} · ${S.name}`;
+  wearBond();
   freshPerch();
   layout();
   readColors();
@@ -261,6 +262,7 @@ function tickCoop(dt) {
   if (online && !c.turn && c.his) list.push(c.his);
   tickFive(teamCount(list).m);
   tickFusion();
+  c.topCombo = Math.max(c.topCombo | 0, teamCount(list).c);
   c.now = c.mission.get(teamCount(list));
   c.best = Math.max(c.best, c.now);
   const ph = coopJudge(c.mission, c.best, c.time, me.dead || op?.dead || (online && !c.turn && c.hisDead));
@@ -805,7 +807,7 @@ function finishCoop(ph, why = '') {
     }
   }
   addRound(g.me);
-  if (ph !== 'void') addBoard(g.me), addGame(OUT.DONE), questAdd('coop');
+  if (ph !== 'void') addBoard(g.me), addGame(OUT.DONE), questAdd('coop'), storyTeam(win);
   const fp = g.net === 'online' && ph !== 'void' && findPeer(match.host ? match.guest : match.to)?.presence.fp;
   if (fp) {
     const n = teamCount([boardCount(g.me), c.his || {}]);
@@ -833,7 +835,7 @@ function finishCoop(ph, why = '') {
   endScene(ph !== 'void' && (win ? '미션 성공!' : '아쉬워요'), win ? 'win' : 'lose', ph === 'void' ? 900 : 2000, () => {
     if (game !== g) return;
     $('end').hidden = false;
-    posePair(series.chars, win ? ['joy', 'joy'] : ph === 'void' ? [] : ['sob', 'sob']);
+    posePair(series.chars, win ? (g.bond >= 3 ? ['love', 'love'] : ['joy', 'joy']) : ph === 'void' ? [] : ['sob', 'sob']);
     if (win) confetti();
     if (open) setTimeout(() => game === g && showFound({ art: open.art, name: open.name, tag: '함께 키운 수박', color: '#e07800', text: `별 ${open.need}개를 모아 처음 만났어요!` }), 700);
     $('again').focus();

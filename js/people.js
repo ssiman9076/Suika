@@ -44,11 +44,12 @@ function placeOf(all, w) {
 }
 /** 이어진 기록을 모두 더한 것 */
 function sumOf(all, root) {
-  const s = { key: root, keys: [], n: '', r: [0, 0, 0], at: 0, st: all[root]?.st || null, co: null, x: all[root]?.x || null };
+  const s = { key: root, keys: [], ids: [], n: '', r: [0, 0, 0], at: 0, st: all[root]?.st || null, co: null, x: all[root]?.x || null };
   for (const k of Object.keys(all)) {
     if (rootOf(all, k) !== root) continue;
     const e = all[k];
     s.keys.push(k);
+    if (Array.isArray(e.ids)) s.ids.push(...e.ids);
     e.r?.forEach((v, i) => (s.r[i] += v | 0));
     for (const f in e.co || {}) (s.co ||= {})[f] = (s.co[f] || 0) + (e.co[f] || 0);
     s.at = Math.max(s.at, e.at || 0);
