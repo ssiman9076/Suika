@@ -4,7 +4,7 @@
  */
 const OMOK_TURN = 30; // 온라인에서 한 번 두는 시간(초)
 const OMOK_SLICE = 5; // 컴퓨터가 한 프레임에 생각하는 시간(ms)
-const OMOK_AI = ['느긋한 블루베리', '꾸준한 귤', '매서운 수박'];
+const OMOK_AI = ['느긋한 블루베리', '꾸준한 귤', '매서운 수박', '과일 도사'];
 let mini = null;
 
 /* ---------- 상대별 전적 ---------- */
@@ -47,9 +47,11 @@ function saveOmok(key, res) {
 }
 
 /* ---------- 시작 ---------- */
+/** o.lim 한 수 제한 시간(0이면 없음, 온라인은 늘 30초), o.face 한 폰으로 둘이 할 때 마주 보는지 */
 function startOmok(mode, o) {
   const seed = o.seed ?? (Math.random() * 1e9) | 0,
     n = o.seats.length;
+  closeOmokView(); // 복기를 보는 사이에 다음 판이 시작됐다
   showScreen('mplay');
   omokTables(); // 컴퓨터가 읽을 모양표는 준비 시간에 미리 만든다
   // 같은 과일 친구를 고른 사람이 있어도 돌이 구별되도록 겹치지 않게 바꾼다(자리 순서대로)
@@ -68,13 +70,19 @@ function startOmok(mode, o) {
     left: new Set(), // 방장: 나간 사람
     out: [], // 나간 사람의 자리번호
     log: [], first: mode === 'online' ? (o.first ?? seed) % n : o.first ?? 0, pick: -1, turnAt: 0, win: null,
+    lim: mode === 'online' ? OMOK_TURN : OMOK_LIMITS.includes(o.lim) ? o.lim : 0,
+    spent: 0, // 한 기기에서 하는 판: 이번 수에 쓴 시간(초)
+    face: mode === 'local' && n === 2 && !!o.face,
     touch: null, // 손가락을 대고 있는 자리(돋보기)
+    shake: null, // 둘 수 없는 자리를 눌러 도리도리하는 돌
     think: null, // 컴퓨터가 생각하는 중
     note: null, // 잠깐 보여 주는 안내
     shown: '', // 마지막으로 그린 모습(달라진 것이 없으면 다시 그리지 않는다)
   };
   $('mT').textContent = '';
-  $('mSay').hidden = true;
+  $('mSay').hidden = omokNo.hidden = true;
+  $('mplay').classList.toggle('face', mini.face);
+  omokGo2.hidden = !mini.face;
   $('mriv').innerHTML = seats.map(() => '<div><canvas></canvas><span><p></p><b></b></span></div>').join('');
   seats.forEach((q, i) => {
     const e = $('mriv').children[i];
@@ -106,13 +114,14 @@ function omokRestore(snap) {
     room = online && Array.isArray(match.seats) && match.seats.length === s.seats.length ? match.seats : null,
     seats = s.seats.map((q, i) => ({ ...q, id: room?.[i]?.id ?? q.id })),
     at = seats.findIndex((q) => q.id === peerLink.id);
-  startOmok(s.mode, { seats, seed: s.seed, first: s.first, ...(s.lv != null && { lv: s.lv }) });
+  startOmok(s.mode, { seats, seed: s.seed, first: s.first, ...(s.lv != null && { lv: s.lv }), lim: s.lim, face: s.face });
   const M = mini,
     e = s.log.at(-1);
   Object.assign(M, {
     log: s.log, out: s.out, left: new Set(s.out.map((i) => seats[i].id)), t: 0.001, t0: now - 1, live: true,
     my: !online ? s.my : room && Number.isInteger(match.seat) && seats[match.seat] ? match.seat : at >= 0 ? at : s.my,
     turnAt: online ? now - (OMOK_TURN - s.left) * 1000 : now,
+    spent: s.lim ? s.lim - s.left : 0,
     win: e == null ? null : omokLine(omokBoard(s.log), e),
   });
   nameOmok();
@@ -261,7 +270,8 @@ function finishOmok(res, why = '') {
     if (quit) (title = '상대가 나가서 끝났어요'), (sub = counts ? '부전승' : '몇 수 두기 전이라 전적에 넣지 않았어요');
   }
   // 상대별 전적: 컴퓨터는 난이도마다, 온라인은 둘이 할 때 닉네임마다. 한 폰은 남기지 않는다
-  const how = res.tie ? 2 : pos === 1 ? 0 : 1,
+  const kept = omokEnough(M.log.length) ? keepOmok(M, !five && !res.tie) : null, // 몇 수 두지 않은 판은 남기지 않는다
+    how = res.tie ? 2 : pos === 1 ? 0 : 1,
     rec = !counts || n !== 2 ? null : M.mode === 'ai' ? saveOmok('ai' + M.o.lv, how) : M.mode === 'online' ? saveOmokFriend(omokFoe(), how) : null;
   if (rec) sub += ' · ' + recordText(rec);
   if (counts) {
@@ -276,6 +286,9 @@ function finishOmok(res, why = '') {
   $('share').hidden = $('cer').hidden = $('ranks').hidden = true;
   $('eC').hidden = false;
   drawRematch(M.mode);
+  omokSheet(M, kept);
+  // 이긴 다섯 돌이 뛸 때마다 한 음씩 올라간다
+  if (five) for (let i = 0; i < M.win?.length; i++) setTimeout(() => mini === M && sfx('pop', { rate: 0.84 + i * 0.13, vol: 0.8, vary: false }), OMOK_HOP + i * OMOK_GAP);
   // 위쪽 얼굴도 기뻐하거나 시무룩해진다
   if (rank)
     M.seats.forEach((q, i) => {
@@ -307,7 +320,7 @@ function finishOmok(res, why = '') {
       }
       $('again').focus();
     },
-    five ? 1900 : 900,
+    five ? OMOK_HOP + OMOK_GAP * 5 + 700 : 900,
   );
 }
 /** 과일 친구마다 다른 몸짓(show.js의 pose). 같은 그림 자리를 다른 놀이도 쓰므로 이 판이 끝나면 거둔다 */
@@ -323,7 +336,10 @@ function miniAgain() {
 function quitMini() {
   const M = mini;
   // 둘이 두다가 내가 나가면 진 것으로 남긴다. 상대에게는 이긴 것으로 남는다
-  if (M.mode === 'online' && M.live && !M.done && !match.gone && M.seats.length === 2 && omokEnough(M.log.length)) saveOmokFriend(omokFoe(), 1);
+  if (M.mode === 'online' && M.live && !M.done && !match.gone && M.seats.length === 2 && omokEnough(M.log.length)) {
+    saveOmokFriend(omokFoe(), 1);
+    keepOmok({ ...M, rank: [1 - M.my, M.my] }, true);
+  }
   if (M.mode === 'online') leaveRoom();
   else openMode(M.kind);
 }
@@ -339,7 +355,9 @@ function omokPut(cell, p) {
   M.touch = null;
   M.putAt = performance.now();
   M.turnAt = Date.now();
+  M.spent = 0;
   M.think = null;
+  omokNo.hidden = true;
   sfx('stone', { rate: 0.92 + p * 0.1 });
   buzz(12);
   M.win = omokLine(omokBoard(M.log), cell * 4 + p);
@@ -353,10 +371,59 @@ function omokMine() {
   const t = omokTurn(M.log, M.seats.length, M.first, M.out);
   return M.mode === 'local' || t === M.my ? t : -1;
 }
-$('mGo').onclick = () => {
+/** '여기에 두기'. 마주 보고 할 때는 둘째 사람 앞에도 하나 더 있다 */
+const omokGo2 = $('mGo').cloneNode(true);
+omokGo2.id = 'mGo2';
+omokGo2.hidden = true;
+$('mriv').before(omokGo2);
+$('mGo').onclick = omokGo2.onclick = () => {
   const p = omokMine();
   if (p >= 0 && mini.pick >= 0) omokPut(mini.pick, p);
 };
+/** 둘 수 없는 까닭을 누른 자리 옆에 잠깐 보여 준다 */
+const omokNo = document.createElement('div');
+omokNo.id = 'mNo';
+omokNo.hidden = true;
+omokNo.setAttribute('role', 'status');
+$('ma').append(omokNo);
+/** 누른 자리(x, y는 판에서의 비율)에 둘 수 없는 까닭. 둘 수 있으면 빈 글자 */
+function omokWhy(x, y) {
+  const M = mini;
+  if (M.done || M.win) return '끝난 판이에요';
+  if (!M.live) return '곧 시작해요';
+  const t = omokTurn(M.log, M.seats.length, M.first, M.out);
+  if (omokMine() < 0) return M.mode === 'ai' ? '컴퓨터가 생각하고 있어요' : `${M.seats[t].n}님 차례예요`;
+  const c = Math.floor(x * OMOK_N),
+    r = Math.floor(y * OMOK_N);
+  if (omokSnap(omokBoard(M.log), x * OMOK_N, y * OMOK_N) >= 0) return '';
+  return c < 0 || r < 0 || c >= OMOK_N || r >= OMOK_N ? '판 안을 눌러 주세요' : '이미 돌이 있어요';
+}
+function omokRefuse(e) {
+  const M = mini,
+    r = $('mc').getBoundingClientRect(),
+    a = $('ma').getBoundingClientRect(),
+    x = (e.clientX - r.left) / r.width,
+    y = (e.clientY - r.top) / r.height,
+    why = omokWhy(x, y);
+  if (!why) return;
+  const flip = M.face && omokTurn(M.log, 2, M.first) === 1, // 마주 보는 사람 쪽에서 읽히게
+    cell = Math.floor(y * OMOK_N) * OMOK_N + Math.floor(x * OMOK_N);
+  omokNo.textContent = why;
+  omokNo.hidden = false;
+  omokNo.classList.toggle('flip', flip);
+  const w = omokNo.offsetWidth / 2 + 4,
+    h = omokNo.offsetHeight,
+    up = flip ? e.clientY - a.top + 26 : e.clientY - a.top - h - 26;
+  omokNo.style.left = Math.max(w, Math.min(a.width - w, e.clientX - a.left)) + 'px';
+  omokNo.style.top = Math.max(2, Math.min(a.height - h - 2, up)) + 'px';
+  clearTimeout(omokRefuse.t);
+  omokRefuse.t = setTimeout(() => (omokNo.hidden = true), 1400);
+  bounceElement(omokNo);
+  // 그 자리에 있던 돌은 도리도리
+  if (x >= 0 && y >= 0 && x < 1 && y < 1 && M.log.some((q) => q >> 2 === cell)) M.shake = { cell, at: performance.now() };
+  sfx('thud', { rate: 1.25, vol: 0.5 });
+  buzz(8);
+}
 /** '여기에 두기'로 한 번 더 확인하는지. 꺼져 있으면 손을 떼는 순간 놓인다 */
 const omokAsk = () => OPT.omokConfirm !== false;
 /** 누르고 움직이면 놓을 자리가 따라오고, 손가락에 가린 자리는 돋보기로 보인다. 판 밖으로 나가면 고른 것이 풀린다 */
@@ -372,12 +439,14 @@ const omokAim = (e, fresh) => {
 $('ma').addEventListener('pointerdown', (e) => {
   if (!mini) return;
   e.preventDefault();
-  if (mini.touch || (e.pointerType === 'mouse' && e.button) || omokMine() < 0) return; // 둘째 손가락은 무시한다
+  if (mini.touch || (e.pointerType === 'mouse' && e.button)) return; // 둘째 손가락은 무시한다
   if (!omokAsk() && performance.now() - (mini.putAt || 0) < 300) return; // 두 번 톡톡 눌러 다음 사람 돌까지 놓이는 것을 막는다
+  if (omokMine() < 0) return omokRefuse(e);
   try {
     $('ma').setPointerCapture(e.pointerId); // 판 밖에서 떼는 것도 알 수 있게
   } catch {}
   omokAim(e, true);
+  mini.pick < 0 ? omokRefuse(e) : (omokNo.hidden = true);
 });
 $('ma').addEventListener('pointermove', (e) => mini?.touch?.id === e.pointerId && omokMine() >= 0 && omokAim(e));
 $('ma').addEventListener('pointerup', (e) => {
@@ -422,7 +491,7 @@ function omokTick(dt) {
   if (M.mode === 'ai' && M.live && !M.done && !M.win) {
     const t = omokTurn(M.log, 2, M.first),
       b = omokBoard(M.log);
-    if (t !== M.my && b.includes(-1)) {
+    if (t !== M.my && b.includes(-1) && !omokHush()) {
       // 한 프레임에 조금씩만 생각해서 느린 폰에서도 화면이 멈추지 않는다
       M.think ||= omokThink(b, t, [M.my], M.o.lv);
       if (M.think.run(OMOK_SLICE) && Date.now() - M.turnAt > 650 + (M.log.length % 3) * 250) omokPut(M.think.move, t);
@@ -430,10 +499,30 @@ function omokTick(dt) {
   }
   if (M.mode === 'online') omokNet(Date.now());
   else if (!M.done && M.live) {
+    omokClockRun(dt);
     const r = omokJudge();
     if (r) finishOmok(r);
   }
 }
+/** 한 기기에서 하는 판은 설정이나 나가기 창이 떠 있는 동안 멈춘다 */
+const omokHush = () => mini.mode !== 'online' && (!$('sndBox').hidden || !$('ask').hidden);
+/** 한 기기에서 하는 판의 한 수 시간. 다 되면 고른 자리에, 고른 곳이 없으면 아무 데나 대신 둔다(온라인과 같은 수) */
+function omokClockRun(dt) {
+  const M = mini,
+    p = omokMine();
+  if (!M.lim || p < 0 || omokHush()) return;
+  const was = Math.ceil(M.lim - M.spent),
+    left = Math.ceil(M.lim - (M.spent += dt));
+  if (left !== was && left > 0 && left <= 5) sfx('tick', { rate: 1.5, vary: false });
+  if (M.spent < M.lim) return;
+  const b = omokBoard(M.log),
+    own = M.pick >= 0 && b[M.pick] === -1;
+  M.touch = null;
+  omokPut(own ? M.pick : omokMove(b, p, M.seats.map((_, i) => i).filter((i) => i !== p), 0), p);
+  M.note = { text: own ? '시간이 다 돼서 고른 자리에 놓았어요' : '시간이 다 돼서 대신 놓았어요', until: performance.now() + 1900, p };
+}
+/** 이번 수에 남은 시간(초). 시간을 정하지 않았거나 재는 중이 아니면 null */
+const omokLeft = (M) => (!M.lim || !M.live || M.done || M.win ? null : Math.max(0, M.mode === 'online' ? M.lim - (Date.now() - M.turnAt) / 1000 : omokMine() < 0 ? M.lim : M.lim - M.spent));
 setInterval(() => document.hidden && mini?.mode === 'online' && omokTick(0), 500);
 
 function miniFrame(dt) {
@@ -451,7 +540,7 @@ function miniFrame(dt) {
     }
   }
   omokBar();
-  if (M !== mini) return;
+  if (M !== mini || omokOpen()) return; // 복기가 판을 가리고 있다
   const area = $('ma'),
     w = Math.min(area.clientWidth, area.clientHeight),
     cv = $('mc');
@@ -463,7 +552,8 @@ function miniFrame(dt) {
   }
   const g = cv.getContext('2d');
   // 달라진 것도 움직이는 것도 없으면 그대로 둔다(배터리)
-  const still = !M.touch && !M.win && performance.now() - (M.putAt || 0) > 1200,
+  if (M.shake && performance.now() - M.shake.at > 600) M.shake = null;
+  const still = !M.touch && !M.win && !M.shake && performance.now() - (M.putAt || 0) > 1200,
     key = [cv.width, M.log.length, M.pick, omokTheme, omokMine(), M.out.length, M.done].join();
   if (still && key === M.shown && (M.pick < 0 || reducedMotion.matches)) return;
   M.shown = still ? key : '';
@@ -475,33 +565,44 @@ function omokBar() {
   const M = mini,
     turn = omokTurn(M.log, M.seats.length, M.first, M.out),
     mine = omokMine(),
-    left = Math.max(0, Math.ceil(OMOK_TURN - (Date.now() - M.turnAt) / 1000));
+    rest = omokLeft(M),
+    left = rest === null ? 0 : Math.ceil(rest),
+    hot = rest !== null && left <= 5 && (M.mode === 'online' || mine >= 0);
   setText('mT', M.done || M.win ? '끝!' : !M.live ? '준비' : M.mode === 'local' ? M.seats[turn].n + ' 차례' : mine >= 0 ? '내 차례예요' : M.seats[turn].n + ' 차례');
-  setText('mS', M.mode === 'online' && M.live && !M.done ? left + '초' : M.log.length + '수');
+  setText('mS', rest !== null ? left + '초' : M.log.length + '수');
+  $('mS').classList.toggle('hot', hot);
   const ask = omokAsk() || !M.touch,
     taken = M.pick >= 0 && M.log.some((e) => e >> 2 === M.pick);
-  const off = mine < 0 || M.pick < 0 || taken || !ask,
-    go = $('mGo');
-  go.disabled = off;
-  // 안내 글을 읽어야 하므로 흐리게 하지 않고 색만 가라앉힌다(대기실 단추와 같은 색)
-  if (go.dataset.off !== String(off)) (go.dataset.off = off), (go.style.cssText = off ? 'opacity:1;background:#a9c9b4;color:#1d3a28' : '');
-  setText(
-    'mGo',
-    M.done || M.win ? '끝났어요' : !M.live ? '곧 시작해요' : mine < 0 ? '상대가 두는 중이에요' : taken ? '이미 돌이 있어요' : M.touch && M.pick < 0 ? '여기에는 둘 수 없어요' : M.pick < 0 ? (omokAsk() ? '놓을 자리를 눌러요' : '눌러서 고르고, 떼면 놓여요') : ask ? '여기에 두기' : '손을 떼면 놓여요',
-  );
+  // 마주 보고 할 때는 단추가 둘이고, 차례인 사람의 것만 켜진다
+  for (const [id, p] of M.face ? [['mGo', 0], ['mGo2', 1]] : [['mGo', mine]]) {
+    const wait = mine < 0 || mine !== p,
+      off = wait || M.pick < 0 || taken || !ask,
+      go = $(id);
+    go.disabled = off;
+    // 안내 글을 읽어야 하므로 흐리게 하지 않고 색만 가라앉힌다(대기실 단추와 같은 색)
+    if (go.dataset.off !== String(off)) (go.dataset.off = off), (go.style.cssText = off ? 'opacity:1;background:#a9c9b4;color:#1d3a28' : '');
+    setText(
+      id,
+      M.done || M.win ? '끝났어요' : !M.live ? '곧 시작해요' : wait ? '상대가 두는 중이에요' : taken ? '이미 돌이 있어요' : M.touch && M.pick < 0 ? '여기에는 둘 수 없어요' : M.pick < 0 ? (omokAsk() ? '놓을 자리를 눌러요' : M.face ? '누르고 떼면 놓여요' : '눌러서 고르고, 떼면 놓여요') : ask ? '여기에 두기' : '손을 떼면 놓여요',
+    );
+  }
   const lost = M.mode === 'online' && match.gone && !M.done;
   if (M.note && performance.now() > M.note.until) M.note = null;
   $('mSay').hidden = !lost && !M.note;
   if (lost || M.note) setText('mSay', lost ? '다시 연결하고 있어요' : M.note.text);
+  $('mSay').classList.toggle('flip', !lost && M.face && M.note?.p === 1);
   M.seats.forEach((q, i) => {
     const e = $('mriv').children[i],
       out = M.out.includes(i),
       on = i === turn && !M.done && !M.win,
-      cls = [on && 'next', out && 'out', i === M.my && 'me'].filter(Boolean).join(' '),
-      txt = out ? '나감' : M.rank ? (M.tie ? '비겼어요' : i === M.rank[0] ? '이겼어요!' : '아쉬워요') : on ? '두는 중' : '대기',
+      clock = on && rest !== null && (M.mode === 'online' || mine >= 0), // 남은 시간을 아래쪽 줄로도 보여 준다
+      cls = [on && 'next', out && 'out', i === M.my && 'me', clock && 'clock', clock && hot && 'hot'].filter(Boolean).join(' '),
+      bar = clock ? String(Math.ceil((rest / M.lim) * 150) / 150) : '',
+      txt = out ? '나감' : M.rank ? (M.tie ? '비겼어요' : i === M.rank[0] ? '이겼어요!' : '아쉬워요') : on ? (M.face && clock ? left + '초 남았어요' : '두는 중') : '대기',
       b = e.querySelector('b');
     if (e.className !== cls) e.className = cls;
     if (b.textContent !== txt) b.textContent = txt;
+    if (bar && e.dataset.q !== bar) e.style.setProperty('--q', (e.dataset.q = bar));
   });
 }
 
@@ -662,9 +763,9 @@ function woodPic(W, n = OMOK_N) {
   return (omokWood = c);
 }
 const stonePics = new Map();
-/** 도톰한 돌: 자리 색 받침 위에 과일 친구. 크기와 자리마다 한 번만 그려 둔다 */
-function stonePic(p, c, m, k) {
-  const key = [p, c, m, Math.round(k * 4)].join();
+/** 도톰한 돌: 자리 색 받침 위에 과일 친구. 크기와 자리마다 한 번만 그려 둔다. turn이면 얼굴이 거꾸로(마주 앉은 사람의 돌) */
+function stonePic(p, c, m, k, turn = false) {
+  const key = [p, c, m, Math.round(k * 4), turn].join();
   if (stonePics.has(key)) return stonePics.get(key);
   if (stonePics.size > 40) stonePics.clear();
   const S = OMOK_SEAT[p],
@@ -695,7 +796,7 @@ function stonePic(p, c, m, k) {
   g.fillRect(0, 0, w, w);
   g.restore();
   g.imageSmoothingQuality = 'high';
-  drawFruit(g, CHARS[c].f, x, y + k * 0.015, k * 0.315, 0, { m });
+  drawFruit(g, CHARS[c].f, x, y + k * 0.015, k * 0.315, turn ? Math.PI : 0, { m });
   // 돌 위에 맺힌 반짝임
   g.strokeStyle = p === 0 ? '#ffffff8c' : '#ffffffe6';
   g.lineWidth = Math.max(1, k * 0.05);
@@ -706,11 +807,28 @@ function stonePic(p, c, m, k) {
   stonePics.set(key, cv);
   return cv;
 }
+/** 돌 위의 수 번호: 얼굴을 자리 색으로 덮고 또렷한 글씨로 */
+function stoneNum(g, p, n, k) {
+  const S = OMOK_SEAT[p];
+  g.fillStyle = S.bg;
+  g.globalAlpha = 0.86;
+  g.beginPath();
+  g.arc(0, -k * 0.48, k * 0.36, 0, TAU);
+  g.fill();
+  g.globalAlpha = 1;
+  g.fillStyle = p === 0 ? '#ffffff' : S.edge;
+  g.font = `800 ${k * (n > 99 ? 0.38 : n > 9 ? 0.47 : 0.54)}px Pretendard,sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(n, 0, -k * 0.455);
+}
 /** 말랑한 반동: 떨어져 닿은 뒤 지난 시간 t(ms) → 눌린 정도(+ 납작, - 길쭉) */
 const omokJelly = (t) => (t < 0 || t > 700 ? 0 : 0.24 * Math.exp(-t / 150) * Math.cos(t / 48));
-function drawOmok(g, W) {
-  const M = mini,
-    T = OMOK_THEMES[omokTheme],
+const OMOK_HOP = 640, // 마지막 돌을 놓고 이긴 첫 돌이 뛰기까지(ms)
+  OMOK_GAP = 150; // 다음 돌이 이어서 뛰기까지
+/** M은 지금 두는 판이거나, 복기에서 몇 수까지만 놓인 판(js/omok-view.js). M.nums면 돌마다 몇 번째 수인지 적는다 */
+function drawOmok(g, W, M = mini) {
+  const T = OMOK_THEMES[omokTheme],
     k = W / OMOK_N,
     b = omokBoard(M.log),
     now = performance.now(),
@@ -734,14 +852,16 @@ function drawOmok(g, W) {
     }
     let up = 0;
     if (won >= 0 && !calm) {
-      // 이긴 다섯 돌이 한쪽 끝부터 차례로 폴짝
-      const t = (now - M.putAt - 700 - won * 90) % 1100;
-      if (now - M.putAt > 700 + won * 90 && t < 420) (up = Math.sin((t / 420) * Math.PI) * k * 0.42), (sq = -0.06);
-      else if (t >= 420 && now - M.putAt > 1100) sq = omokJelly(t - 420) * 0.45;
+      // 이긴 다섯 돌이 한쪽 끝부터 차례로 폴짝. 다 뛰면 잠깐 쉬고 다시 뛴다
+      const t = (now - (M.putAt || 0) - OMOK_HOP - won * OMOK_GAP) % (OMOK_GAP * M.win.length + 900);
+      if (t >= 0 && t < 400) (up = Math.sin((t / 400) * Math.PI) * k * 0.62), (sq = -0.1 * Math.cos((t / 400) * TAU));
+      else if (t >= 400) sq = omokJelly(t - 400) * 0.6;
     }
-    const x = px(i),
+    // 이미 돌이 있는 자리를 누르면 그 돌이 도리도리
+    const no = M.shake?.cell === i ? now - M.shake.at : 1e9,
+      x = px(i) + (no < 600 && !calm ? Math.sin(no / 34) * k * 0.13 * (1 - no / 600) : 0),
       y = py(i),
-      pic = stonePic(p, M.seats[p].c, over < 0 ? 0 : won >= 0 ? 7 : p === over ? 1 : 3, k);
+      pic = stonePic(p, M.seats[p].c, over < 0 ? (no < 600 ? 3 : 0) : won >= 0 ? 7 : p === over ? 1 : 3, k, M.face && p === 1);
     g.globalAlpha = alpha * 0.26 * (1 - fall * 0.5 - (up / k) * 0.6);
     g.fillStyle = '#2a1608';
     g.beginPath();
@@ -752,6 +872,7 @@ function drawOmok(g, W) {
     g.translate(x, y - fall * k * 1.1 - up + k * 0.45); // 바닥을 붙잡고 눌린다
     g.scale(1 + sq, 1 - sq);
     g.drawImage(pic, -pic.width / 2, -pic.height / 2 - k * 0.45);
+    if (M.nums) stoneNum(g, p, M.nth[i], k);
     g.restore();
     g.globalAlpha = 1;
   };
@@ -813,9 +934,11 @@ function drawOmok(g, W) {
     g.lineCap = g.lineJoin = 'round';
     g.beginPath();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      g.moveTo(x + sx * r, y + sy * (r - q));
-      g.lineTo(x + sx * r, y + sy * r);
-      g.lineTo(x + sx * (r - q), y + sy * r);
+      const X = Math.max(k * 0.07, Math.min(W - k * 0.07, x + sx * r)), // 가장자리에서도 잘리지 않게
+        Y = Math.max(k * 0.07, Math.min(W - k * 0.07, y + sy * r));
+      g.moveTo(X, Y - sy * q);
+      g.lineTo(X, Y);
+      g.lineTo(X - sx * q, Y);
     }
     g.strokeStyle = omokTheme === 'night' ? '#262b57' : '#ffffffd9';
     g.lineWidth = k * 0.17;
@@ -824,8 +947,25 @@ function drawOmok(g, W) {
     g.lineWidth = k * 0.09;
     g.stroke();
   }
-  const p = omokMine();
+  const p = M === mini ? omokMine() : -1;
   if (p >= 0 && M.pick >= 0 && b[M.pick] === -1) {
+    // 고른 자리의 가로줄과 세로줄을 짚어 준다. 가운데에서 멀어질수록 옅다
+    const X = px(M.pick),
+      Y = py(M.pick);
+    for (const [x0, y0, x1, y1] of [[k / 2, Y, W - k / 2, Y], [X, k / 2, X, W - k / 2]]) {
+      const f = g.createLinearGradient(x0, y0, x1, y1),
+        at = (x0 === x1 ? Y - k / 2 : X - k / 2) / (W - k);
+      f.addColorStop(0, T.pick + '00');
+      f.addColorStop(Math.max(0, Math.min(1, at)), T.pick + 'b0');
+      f.addColorStop(1, T.pick + '00');
+      g.strokeStyle = f;
+      g.lineWidth = k * 0.085;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.stroke();
+    }
+    b.forEach((q, i) => q >= 0 && (i % OMOK_N === M.pick % OMOK_N || ((i / OMOK_N) | 0) === ((M.pick / OMOK_N) | 0)) && stone(i, q)); // 줄이 돌 위로 지나가지 않게
     stone(M.pick, p, 0.66);
     g.beginPath();
     g.arc(px(M.pick), py(M.pick), k * (0.6 + (calm ? 0 : 0.04 * Math.sin(now / 150))), 0, TAU);
@@ -842,15 +982,16 @@ function drawOmok(g, W) {
 }
 /** 돋보기: 손가락 위쪽(자리가 없으면 옆)에 고른 자리를 크게 보여 준다. 칸이 작은 화면일수록 더 크게 */
 function drawLoupe(g, W, k, cx, cy) {
-  const css = W / $('mc').clientWidth, // 화면 1px이 그림에서 몇 px인지
+  const far = mini.face && omokMine() === 1, // 마주 앉은 사람의 손은 위쪽에서 온다
+    css = W / $('mc').clientWidth, // 화면 1px이 그림에서 몇 px인지
     z = Math.max(1.7, (46 * css) / k),
     r = Math.min(W * 0.24, Math.max(k * 2.1, 62 * css)),
     tx = mini.touch.x * W,
     ty = mini.touch.y * W,
     gap = Math.max(k * 1.4, 36 * css); // 손가락 끝에서 떨어진 거리
   let x = Math.max(r + 4, Math.min(W - r - 4, tx)),
-    y = ty - r - gap;
-  if (y < r + 4) (y = Math.max(r + 4, ty - k)), (x = tx < W / 2 ? Math.min(W - r - 4, tx + r + gap) : Math.max(r + 4, tx - r - gap));
+    y = far ? ty + r + gap : ty - r - gap;
+  if (far ? y > W - r - 4 : y < r + 4) (y = far ? Math.min(W - r - 4, ty + k) : Math.max(r + 4, ty - k)), (x = tx < W / 2 ? Math.min(W - r - 4, tx + r + gap) : Math.max(r + 4, tx - r - gap));
   const c = (drawLoupe.c ||= document.createElement('canvas')),
     s = Math.ceil((r * 2) / z);
   c.width = c.height = s;

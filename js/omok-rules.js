@@ -237,13 +237,18 @@ function* omokRest(T) {
   const now = omokClock(),
     // 쉬는 동안은 세지 않고, 실제로 계산한 시간만 센다
     used = T.used + now - T.from;
-  if (used >= T.end) T.stop = true;
+  if (used >= T.end || now >= T.due) T.stop = true;
   else if (now - T.from >= T.slice) {
     T.used = used;
     yield;
     T.from = omokClock();
   }
 }
+/** 한 단계의 몫만 다 쓴 것이면 멈춤을 푼다. end는 모두 합쳐 써도 되는 시간 */
+const omokMore = (T, end) => {
+  const now = omokClock();
+  if (T.used + now - T.from < end && now < T.due) T.stop = false;
+};
 /**
  * 상대가 반드시 막아야 하는 수(넷, three이면 열린 셋까지)만 이어서 이길 수 있는지 읽는다.
  * me가 둘 차례. 이기는 첫 수를, 없으면 -1을 돌려준다.
@@ -317,9 +322,9 @@ function* omokChain(T, m, me, foe, max, three, share) {
   const end = T.end;
   T.end = Math.min(end, end * share);
   let r = -1;
-  for (let d = 1; d <= max && r < 0 && !T.stop; d += d < 4 ? 1 : 2) r = yield* omokAttack(T, m, me, foe, d, three);
+  for (let d = 1; d <= max && r < 0 && !T.stop; d += d < 4 ? 1 : 2) (T.at = d), (r = yield* omokAttack(T, m, me, foe, d, three));
   T.end = end;
-  if (r < 0 && T.used + omokClock() - T.from < end) T.stop = false;
+  if (r < 0) omokMore(T, end);
   return r;
 }
 const OM_WIN = 1e6;
@@ -370,7 +375,7 @@ function* omokSearch(T, m, s, o, depth, lo, hi, ply) {
   let best = -Infinity,
     move = -1;
   const from = lo,
-    list = omokPicks(m, s, o, depth > 2 ? 9 : 7);
+    list = omokPicks(m, s, o, T.wide + (depth > 2 ? 9 : 7));
   if (seen) {
     const i = list.findIndex((q) => q[1] === seen.c);
     if (i > 0) list.unshift(...list.splice(i, 1));
@@ -388,44 +393,51 @@ function* omokSearch(T, m, s, o, depth, lo, hi, ply) {
   T.seen.set(key, { d: depth, v: best, c: move, f: best >= hi ? 1 : best <= from ? -1 : 0 });
   return best;
 }
-/** 어려움: 이기는 수순 찾기 → 상대의 이기는 수순 끊기 → 남은 시간만큼 몇 수 앞 읽기 */
+/** 어려움과 도사: 이기는 수순 찾기 → 상대의 이기는 수순 끊기 → 남은 시간만큼 몇 수 앞 읽기. 도사(T.wide)는 더 넓고 깊게 본다 */
 function* omokDeep(T, m, me, foe, rnd) {
+  const W = T.wide,
+    far = W ? 4 : 0, // 몰아가는 수를 몇 수 더 읽는지
+    [S1, S2, S3, S4, S5] = W ? [0.1, 0.18, 0.4, 0.72, 0.93] : [0.2, 0.32, 0.6, 0.7, 0.88]; // 단계마다 전체 시간의 어디까지 써도 되는지. 도사는 막는 쪽에 더 쓴다
   if (m.stones === 1) {
     // 첫 돌에는 가운데 쪽 대각선이나 옆으로 붙는다
     const c = m.b.findIndex((q) => q >= 0),
       near = m.around().filter((i) => Math.max(Math.abs((i % OMOK_N) - (c % OMOK_N)), Math.abs(((i / OMOK_N) | 0) - ((c / OMOK_N) | 0))) === 1),
-      far = (i) => Math.hypot((i % OMOK_N) - 6, ((i / OMOK_N) | 0) - 6) - ((i % OMOK_N) !== c % OMOK_N && ((i / OMOK_N) | 0) !== ((c / OMOK_N) | 0) ? 0.5 : 0) + rnd() * 0.3;
-    return near.sort((a, b) => far(a) - far(b))[0];
+      mid = (i) => Math.hypot((i % OMOK_N) - 6, ((i / OMOK_N) | 0) - 6) - ((i % OMOK_N) !== c % OMOK_N && ((i / OMOK_N) | 0) !== ((c / OMOK_N) | 0) ? 0.5 : 0) + rnd() * 0.3;
+    return near.sort((a, b) => mid(a) - mid(b))[0];
   }
   T.best = omokPicks(m, me, foe, 1)[0]?.[1] ?? T.best;
-  let c = yield* omokChain(T, m, me, foe, 12, false, 0.2); // 넷만으로 몰아서
+  let c = yield* omokChain(T, m, me, foe, 12 + far, false, S1); // 넷만으로 몰아서
   if (c >= 0) return c;
-  let list = omokPicks(m, me, foe, 14).map((q) => q[1]);
+  let list = omokPicks(m, me, foe, 14 + W * 2).map((q) => q[1]);
   // 상대가 먼저 둔다면 이기는 수순이 있는지. 있으면 그것을 끊는 수만 남긴다
-  let foeWin = yield* omokChain(T, m, foe, me, 10, false, 0.32),
+  let foeWin = yield* omokChain(T, m, foe, me, 10 + far, false, S2),
     three = false;
   if (foeWin < 0) {
-    c = yield* omokChain(T, m, me, foe, 6, true, 0.6); // 열린 셋까지 써서 몰기(쌍삼, 삼사)
+    c = yield* omokChain(T, m, me, foe, 6 + far, true, S3); // 열린 셋까지 써서 몰기(쌍삼, 삼사)
     if (c >= 0) return c;
-    foeWin = yield* omokChain(T, m, foe, me, 5, true, 0.7);
+    foeWin = yield* omokChain(T, m, foe, me, 5 + far, true, S4);
     three = true;
   }
   if (foeWin >= 0) {
     const safe = [],
+      deep = Math.max(5, T.at + 1),
+      // 두고 나서도 상대가 이기는지 얼마나 읽을지. 도사는 얕은 곳부터, 찾아낸 길보다 한 수 더 깊이까지 본다
+      reads = W ? [3, 5, 7, 9, 11, 13, 15].filter((d) => d < deep).concat(deep) : [three ? 4 : 8],
       cand = [...new Set([foeWin, ...list, ...m.cells(foe, OM_FOUR), ...m.cells(me, OM_FOUR), ...m.cells(foe, OM_OPEN3)])];
     for (const i of cand) {
       if (T.stop) break;
       m.put(i, me);
       const end = T.end;
-      T.end = end * 0.88;
+      T.end = end * S5;
       // 내 넷이면 상대는 먼저 막아야 하고, 그 계산은 omokAttack이 알아서 한다
-      const bad = yield* omokAttack(T, m, foe, me, three ? 4 : 8, three);
+      let bad = -1;
+      for (const d of reads) if (bad < 0 && !T.stop) bad = yield* omokAttack(T, m, foe, me, d, three);
       T.end = end;
       m.undo(i);
       if (bad < 0 && !T.stop) safe.push(i);
       if (safe.length >= 8) break;
     }
-    if (T.used + omokClock() - T.from < T.end) T.stop = false;
+    omokMore(T, T.end);
     if (safe.length) (list = safe), (T.best = safe[0]);
     else T.best = foeWin;
   }
@@ -486,13 +498,15 @@ function omokPlain(m, me, others, rnd) {
   return list.map((c) => [(plain(c, me) * 1.1 + Math.max(...others.map((o) => plain(c, o)))) * (0.75 + rnd() * 0.5), c]).sort((a, b) => b[0] - a[0])[0][1];
 }
 /** 컴퓨터가 한 수에 쓰는 계산 시간(ms). 느린 폰에서는 덜 읽을 뿐 이보다 오래 걸리지 않는다 */
-const OMOK_BUDGET = 100;
+const OMOK_BUDGET = 100,
+  OMOK_LONG = 500, // 도사가 쓰는 시간
+  OMOK_WALL = 1800; // 조금씩 나눠 생각하느라 쉰 시간까지 더해 한 수가 이보다 오래 걸리지 않는다
 /**
  * 컴퓨터의 생각. run(ms)을 부를 때마다 그만큼만 계산하고, 다 정하면 true를 돌려준다. 그때 move에 자리번호가 있다.
- * level 0 쉬움(자주 실수), 1 보통(눈앞만 본다), 2 어려움(이기는 수순을 읽고 막는다)
+ * level 0 쉬움(자주 실수), 1 보통(눈앞만 본다), 2 어려움(이기는 수순을 읽고 막는다), 3 도사(더 오래, 더 넓고 깊게 읽는다)
  */
-function omokThink(b, me, others, level = 1, rnd = Math.random, budget = OMOK_BUDGET) {
-  const T = { nodes: 0, used: 0, from: 0, end: budget, slice: Infinity, stop: false, best: -1, depth: 0, fail: new Map(), seen: new Map() },
+function omokThink(b, me, others, level = 1, rnd = Math.random, budget = level > 2 ? OMOK_LONG : OMOK_BUDGET, wall = OMOK_WALL) {
+  const T = { nodes: 0, used: 0, from: 0, end: budget, due: omokClock() + wall, slice: Infinity, stop: false, best: -1, depth: 0, wide: level > 2 ? 3 : 0, fail: new Map(), seen: new Map() },
     out = { done: false, move: -1, info: T };
   const work = (function* () {
     if (b.every((q) => q === -1)) return ((OMOK_N * OMOK_N) / 2) | 0;
@@ -510,7 +524,9 @@ function omokThink(b, me, others, level = 1, rnd = Math.random, budget = OMOK_BU
     if (out.done) return true;
     T.slice = ms;
     T.from = omokClock();
+    if (T.last && T.from - T.last > 1000) T.due += T.from - T.last; // 앱을 내려 두거나 창을 띄워 멈춘 동안은 세지 않는다
     const r = work.next();
+    T.last = omokClock();
     if (r.done) {
       T.used += omokClock() - T.from;
       out.done = true;
@@ -560,12 +576,15 @@ function omokSnap(b, x, y, prev = -1) {
 }
 
 /* ---------- 이어하기용 저장 ---------- */
+const OMOK_LIMITS = [0, 30, 60]; // 컴퓨터와 둘 때, 한 폰으로 둘 때 고를 수 있는 한 수 시간(초). 0은 없음. 온라인은 늘 30초
 /** 진행 중인 판을 JSON으로 옮길 수 있는 값으로. left는 이번 차례에 남은 시간(초) */
 function omokPack(M, now, turn = 30) {
+  const own = M.mode !== 'online' && M.lim > 0; // 한 기기에서 시간을 정하고 두는 판
   return {
     v: 1, mode: M.mode, my: M.my, seats: M.seats.map((q) => ({ id: q.id, n: q.n, c: q.c })), seed: M.seed, first: M.first,
     lv: M.o?.lv ?? null, log: [...M.log], out: [...M.out],
-    left: M.live && M.turnAt ? Math.round(Math.max(0, Math.min(turn, turn - (now - M.turnAt) / 1000)) * 10) / 10 : turn,
+    left: own ? Math.round(Math.max(0, M.lim - (M.spent || 0)) * 10) / 10 : M.live && M.turnAt ? Math.round(Math.max(0, Math.min(turn, turn - (now - M.turnAt) / 1000)) * 10) / 10 : turn,
+    ...(own && { lim: M.lim }), ...(M.face && { face: 1 }),
   };
 }
 /** 저장한 값을 확인해서 깨끗한 값으로 돌려준다. 규칙에 맞지 않는 기록이면 null */
@@ -574,8 +593,9 @@ function omokUnpack(s, turn = 30) {
   if (!s || s.v !== 1 || !['online', 'local', 'ai'].includes(s.mode) || !Array.isArray(s.seats) || !Array.isArray(s.log) || !Array.isArray(s.out)) return null;
   const n = s.seats.length;
   if (!int(n, 2, 4) || !int(s.first, 0, n - 1) || !int(s.my, 0, n - 1) || !s.seats.every((q) => q && typeof q.id === 'string' && typeof q.n === 'string' && int(q.c, 0, 7))) return null;
-  if (!s.out.every((i) => int(i, 0, n - 1)) || (s.mode === 'ai' && !int(s.lv, 0, 2)) || s.log.length > OMOK_N * OMOK_N) return null;
-  const b = new Array(OMOK_N * OMOK_N).fill(-1);
+  if (!s.out.every((i) => int(i, 0, n - 1)) || (s.mode === 'ai' && !int(s.lv, 0, 3)) || s.log.length > OMOK_N * OMOK_N) return null;
+  const b = new Array(OMOK_N * OMOK_N).fill(-1),
+    lim = s.mode !== 'online' && OMOK_LIMITS.includes(s.lim) ? s.lim : 0;
   let t = s.first;
   for (let k = 0; k < s.log.length; k++) {
     const e = s.log[k];
@@ -590,8 +610,32 @@ function omokUnpack(s, turn = 30) {
   }
   return {
     v: 1, mode: s.mode, my: s.my, seats: s.seats.map((q) => ({ id: q.id, n: q.n.slice(0, 24), c: q.c })), seed: s.seed | 0, first: s.first, lv: s.lv ?? null,
-    log: [...s.log], out: [...new Set(s.out)], left: Number.isFinite(s.left) ? Math.max(0, Math.min(turn, s.left)) : turn,
+    log: [...s.log], out: [...new Set(s.out)], left: Number.isFinite(s.left) ? Math.max(0, Math.min(lim || turn, s.left)) : lim || turn,
+    ...(lim && { lim }), ...(s.mode === 'local' && s.face === 1 && { face: 1 }),
   };
+}
+
+/* ---------- 지난 판: 끝난 판을 이 기기에 남겨 복기한다 ---------- */
+const OMOK_KEEP = 10; // 최근 몇 판까지 남기는지
+/** 끝난 판을 남길 값으로. rank는 1등부터의 자리번호(승부를 못 냈으면 null), gone은 나간 사람 때문에 끝났는지 */
+const omokNote = (M, at, gone = false) => ({
+  at, m: M.mode, my: M.my, lv: M.o?.lv ?? null, s: M.seats.map((q) => [q.n, q.c]), l: [...M.log], r: M.rank ? [...M.rank] : null, t: M.tie ? 1 : 0, q: gone ? 1 : 0,
+});
+/** 저장한 목록에서 볼 수 있는 판만, 최근 것부터. 망가진 판은 건너뛴다 */
+function omokNotes(o) {
+  const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  return (o?.v === 1 && Array.isArray(o.g) ? o.g : [])
+    .filter((e) => {
+      const n = e?.s?.length,
+        l = e?.l;
+      return (
+        Number.isFinite(e?.at) && ['ai', 'local', 'online'].includes(e.m) && Array.isArray(e.s) && int(n, 2, 4) && e.s.every((q) => Array.isArray(q) && typeof q[0] === 'string' && int(q[1], 0, 7)) &&
+        int(e.my, 0, n - 1) && Array.isArray(l) && int(l.length, 1, OMOK_N * OMOK_N) && l.every((c) => int(c, 0, OMOK_N * OMOK_N * 4 - 1) && (c & 3) < n) && new Set(l.map((c) => c >> 2)).size === l.length &&
+        (e.r === null || (Array.isArray(e.r) && e.r.length === n && new Set(e.r).size === n && e.r.every((i) => int(i, 0, n - 1))))
+      );
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, OMOK_KEEP);
 }
 
 /* ---------- 색: 밝기 대비를 시험으로 확인하므로 여기에 둔다 ---------- */
