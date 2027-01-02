@@ -574,6 +574,7 @@ function showFirst(key, b) {
   return true;
 }
 setInterval(() => {
+  if (!window.gameReady) return; // 느린 인터넷에서는 game.js가 아직 안 왔을 수 있다
   const g = game,
     now = Date.now();
   if (!tipBox.hidden && (!g?.live || g.done || now - tipAt > 3600 || tipOn.off?.(g, g.me))) tipBox.hidden = true;
